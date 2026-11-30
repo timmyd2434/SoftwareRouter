@@ -1436,6 +1436,13 @@ func main() {
 	mux.HandleFunc("DELETE /api/guest-access", authWrite(deleteGuestAccessRule))
 	mux.HandleFunc("PUT /api/guest-access/settings", authWrite(updateGuestSettings))
 
+	// Device access (devices on isolated networks)
+	mux.HandleFunc("GET /api/device-access", authRead(listDeviceAccess))
+	mux.HandleFunc("GET /api/device-access/candidates", authRead(listDeviceCandidates))
+	mux.HandleFunc("POST /api/device-access", authWrite(createDeviceAccess))
+	mux.HandleFunc("PUT /api/device-access", authWrite(renameDeviceAccess))
+	mux.HandleFunc("DELETE /api/device-access", authWrite(deleteDeviceAccess))
+
 	// Routes (Static)
 	mux.HandleFunc("GET /api/routes", authMiddleware(getRoutes))
 	mux.HandleFunc("POST /api/routes", authMiddleware(csrfMiddleware(createRoute)))

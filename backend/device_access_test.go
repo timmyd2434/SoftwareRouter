@@ -1,0 +1,519 @@
+package main
+
+import (
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// ---------------------------------------------------------------- a fake system
+
+type fakeEnv struct {
+	nets      []isolatedNetwork
+	clients   []ARPEntry
+	live      map[string]string // mac -> live address (active)
+	leases    []StaticLease
+	saveErr   error
+	saveCalls int
+	labels    map[string]string
+}
+
+func mustNet(t *testing.T, cidr, router, poolStart, poolEnd string) isolatedNetwork {
+	t.Helper()
+	_, n, err := net.ParseCIDR(cidr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iso := isolatedNetwork{Interface: "eno1.20", Network: n, RouterIP: net.ParseIP(router).To4()}
+	if poolStart != "" {
+		iso.PoolStart, iso.PoolEnd = net.ParseIP(poolStart), net.ParseIP(poolEnd)
+	}
+	return iso
+}
+
+func newFakeEnv(t *testing.T) *fakeEnv {
+	return &fakeEnv{
+		nets:   []isolatedNetwork{mustNet(t, "192.168.20.0/24", "192.168.20.1", "192.168.20.2", "192.168.20.90")},
+		live:   map[string]string{},
+		labels: map[string]string{},
+	}
+}
+
+func (f *fakeEnv) Isolated() []isolatedNetwork { return f.nets }
+func (f *fakeEnv) Clients() []ARPEntry         { return f.clients }
+func (f *fakeEnv) LiveAddress(mac string) (string, bool) {
+	ip, ok := f.live[mac]
+	return ip, ok
+}
+func (f *fakeEnv) StaticLeases() ([]StaticLease, error) {
+	return append([]StaticLease(nil), f.leases...), nil
+}
+func (f *fakeEnv) SaveStaticLeases(l []StaticLease) error {
+	f.saveCalls++
+	if f.saveErr != nil {
+		return f.saveErr
+	}
+	f.leases = append([]StaticLease(nil), l...)
+	return nil
+}
+func (f *fakeEnv) Label(mac string) string    { return f.labels[mac] }
+func (f *fakeEnv) SetLabel(mac, label string) { f.labels[mac] = label }
+
+func resetDeviceAccess(t *testing.T) {
+	t.Helper()
+	oldPath := deviceAccessPath
+	deviceAccessMu.Lock()
+	oldStore, oldLoaded := deviceAccess, deviceAccessLoaded
+	deviceAccessPath = filepath.Join(t.TempDir(), "device_access.json")
+	deviceAccess, deviceAccessLoaded = deviceAccessStore{Devices: []AccessDevice{}}, false
+	deviceAccessMu.Unlock()
+	t.Cleanup(func() {
+		deviceAccessMu.Lock()
+		deviceAccessPath, deviceAccess, deviceAccessLoaded = oldPath, oldStore, oldLoaded
+		deviceAccessMu.Unlock()
+	})
+}
+
+func statusOf(err error) int {
+	var ae *accessError
+	if errors.As(err, &ae) {
+		return ae.Status
+	}
+	return 0
+}
+
+const tvMAC = "aa:bb:cc:00:00:01"
+
+// ---------------------------------------------------------------- picking an address
+
+func TestPickReservedIP(t *testing.T) {
+	_, n24, _ := net.ParseCIDR("192.168.20.0/24")
+	ip := func(s string) net.IP { return net.ParseIP(s) }
+	used := func(a ...string) map[string]bool {
+		m := map[string]bool{}
+		for _, x := range a {
+			m[x] = true
+		}
+		return m
+	}
+	cases := []struct {
+		name    string
+		router  string
+		ps, pe  string
+		used    map[string]bool
+		want    string
+		wantErr bool
+	}{
+		{"lowest above the pool", "192.168.20.1", "192.168.20.2", "192.168.20.90", used(), "192.168.20.91", false},
+		{"skips used addresses", "192.168.20.1", "192.168.20.2", "192.168.20.90", used("192.168.20.91", "192.168.20.92"), "192.168.20.93", false},
+		{"skips the router above the pool", "192.168.20.91", "192.168.20.2", "192.168.20.90", used(), "192.168.20.92", false},
+		{"pool to the top falls back below it", "192.168.20.1", "192.168.20.10", "192.168.20.254", used(), "192.168.20.2", false},
+		{"no pool starts at the bottom", "192.168.20.1", "", "", used(), "192.168.20.2", false},
+		{"the last usable address is allowed", "192.168.20.1", "192.168.20.2", "192.168.20.253", used(), "192.168.20.254", false},
+		{"never the broadcast address", "192.168.20.1", "192.168.20.2", "192.168.20.253", used("192.168.20.254"), "", true},
+		{"pool covers everything", "192.168.20.1", "192.168.20.2", "192.168.20.254", used(), "", true},
+	}
+	for _, c := range cases {
+		got, err := pickReservedIP(n24, ip(c.router), ip(c.ps), ip(c.pe), c.used)
+		if c.wantErr {
+			if err == nil {
+				t.Errorf("%s: expected an error, got %v", c.name, got)
+			}
+			continue
+		}
+		if err != nil || got.String() != c.want {
+			t.Errorf("%s: got %v %v, want %s", c.name, got, err, c.want)
+		}
+	}
+
+	// Small and unsupported networks.
+	_, n30, _ := net.ParseCIDR("10.0.0.0/30")
+	if got, err := pickReservedIP(n30, ip("10.0.0.1"), nil, nil, used()); err != nil || got.String() != "10.0.0.2" {
+		t.Errorf("/30: got %v %v", got, err)
+	}
+	if _, err := pickReservedIP(n30, ip("10.0.0.1"), nil, nil, used("10.0.0.2")); err == nil {
+		t.Error("/30 with every address used must fail")
+	}
+	for _, cidr := range []string{"10.0.0.0/31", "10.0.0.1/32", "fd00::/64"} {
+		_, n, _ := net.ParseCIDR(cidr)
+		if _, err := pickReservedIP(n, nil, nil, nil, used()); err == nil {
+			t.Errorf("%s must be rejected", cidr)
+		}
+	}
+}
+
+// ---------------------------------------------------------------- validation
+
+func TestNormalizeMAC(t *testing.T) {
+	for in, want := range map[string]string{
+		"AA:BB:CC:00:00:01":   "aa:bb:cc:00:00:01",
+		" aa-bb-cc-00-00-01 ": "aa:bb:cc:00:00:01",
+	} {
+		if got, err := normalizeMAC(in); err != nil || got != want {
+			t.Errorf("normalizeMAC(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "aa:bb:cc", "zz:bb:cc:00:00:01", "01:00:5e:00:00:fb", "00:00:00:00:00:00", "aa:bb:cc:00:00:01:02", "aabbcc000001"} {
+		if _, err := normalizeMAC(bad); err == nil || statusOf(err) != 400 {
+			t.Errorf("normalizeMAC(%q) should be a 400, got %v", bad, err)
+		}
+	}
+}
+
+func TestValidateLabelAndHostnames(t *testing.T) {
+	if got, err := validateLabel("  Living room TV  "); err != nil || got != "Living room TV" {
+		t.Errorf("label = %q %v", got, err)
+	}
+	for _, bad := range []string{"", "   ", "tab\there", "new\nline", strings.Repeat("x", 65)} {
+		if _, err := validateLabel(bad); err == nil {
+			t.Errorf("label %q must be rejected", bad)
+		}
+	}
+	for label, want := range map[string]string{
+		"Living Room TV":        "living-room-tv",
+		"  --Roku (65\")--  ":   "roku-65",
+		"!!!":                   "device-000001",
+		"Ünïcode TV":            "n-code-tv",
+		strings.Repeat("a", 80): strings.Repeat("a", 40),
+	} {
+		if got := deviceHostname(label, tvMAC); got != want {
+			t.Errorf("deviceHostname(%q) = %q, want %q", label, got, want)
+		}
+	}
+	leases := []StaticLease{{Hostname: "tv"}, {Hostname: "TV-2"}}
+	if got := uniqueHostname("tv", leases); got != "tv-3" {
+		t.Errorf("uniqueHostname = %q", got)
+	}
+	if got := uniqueHostname("kitchen", leases); got != "kitchen" {
+		t.Errorf("uniqueHostname = %q", got)
+	}
+}
+
+// ---------------------------------------------------------------- registering
+
+func seen(env *fakeEnv, mac, ip string) {
+	env.clients = append(env.clients, ARPEntry{MAC: mac, IP: ip, IsActive: true})
+	env.live[mac] = ip
+}
+
+func TestRegisterCreatesTheReservationAndLabel(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.45")
+
+	dev, err := registerAccessDevice(env, registerRequest{MAC: "AA:BB:CC:00:00:01", Label: "Living room TV"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dev.MAC != tvMAC || dev.Interface != "eno1.20" || dev.ReservedIP != "192.168.20.91" || !dev.ReservationManaged {
+		t.Errorf("unexpected device: %+v", dev)
+	}
+	if len(env.leases) != 1 || env.leases[0].MAC != tvMAC || env.leases[0].IP != "192.168.20.91" || env.leases[0].Hostname != "living-room-tv" {
+		t.Errorf("reservation not created as expected: %+v", env.leases)
+	}
+	if env.labels[tvMAC] != "Living room TV" {
+		t.Errorf("label not stored: %v", env.labels)
+	}
+	// The registry survives a restart.
+	deviceAccessMu.Lock()
+	deviceAccess, deviceAccessLoaded = deviceAccessStore{Devices: []AccessDevice{}}, false
+	deviceAccessMu.Unlock()
+	if views := accessDeviceViews(env); len(views) != 1 || views[0].MAC != tvMAC {
+		t.Errorf("registry lost after a reload: %+v", views)
+	}
+	if fi, err := os.Stat(deviceAccessPath); err != nil || fi.Mode().Perm() != 0600 {
+		t.Errorf("registry file should be 0600: %v %v", fi, err)
+	}
+}
+
+func TestRegisterRejectsBadInputAndDuplicates(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.45")
+
+	cases := []struct {
+		name string
+		req  registerRequest
+		want int
+	}{
+		{"bad MAC", registerRequest{MAC: "nope", Label: "x"}, 400},
+		{"no label", registerRequest{MAC: tvMAC}, 400},
+		{"unknown network", registerRequest{MAC: tvMAC, Label: "x", Interface: "eth9"}, 400},
+		{"never seen, no network given", registerRequest{MAC: "aa:bb:cc:00:00:02", Label: "x"}, 400},
+	}
+	for _, c := range cases {
+		if _, err := registerAccessDevice(env, c.req); statusOf(err) != c.want {
+			t.Errorf("%s: got %v, want status %d", c.name, err, c.want)
+		}
+	}
+	if len(env.leases) != 0 || env.saveCalls != 0 {
+		t.Error("rejected requests must not touch the reservations")
+	}
+
+	if _, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV again"}); statusOf(err) != 409 {
+		t.Errorf("a second registration must be a 409, got %v", err)
+	}
+
+	noNets := newFakeEnv(t)
+	noNets.nets = nil
+	if _, err := registerAccessDevice(noNets, registerRequest{MAC: "aa:bb:cc:00:00:09", Label: "x", Interface: "eno1.20"}); statusOf(err) != 400 {
+		t.Errorf("with no isolated network the request must be a 400, got %v", err)
+	}
+}
+
+func TestRegisterAvoidsAddressesInUse(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.45")
+	env.clients = append(env.clients, ARPEntry{MAC: "de:ad:be:ef:00:01", IP: "192.168.20.91", IsActive: true}) // already used
+	env.leases = []StaticLease{{MAC: "de:ad:be:ef:00:02", IP: "192.168.20.92", Hostname: "tv"}}
+
+	dev, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dev.ReservedIP != "192.168.20.93" {
+		t.Errorf("expected .93 (91 is in use, 92 is reserved), got %s", dev.ReservedIP)
+	}
+	if env.leases[len(env.leases)-1].Hostname != "tv-2" {
+		t.Errorf("the hostname must not collide with an existing reservation: %+v", env.leases)
+	}
+
+	seen(env, "aa:bb:cc:00:00:03", "192.168.20.50")
+	second, err := registerAccessDevice(env, registerRequest{MAC: "aa:bb:cc:00:00:03", Label: "Other"})
+	if err != nil || second.ReservedIP != "192.168.20.94" {
+		t.Errorf("second device: %+v %v", second, err)
+	}
+}
+
+func TestRegisterAnOfflineDeviceByChoosingTheNetwork(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	dev, err := registerAccessDevice(env, registerRequest{MAC: "aa:bb:cc:00:00:04", Label: "Garage TV", Interface: "eno1.20"})
+	if err != nil || dev.ReservedIP != "192.168.20.91" {
+		t.Fatalf("%+v %v", dev, err)
+	}
+}
+
+func TestExistingHandMadeReservationIsReusedAndNeverDeleted(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.45")
+	env.leases = []StaticLease{{MAC: "AA:BB:CC:00:00:01", IP: "192.168.20.150", Hostname: "mine"}} // typed by hand, upper case
+
+	dev, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dev.ReservedIP != "192.168.20.150" || dev.ReservationManaged {
+		t.Errorf("must reuse the user's reservation and not own it: %+v", dev)
+	}
+	if env.saveCalls != 0 {
+		t.Error("reusing a reservation must not rewrite the DHCP config")
+	}
+	if err := removeAccessDevice(env, tvMAC); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.leases) != 1 || env.leases[0].Hostname != "mine" {
+		t.Errorf("the user's own reservation must survive removal: %+v", env.leases)
+	}
+}
+
+func TestReservationOnAnotherNetworkIsAConflict(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.45")
+	env.leases = []StaticLease{{MAC: tvMAC, IP: "192.168.1.50", Hostname: "elsewhere"}}
+	if _, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"}); statusOf(err) != 409 {
+		t.Errorf("expected a conflict, got %v", err)
+	}
+}
+
+// ---------------------------------------------------------------- removing and renaming
+
+func TestRemoveDeletesOnlyTheReservationItCreated(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.45")
+	env.leases = []StaticLease{{MAC: "de:ad:be:ef:00:02", IP: "192.168.20.100", Hostname: "other"}}
+	if _, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.leases) != 2 {
+		t.Fatalf("expected two reservations, got %+v", env.leases)
+	}
+	if err := removeAccessDevice(env, tvMAC); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.leases) != 1 || env.leases[0].Hostname != "other" {
+		t.Errorf("only the device's own reservation may be removed: %+v", env.leases)
+	}
+	if v := accessDeviceViews(env); len(v) != 0 {
+		t.Errorf("device still registered: %+v", v)
+	}
+	if err := removeAccessDevice(env, tvMAC); statusOf(err) != 404 {
+		t.Errorf("removing twice must be a 404, got %v", err)
+	}
+}
+
+func TestRemoveLeavesAReservationTheUserChangedSinceRegistering(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.45")
+	if _, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"}); err != nil {
+		t.Fatal(err)
+	}
+	env.leases[0].IP = "192.168.20.200" // the user edited it on the DHCP page
+	if err := removeAccessDevice(env, tvMAC); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.leases) != 1 || env.leases[0].IP != "192.168.20.200" {
+		t.Errorf("an edited reservation must be left alone: %+v", env.leases)
+	}
+}
+
+func TestRenameAndUnknownDevices(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.45")
+	if err := renameAccessDevice(env, tvMAC, "x"); statusOf(err) != 404 {
+		t.Errorf("renaming an unknown device must be a 404, got %v", err)
+	}
+	registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"})
+	if err := renameAccessDevice(env, tvMAC, "Bedroom TV"); err != nil || env.labels[tvMAC] != "Bedroom TV" {
+		t.Errorf("rename failed: %v %v", err, env.labels)
+	}
+	if err := renameAccessDevice(env, tvMAC, ""); statusOf(err) != 400 {
+		t.Errorf("an empty label must be a 400, got %v", err)
+	}
+}
+
+// ---------------------------------------------------------------- failures roll back
+
+func TestFailedReservationLeavesNoRegistryEntry(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.45")
+	env.saveErr = errors.New("dnsmasq refused the config")
+	if _, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"}); statusOf(err) != 500 {
+		t.Errorf("expected a 500, got %v", err)
+	}
+	if v := accessDeviceViews(env); len(v) != 0 {
+		t.Errorf("a failed reservation must not leave a registered device: %+v", v)
+	}
+	if env.labels[tvMAC] != "" {
+		t.Error("the label must not be stored when registration fails")
+	}
+}
+
+func TestRegistrySaveFailureUndoesTheReservation(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.45")
+	env.leases = []StaticLease{{MAC: "de:ad:be:ef:00:02", IP: "192.168.20.100", Hostname: "other"}}
+	deviceAccessPath = "/dev/null/device_access.json" // cannot be written
+	if _, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"}); statusOf(err) != 500 {
+		t.Fatalf("expected a 500, got %v", err)
+	}
+	if len(env.leases) != 1 || env.leases[0].Hostname != "other" {
+		t.Errorf("the reservation made for the failed registration must be undone: %+v", env.leases)
+	}
+	if v := accessDeviceViews(env); len(v) != 0 {
+		t.Errorf("registry must be unchanged: %+v", v)
+	}
+}
+
+func TestDeviceLimit(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	env.nets = []isolatedNetwork{mustNet(t, "10.20.0.0/16", "10.20.0.1", "10.20.0.2", "10.20.0.90")}
+	for i := 0; i < maxAccessDevices; i++ {
+		mac := net.HardwareAddr{0xaa, 0xbb, 0, 0, byte(i >> 8), byte(i)}.String()
+		if _, err := registerAccessDevice(env, registerRequest{MAC: mac, Label: "d", Interface: "eno1.20"}); err != nil {
+			t.Fatalf("device %d: %v", i, err)
+		}
+	}
+	if _, err := registerAccessDevice(env, registerRequest{MAC: "aa:bb:00:01:00:00", Label: "one too many", Interface: "eno1.20"}); statusOf(err) != 400 {
+		t.Errorf("the limit must be enforced, got %v", err)
+	}
+}
+
+// ---------------------------------------------------------------- what the screen shows
+
+func TestViewsShowReadyReconnectAndOffline(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	for i, mac := range []string{"aa:bb:cc:00:00:11", "aa:bb:cc:00:00:12", "aa:bb:cc:00:00:13"} {
+		seen(env, mac, "192.168.20."+string(rune('0'+i+4))+"0")
+		if _, err := registerAccessDevice(env, registerRequest{MAC: mac, Label: "Device " + string(rune('A'+i))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env.live["aa:bb:cc:00:00:11"] = "192.168.20.91" // already on its reserved address
+	env.live["aa:bb:cc:00:00:12"] = "192.168.20.55" // still on a dynamic address
+	delete(env.live, "aa:bb:cc:00:00:13")           // not seen right now
+
+	states := map[string]string{}
+	for _, v := range accessDeviceViews(env) {
+		states[v.MAC] = v.State
+	}
+	want := map[string]string{"aa:bb:cc:00:00:11": "ready", "aa:bb:cc:00:00:12": "reconnect", "aa:bb:cc:00:00:13": "offline"}
+	for mac, w := range want {
+		if states[mac] != w {
+			t.Errorf("%s: state %q, want %q", mac, states[mac], w)
+		}
+	}
+}
+
+func TestCandidatesAreIsolatedUnregisteredAndSorted(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	env.clients = []ARPEntry{
+		{MAC: "AA:BB:CC:00:00:21", IP: "192.168.20.40", IsActive: false},
+		{MAC: "aa:bb:cc:00:00:22", IP: "192.168.20.41", IsActive: true},
+		{MAC: "aa:bb:cc:00:00:23", IP: "192.168.1.29", IsActive: true},  // the phones' network: not isolated
+		{MAC: "aa:bb:cc:00:00:24", IP: "192.168.20.42", IsActive: true}, // already registered below
+		{MAC: "not a mac", IP: "192.168.20.43", IsActive: true},
+	}
+	env.live["aa:bb:cc:00:00:24"] = "192.168.20.42"
+	registerAccessDevice(env, registerRequest{MAC: "aa:bb:cc:00:00:24", Label: "Registered"})
+
+	got := accessCandidates(env)
+	if len(got) != 2 || got[0].MAC != "aa:bb:cc:00:00:22" || got[1].MAC != "aa:bb:cc:00:00:21" {
+		t.Errorf("candidates = %+v", got)
+	}
+	if got[0].Interface != "eno1.20" {
+		t.Errorf("interface = %q", got[0].Interface)
+	}
+}
+
+// ---------------------------------------------------------------- HTTP edge
+
+func TestDeviceAccessHandlersRejectBadBodies(t *testing.T) {
+	resetDeviceAccess(t)
+	for _, body := range []string{"nope", "", "[]"} {
+		rec := httptest.NewRecorder()
+		createDeviceAccess(rec, httptest.NewRequest(http.MethodPost, "/api/device-access", strings.NewReader(body)))
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("create with body %q: HTTP %d, want 400", body, rec.Code)
+		}
+	}
+	rec := httptest.NewRecorder()
+	writeAccessError(rec, notFound("gone"))
+	if rec.Code != 404 || !strings.Contains(rec.Body.String(), "gone") {
+		t.Errorf("writeAccessError mapped to %d %q", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	writeAccessError(rec, errors.New("secret internal detail"))
+	if rec.Code != 500 || strings.Contains(rec.Body.String(), "secret") {
+		t.Errorf("internal errors must not leak details: %d %q", rec.Code, rec.Body.String())
+	}
+}

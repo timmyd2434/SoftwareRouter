@@ -386,6 +386,13 @@ func parseDHCPLeases() ([]DHCPLease, error) {
 // HTTP Handlers
 
 func getNetworkClients(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	writeJSON(w, collectNetworkClients())
+}
+
+// collectNetworkClients merges static reservations, DHCP leases and the ARP table into one list
+// of known clients, enriched with vendor and user-assigned names.
+func collectNetworkClients() []ARPEntry {
 	// 1. Get ARP Table (Live devices)
 	arpEntries, _ := getARPTable()
 
@@ -461,9 +468,7 @@ func getNetworkClients(w http.ResponseWriter, r *http.Request) {
 		c.DeviceType = dType
 		clients = append(clients, c)
 	}
-
-	w.Header().Set("Content-Type", "application/json")
-	writeJSON(w, clients)
+	return clients
 }
 
 func addStaticLease(w http.ResponseWriter, r *http.Request) {

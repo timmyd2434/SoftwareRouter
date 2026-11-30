@@ -1,0 +1,191 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"strings"
+)
+
+// liveDeviceEnv connects the registry logic to the real system.
+type liveDeviceEnv struct{}
+
+func (liveDeviceEnv) Isolated() []isolatedNetwork {
+	store, _ := loadDHCPConfig()
+	nets := []isolatedNetwork{}
+	for _, name := range guestInterfaceNames() {
+		ifc, err := net.InterfaceByName(name)
+		if err != nil {
+			continue
+		}
+		addrs, err := ifc.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			ipn, ok := a.(*net.IPNet)
+			if !ok || ipn.IP.To4() == nil {
+				continue
+			}
+			n := isolatedNetwork{
+				Interface: name,
+				Network:   &net.IPNet{IP: ipn.IP.Mask(ipn.Mask), Mask: ipn.Mask},
+				RouterIP:  ipn.IP.To4(),
+			}
+			if store != nil {
+				if c, ok := store.Configs[name]; ok && c.Enabled {
+					n.PoolStart, n.PoolEnd = net.ParseIP(c.StartIP), net.ParseIP(c.EndIP)
+				}
+			}
+			nets = append(nets, n)
+			break // the first IPv4 address defines the network
+		}
+	}
+	return nets
+}
+
+func (liveDeviceEnv) Clients() []ARPEntry { return collectNetworkClients() }
+
+// LiveAddress returns the address a device is really using now: the ARP table first (it is
+// live), then the newest DHCP lease (not live).
+func (liveDeviceEnv) LiveAddress(mac string) (string, bool) {
+	if arp, err := getARPTable(); err == nil {
+		for _, e := range arp {
+			if sameMAC(e.MAC, mac) && e.MAC != "00:00:00:00:00:00" {
+				return e.IP, true
+			}
+		}
+	}
+	if leases, err := parseDHCPLeases(); err == nil {
+		for _, l := range leases {
+			if sameMAC(l.MAC, mac) {
+				return l.IP, false
+			}
+		}
+	}
+	return "", false
+}
+
+func (liveDeviceEnv) StaticLeases() ([]StaticLease, error) {
+	store, err := loadDHCPConfig()
+	if err != nil {
+		return nil, err
+	}
+	return store.StaticLeases, nil
+}
+
+func (liveDeviceEnv) SaveStaticLeases(leases []StaticLease) error {
+	store, err := loadDHCPConfig()
+	if err != nil {
+		return err
+	}
+	store.StaticLeases = leases
+	if err := saveDHCPConfig(store); err != nil {
+		return err
+	}
+	return regenerateDnsmasqDHCPConfig(store)
+}
+
+func (liveDeviceEnv) Label(mac string) string {
+	_, name, _ := GetDeviceFingerprint(mac)
+	return name
+}
+
+func (liveDeviceEnv) SetLabel(mac, label string) {
+	key := strings.ToUpper(mac)
+	deviceMetaMu.Lock()
+	meta := deviceMetas[key]
+	meta.MAC = key
+	meta.Name = label
+	deviceMetas[key] = meta
+	deviceMetaMu.Unlock()
+	saveDeviceMetas()
+}
+
+// writeAccessError turns an error from the registry logic into an HTTP response.
+func writeAccessError(w http.ResponseWriter, err error) {
+	var ae *accessError
+	if errors.As(err, &ae) {
+		http.Error(w, ae.Msg, ae.Status)
+		return
+	}
+	http.Error(w, "internal error", http.StatusInternalServerError)
+}
+
+func auditDevice(r *http.Request, action, mac string, ok bool) {
+	logAuditEvent(getUsernameFromToken(r), "device_access."+action, mac, "", getClientIP(r), ok)
+}
+
+// GET /api/device-access
+func listDeviceAccess(w http.ResponseWriter, r *http.Request) {
+	env := liveDeviceEnv{}
+	nets := []map[string]string{}
+	for _, n := range env.Isolated() {
+		nets = append(nets, map[string]string{"interface": n.Interface, "network": n.Network.String()})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"devices":           accessDeviceViews(env),
+		"isolated_networks": nets,
+	})
+}
+
+// GET /api/device-access/candidates
+func listDeviceCandidates(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(accessCandidates(liveDeviceEnv{}))
+}
+
+// POST /api/device-access
+func createDeviceAccess(w http.ResponseWriter, r *http.Request) {
+	var req registerRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	dev, err := registerAccessDevice(liveDeviceEnv{}, req)
+	if err != nil {
+		auditDevice(r, "add", req.MAC, false)
+		writeAccessError(w, err)
+		return
+	}
+	auditDevice(r, "add", dev.MAC, true)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(dev)
+}
+
+// PUT /api/device-access?mac=...   body: {"label": "..."}
+func renameDeviceAccess(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Label string `json:"label"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	mac := r.URL.Query().Get("mac")
+	if err := renameAccessDevice(liveDeviceEnv{}, mac, req.Label); err != nil {
+		auditDevice(r, "rename", mac, false)
+		writeAccessError(w, err)
+		return
+	}
+	auditDevice(r, "rename", mac, true)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+}
+
+// DELETE /api/device-access?mac=...
+func deleteDeviceAccess(w http.ResponseWriter, r *http.Request) {
+	mac := r.URL.Query().Get("mac")
+	if err := removeAccessDevice(liveDeviceEnv{}, mac); err != nil {
+		auditDevice(r, "remove", mac, false)
+		writeAccessError(w, err)
+		return
+	}
+	auditDevice(r, "remove", mac, true)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+}

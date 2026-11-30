@@ -1,0 +1,610 @@
+package main
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+)
+
+// Device access, milestone 1: a registry of devices that live on isolated (Guest/IoT) networks.
+//
+// Registering a device gives it a fixed address (a DHCP reservation that the backend picks and
+// creates) and a label. Nothing in the firewall changes in this milestone; later milestones attach
+// features (such as a Roku remote) to registered devices. See docs/DEVICE_ACCESS.md.
+//
+// A device is identified by its MAC address. Its label is stored in the existing per-MAC device
+// metadata (the same name the DHCP page shows), so there is one source of truth for names. Its
+// reservation goes into the existing static-lease store, so it also appears on the DHCP page.
+
+// AccessDevice is one registered device.
+type AccessDevice struct {
+	MAC        string `json:"mac"`         // lower-case, the device's identity
+	Interface  string `json:"interface"`   // the isolated interface it lives on, e.g. eno1.20
+	ReservedIP string `json:"reserved_ip"` // its fixed IPv4 address
+	// ReservationManaged is true when this feature created the DHCP reservation, and so removes it
+	// again. A reservation the user made by hand is never deleted by this feature.
+	ReservationManaged bool   `json:"reservation_managed"`
+	AddedAt            string `json:"added_at"`
+}
+
+type deviceAccessStore struct {
+	Devices []AccessDevice `json:"devices"`
+}
+
+const maxAccessDevices = 64
+
+var (
+	deviceAccessPath   = "/etc/softrouter/device_access.json"
+	deviceAccessMu     sync.Mutex // serialises every change and protects the fields below
+	deviceAccess       = deviceAccessStore{Devices: []AccessDevice{}}
+	deviceAccessLoaded bool
+)
+
+// accessError carries the HTTP status a failure should produce.
+type accessError struct {
+	Status int
+	Msg    string
+}
+
+func (e *accessError) Error() string { return e.Msg }
+
+func badRequest(format string, a ...interface{}) error {
+	return &accessError{400, fmt.Sprintf(format, a...)}
+}
+func notFound(format string, a ...interface{}) error {
+	return &accessError{404, fmt.Sprintf(format, a...)}
+}
+func conflict(format string, a ...interface{}) error {
+	return &accessError{409, fmt.Sprintf(format, a...)}
+}
+func internalErr(format string, a ...interface{}) error {
+	return &accessError{500, fmt.Sprintf(format, a...)}
+}
+
+// ---------------------------------------------------------------- storage
+
+func ensureDeviceAccessLoadedLocked() {
+	if deviceAccessLoaded {
+		return
+	}
+	deviceAccessLoaded = true
+	data, err := os.ReadFile(deviceAccessPath)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			log.Printf("Error loading device access registry: %v", err)
+		}
+		return
+	}
+	var tmp deviceAccessStore
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		// Never wipe what is already in memory because of a damaged file.
+		log.Printf("Error parsing device access registry %s: %v", deviceAccessPath, err)
+		return
+	}
+	if tmp.Devices == nil {
+		tmp.Devices = []AccessDevice{}
+	}
+	deviceAccess = tmp
+}
+
+func saveDeviceAccessLocked() error {
+	data, err := json.MarshalIndent(deviceAccess, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(deviceAccessPath), 0750); err != nil {
+		return err
+	}
+	return writeFileAtomic(deviceAccessPath, data, 0600)
+}
+
+func findAccessDeviceLocked(mac string) int {
+	for i, d := range deviceAccess.Devices {
+		if d.MAC == mac {
+			return i
+		}
+	}
+	return -1
+}
+
+// ---------------------------------------------------------------- validation
+
+var accessMACRe = regexp.MustCompile(`^([0-9a-f]{2}:){5}[0-9a-f]{2}$`)
+
+// normalizeMAC returns the canonical lower-case colon form, or an error.
+func normalizeMAC(s string) (string, error) {
+	m := strings.ToLower(strings.TrimSpace(s))
+	m = strings.ReplaceAll(m, "-", ":")
+	if !accessMACRe.MatchString(m) {
+		return "", badRequest("invalid MAC address")
+	}
+	b, err := hex.DecodeString(strings.ReplaceAll(m, ":", ""))
+	if err != nil {
+		return "", badRequest("invalid MAC address")
+	}
+	if b[0]&1 == 1 {
+		return "", badRequest("a multicast address cannot belong to a device")
+	}
+	if m == "00:00:00:00:00:00" {
+		return "", badRequest("invalid MAC address")
+	}
+	return m, nil
+}
+
+const maxLabelRunes = 64
+
+// validateLabel trims the label and rejects empty, over-long and control-character labels.
+func validateLabel(s string) (string, error) {
+	label := strings.TrimSpace(s)
+	if label == "" {
+		return "", badRequest("a label is required")
+	}
+	if len([]rune(label)) > maxLabelRunes {
+		return "", badRequest("the label is too long (max %d characters)", maxLabelRunes)
+	}
+	for _, r := range label {
+		if unicode.IsControl(r) {
+			return "", badRequest("the label contains invalid characters")
+		}
+	}
+	return label, nil
+}
+
+var hostnameJunkRe = regexp.MustCompile(`[^a-z0-9]+`)
+
+// deviceHostname derives a DNS-safe hostname for the DHCP reservation from a label.
+func deviceHostname(label, mac string) string {
+	h := hostnameJunkRe.ReplaceAllString(strings.ToLower(label), "-")
+	h = strings.Trim(h, "-")
+	if len(h) > 40 {
+		h = strings.Trim(h[:40], "-")
+	}
+	if h == "" {
+		suffix := strings.ReplaceAll(mac, ":", "")
+		if len(suffix) >= 6 {
+			suffix = suffix[len(suffix)-6:]
+		}
+		h = "device-" + suffix
+	}
+	return h
+}
+
+// uniqueHostname avoids giving two reservations the same name.
+func uniqueHostname(base string, leases []StaticLease) string {
+	taken := map[string]bool{}
+	for _, l := range leases {
+		taken[strings.ToLower(l.Hostname)] = true
+	}
+	if !taken[base] {
+		return base
+	}
+	for i := 2; i < 1000; i++ {
+		if cand := fmt.Sprintf("%s-%d", base, i); !taken[cand] {
+			return cand
+		}
+	}
+	return base
+}
+
+// ---------------------------------------------------------------- picking an address
+
+func ipv4ToU32(ip net.IP) (uint32, bool) {
+	v4 := ip.To4()
+	if v4 == nil {
+		return 0, false
+	}
+	return uint32(v4[0])<<24 | uint32(v4[1])<<16 | uint32(v4[2])<<8 | uint32(v4[3]), true
+}
+
+func u32ToIPv4(n uint32) net.IP {
+	return net.IPv4(byte(n>>24), byte(n>>16), byte(n>>8), byte(n)).To4()
+}
+
+// pickReservedIP chooses the address for a new reservation: the lowest free address above the
+// DHCP pool, so it can never collide with a dynamic lease. If nothing is free above the pool it
+// tries below the pool; with no pool it starts at the bottom of the network. It skips the network
+// and broadcast addresses, the router's own address and every address in used. It does not probe
+// the network: "used" must come from the reservations, leases and ARP table.
+func pickReservedIP(network *net.IPNet, router, poolStart, poolEnd net.IP, used map[string]bool) (net.IP, error) {
+	base, ok := ipv4ToU32(network.IP)
+	if !ok {
+		return nil, fmt.Errorf("only IPv4 networks are supported")
+	}
+	ones, bits := network.Mask.Size()
+	if bits != 32 || ones > 30 {
+		return nil, fmt.Errorf("the network %s is too small for reservations", network)
+	}
+	mask := uint32(0xffffffff) << (32 - uint(ones))
+	base &= mask
+	first, last := base+1, (base|^mask)-1
+
+	free := func(a uint32) bool {
+		ip := u32ToIPv4(a)
+		if router != nil && ip.Equal(router) {
+			return false
+		}
+		return !used[ip.String()]
+	}
+	scan := func(from, to uint32) net.IP {
+		if from < first {
+			from = first
+		}
+		if to > last {
+			to = last
+		}
+		for a := from; a <= to && a >= from; a++ {
+			if free(a) {
+				return u32ToIPv4(a)
+			}
+			if a == to {
+				break
+			}
+		}
+		return nil
+	}
+
+	ps, pok := ipv4ToU32(poolStart)
+	pe, eok := ipv4ToU32(poolEnd)
+	if pok && eok && ps <= pe && ps >= first && pe <= last {
+		if ip := scan(pe+1, last); ip != nil {
+			return ip, nil
+		}
+		if ps > first {
+			if ip := scan(first, ps-1); ip != nil {
+				return ip, nil
+			}
+		}
+		return nil, fmt.Errorf("no free address outside the DHCP pool on %s", network)
+	}
+	if ip := scan(first, last); ip != nil {
+		return ip, nil
+	}
+	return nil, fmt.Errorf("no free address on %s", network)
+}
+
+// ---------------------------------------------------------------- environment
+
+// isolatedNetwork describes one isolated (Guest/IoT) network.
+type isolatedNetwork struct {
+	Interface string
+	Network   *net.IPNet
+	RouterIP  net.IP
+	PoolStart net.IP // nil when DHCP is not enabled on this network
+	PoolEnd   net.IP
+}
+
+// deviceEnv is everything the registry needs from the rest of the system, so the logic can be
+// tested without dnsmasq, real interfaces or the network.
+type deviceEnv interface {
+	Isolated() []isolatedNetwork
+	Clients() []ARPEntry
+	LiveAddress(mac string) (ip string, active bool)
+	StaticLeases() ([]StaticLease, error)
+	SaveStaticLeases([]StaticLease) error
+	Label(mac string) string
+	SetLabel(mac, label string)
+}
+
+func (n isolatedNetwork) contains(ip net.IP) bool { return n.Network != nil && n.Network.Contains(ip) }
+
+func networkByName(nets []isolatedNetwork, name string) *isolatedNetwork {
+	for i := range nets {
+		if nets[i].Interface == name {
+			return &nets[i]
+		}
+	}
+	return nil
+}
+
+func networkForIP(nets []isolatedNetwork, ip net.IP) *isolatedNetwork {
+	for i := range nets {
+		if nets[i].contains(ip) {
+			return &nets[i]
+		}
+	}
+	return nil
+}
+
+func sameMAC(a, b string) bool { return strings.EqualFold(a, b) }
+
+// ---------------------------------------------------------------- operations
+
+type registerRequest struct {
+	MAC       string `json:"mac"`
+	Label     string `json:"label"`
+	Interface string `json:"interface"` // optional when the device has been seen on an isolated network
+}
+
+// registerAccessDevice registers a device and makes sure it has a fixed address.
+func registerAccessDevice(env deviceEnv, req registerRequest) (AccessDevice, error) {
+	mac, err := normalizeMAC(req.MAC)
+	if err != nil {
+		return AccessDevice{}, err
+	}
+	label, err := validateLabel(req.Label)
+	if err != nil {
+		return AccessDevice{}, err
+	}
+
+	deviceAccessMu.Lock()
+	defer deviceAccessMu.Unlock()
+	ensureDeviceAccessLoadedLocked()
+
+	if len(deviceAccess.Devices) >= maxAccessDevices {
+		return AccessDevice{}, badRequest("too many devices (max %d)", maxAccessDevices)
+	}
+	if findAccessDeviceLocked(mac) >= 0 {
+		return AccessDevice{}, conflict("this device is already registered")
+	}
+
+	nets := env.Isolated()
+	if len(nets) == 0 {
+		return AccessDevice{}, badRequest("no network is labelled Guest or IoT yet; label one on the Interfaces page first")
+	}
+
+	var net4 *isolatedNetwork
+	if req.Interface != "" {
+		if net4 = networkByName(nets, req.Interface); net4 == nil {
+			return AccessDevice{}, badRequest("%s is not an isolated network", req.Interface)
+		}
+	} else {
+		for _, c := range env.Clients() {
+			if !sameMAC(c.MAC, mac) {
+				continue
+			}
+			if ip := net.ParseIP(c.IP); ip != nil {
+				if n := networkForIP(nets, ip); n != nil {
+					net4 = n
+					break
+				}
+			}
+		}
+		if net4 == nil {
+			return AccessDevice{}, badRequest("this device has not been seen on an isolated network; choose which network it is on")
+		}
+	}
+
+	original, err := env.StaticLeases()
+	if err != nil {
+		return AccessDevice{}, internalErr("could not read the DHCP reservations")
+	}
+	leases := append([]StaticLease(nil), original...)
+
+	var reserved net.IP
+	managed := false
+	for _, l := range leases {
+		if !sameMAC(l.MAC, mac) {
+			continue
+		}
+		ip := net.ParseIP(l.IP)
+		if ip == nil || !net4.contains(ip) {
+			return AccessDevice{}, conflict("this device already has a DHCP reservation (%s) on a different network", l.IP)
+		}
+		reserved = ip.To4() // keep the user's own reservation and never delete it later
+		break
+	}
+	if reserved == nil {
+		used := map[string]bool{}
+		for _, l := range leases {
+			used[l.IP] = true
+		}
+		for _, c := range env.Clients() {
+			if c.IP != "" {
+				used[c.IP] = true
+			}
+		}
+		for _, n := range nets {
+			if n.RouterIP != nil {
+				used[n.RouterIP.String()] = true
+			}
+		}
+		reserved, err = pickReservedIP(net4.Network, net4.RouterIP, net4.PoolStart, net4.PoolEnd, used)
+		if err != nil {
+			return AccessDevice{}, conflict("%v", err)
+		}
+		leases = append(leases, StaticLease{MAC: mac, IP: reserved.String(), Hostname: uniqueHostname(deviceHostname(label, mac), leases)})
+		if err := env.SaveStaticLeases(leases); err != nil {
+			return AccessDevice{}, internalErr("could not save the DHCP reservation")
+		}
+		managed = true
+	}
+
+	env.SetLabel(mac, label)
+	dev := AccessDevice{
+		MAC:                mac,
+		Interface:          net4.Interface,
+		ReservedIP:         reserved.String(),
+		ReservationManaged: managed,
+		AddedAt:            time.Now().Format(time.RFC3339),
+	}
+	deviceAccess.Devices = append(deviceAccess.Devices, dev)
+	if err := saveDeviceAccessLocked(); err != nil {
+		deviceAccess.Devices = deviceAccess.Devices[:len(deviceAccess.Devices)-1]
+		if managed {
+			_ = env.SaveStaticLeases(original) // undo the reservation we just made
+		}
+		return AccessDevice{}, internalErr("could not save the device registry")
+	}
+	return dev, nil
+}
+
+// removeAccessDevice unregisters a device. A reservation this feature created is removed with it;
+// one the user made by hand, or changed since, is left alone.
+func removeAccessDevice(env deviceEnv, macIn string) error {
+	mac, err := normalizeMAC(macIn)
+	if err != nil {
+		return err
+	}
+	deviceAccessMu.Lock()
+	defer deviceAccessMu.Unlock()
+	ensureDeviceAccessLoadedLocked()
+
+	idx := findAccessDeviceLocked(mac)
+	if idx < 0 {
+		return notFound("this device is not registered")
+	}
+	dev := deviceAccess.Devices[idx]
+
+	var original []StaticLease
+	removedLease := false
+	if dev.ReservationManaged {
+		original, err = env.StaticLeases()
+		if err != nil {
+			return internalErr("could not read the DHCP reservations")
+		}
+		kept := make([]StaticLease, 0, len(original))
+		for _, l := range original {
+			if sameMAC(l.MAC, mac) && l.IP == dev.ReservedIP {
+				removedLease = true
+				continue
+			}
+			kept = append(kept, l)
+		}
+		if removedLease {
+			if err := env.SaveStaticLeases(kept); err != nil {
+				return internalErr("could not remove the DHCP reservation")
+			}
+		}
+	}
+
+	previous := append([]AccessDevice(nil), deviceAccess.Devices...)
+	deviceAccess.Devices = append(deviceAccess.Devices[:idx:idx], deviceAccess.Devices[idx+1:]...)
+	if err := saveDeviceAccessLocked(); err != nil {
+		deviceAccess.Devices = previous
+		if removedLease {
+			_ = env.SaveStaticLeases(original)
+		}
+		return internalErr("could not save the device registry")
+	}
+	return nil
+}
+
+// renameAccessDevice changes a device's label.
+func renameAccessDevice(env deviceEnv, macIn, labelIn string) error {
+	mac, err := normalizeMAC(macIn)
+	if err != nil {
+		return err
+	}
+	label, err := validateLabel(labelIn)
+	if err != nil {
+		return err
+	}
+	deviceAccessMu.Lock()
+	defer deviceAccessMu.Unlock()
+	ensureDeviceAccessLoadedLocked()
+	if findAccessDeviceLocked(mac) < 0 {
+		return notFound("this device is not registered")
+	}
+	env.SetLabel(mac, label)
+	return nil
+}
+
+// ---------------------------------------------------------------- views
+
+// DeviceView is a registered device as the screen shows it.
+type DeviceView struct {
+	MAC        string `json:"mac"`
+	Label      string `json:"label"`
+	Vendor     string `json:"vendor"`
+	Interface  string `json:"interface"`
+	ReservedIP string `json:"reserved_ip"`
+	CurrentIP  string `json:"current_ip"`
+	// State is "ready" (using its reserved address), "reconnect" (still using another address
+	// until it reconnects) or "offline" (not seen right now).
+	State   string `json:"state"`
+	Managed bool   `json:"reservation_managed"`
+}
+
+func accessDeviceViews(env deviceEnv) []DeviceView {
+	deviceAccessMu.Lock()
+	ensureDeviceAccessLoadedLocked()
+	devs := append([]AccessDevice(nil), deviceAccess.Devices...)
+	deviceAccessMu.Unlock()
+
+	views := make([]DeviceView, 0, len(devs))
+	for _, d := range devs {
+		v := DeviceView{
+			MAC: d.MAC, Label: env.Label(d.MAC), Interface: d.Interface,
+			ReservedIP: d.ReservedIP, Managed: d.ReservationManaged, State: "offline",
+		}
+		vendor, _, _ := GetDeviceFingerprint(d.MAC)
+		v.Vendor = vendor
+		if v.Label == "" {
+			if vendor != "" {
+				v.Label = vendor + " " + d.MAC[len(d.MAC)-5:]
+			} else {
+				v.Label = d.MAC
+			}
+		}
+		if ip, active := env.LiveAddress(d.MAC); ip != "" && active {
+			v.CurrentIP = ip
+			if ip == d.ReservedIP {
+				v.State = "ready"
+			} else {
+				v.State = "reconnect"
+			}
+		}
+		views = append(views, v)
+	}
+	return views
+}
+
+// Candidate is a device seen on an isolated network that could be registered.
+type Candidate struct {
+	MAC       string `json:"mac"`
+	IP        string `json:"ip"`
+	Hostname  string `json:"hostname"`
+	Vendor    string `json:"vendor"`
+	Name      string `json:"name"`
+	Type      string `json:"type"`
+	Interface string `json:"interface"`
+	Active    bool   `json:"active"`
+}
+
+func accessCandidates(env deviceEnv) []Candidate {
+	deviceAccessMu.Lock()
+	ensureDeviceAccessLoadedLocked()
+	registered := map[string]bool{}
+	for _, d := range deviceAccess.Devices {
+		registered[d.MAC] = true
+	}
+	deviceAccessMu.Unlock()
+
+	nets := env.Isolated()
+	out := []Candidate{}
+	for _, c := range env.Clients() {
+		mac, err := normalizeMAC(c.MAC)
+		if err != nil || registered[mac] {
+			continue
+		}
+		ip := net.ParseIP(c.IP)
+		if ip == nil {
+			continue
+		}
+		n := networkForIP(nets, ip)
+		if n == nil {
+			continue
+		}
+		out = append(out, Candidate{
+			MAC: mac, IP: c.IP, Hostname: c.Hostname, Vendor: c.Vendor, Name: c.DeviceName,
+			Type: c.DeviceType, Interface: n.Interface, Active: c.IsActive,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Active != out[j].Active {
+			return out[i].Active
+		}
+		return out[i].MAC < out[j].MAC
+	})
+	return out
+}
