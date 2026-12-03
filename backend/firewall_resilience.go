@@ -133,9 +133,9 @@ func syncToNftablesConf(ruleset string) error {
 	const nftablesConfPath = "/etc/nftables.conf"
 
 	// Create backup of existing nftables.conf if it exists
-	if _, err := os.Stat(nftablesConfPath); err == nil {
+	if exists, err := managedPathExists(nftablesConfPath); err == nil && exists {
 		backupPath := nftablesConfPath + ".backup"
-		if err := os.Rename(nftablesConfPath, backupPath); err != nil {
+		if err := renameManagedPath(nftablesConfPath, backupPath); err != nil {
 			log.Printf("[RESILIENCE] Warning: Could not backup existing nftables.conf: %v", err)
 		} else {
 			log.Printf("[RESILIENCE] Backed up existing nftables.conf to %s", backupPath)

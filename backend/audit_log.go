@@ -25,12 +25,27 @@ type AuditLogEntry struct {
 	Success   bool      `json:"success"`
 }
 
-const (
-	auditLogDir  = "/var/log/softrouter"
-	auditLogFile = "audit.log"
+var (
+	auditLogDir      = "/var/log/softrouter"
+	auditLogFile     = "audit.log"
+	auditLogMaxBytes = int64(50 * 1024 * 1024) // 50 MiB cap before rotating to .1
 )
 
 var auditLogMu sync.Mutex
+
+// rotateAuditLogIfNeededLocked rotates audit.log to audit.log.1 once it reaches auditLogMaxBytes.
+// Caller must hold auditLogMu.
+func rotateAuditLogIfNeededLocked(logPath string) {
+	if auditLogMaxBytes <= 0 {
+		return
+	}
+	fi, err := os.Stat(logPath)
+	if err != nil || fi.Size() < auditLogMaxBytes {
+		return
+	}
+	_ = os.Remove(logPath + ".2")
+	_ = os.Rename(logPath, logPath+".1")
+}
 
 // initAuditLog creates the audit log directory if it doesn't exist
 func initAuditLog() error {
@@ -57,6 +72,7 @@ func logAuditEvent(user, action, resource, details, ipAddress string, success bo
 	defer auditLogMu.Unlock()
 
 	logPath := filepath.Join(auditLogDir, auditLogFile)
+	rotateAuditLogIfNeededLocked(logPath)
 	// #nosec G304 G703: path is validated or constructed from safe internal sources
 	file, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {

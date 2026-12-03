@@ -102,7 +102,7 @@ type Config struct {
 // exists). Keyed on the file, not the live interface, so the firewall rules are
 // present even when wg0 is down or starts after the firewall is applied.
 func (c Config) WireGuardEnabled() bool {
-	exists, err := managedPathExists(wgConfPath)
+	exists, err := wireGuardConfExists()
 	if err != nil {
 		// Unknown (for example the helper is down): do not open WireGuard ports on a guess.
 		log.Printf("[WARN] cannot check whether %s exists: %v", wgConfPath, err)

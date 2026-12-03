@@ -30,6 +30,9 @@ func tryHelperExec(dir string, stdin []byte, combined bool, cmd string, args ...
 	})
 	if rerr != nil {
 		if errors.Is(rerr, errHelperUnreachable) {
+			if !isRoot() && !inTestBinary() {
+				return nil, errHelperRequired, true
+			}
 			return nil, nil, false
 		}
 		return nil, rerr, true

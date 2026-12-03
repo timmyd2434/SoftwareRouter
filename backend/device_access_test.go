@@ -517,3 +517,16 @@ func TestDeviceAccessHandlersRejectBadBodies(t *testing.T) {
 		t.Errorf("internal errors must not leak details: %d %q", rec.Code, rec.Body.String())
 	}
 }
+
+func TestAccessDeviceViewsHandlesShortMACWithoutPanic(t *testing.T) {
+	resetDeviceAccess(t)
+	deviceAccessMu.Lock()
+	deviceAccess.Devices = []AccessDevice{{MAC: "aa", Interface: "eno1.20", ReservedIP: "192.168.20.91"}}
+	deviceAccessLoaded = true
+	deviceAccessMu.Unlock()
+
+	views := accessDeviceViews(newFakeEnv(t))
+	if len(views) != 1 || views[0].Label == "" {
+		t.Fatalf("unexpected views: %+v", views)
+	}
+}

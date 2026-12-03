@@ -257,6 +257,7 @@ func writeManagedFileDirect(path string, content []byte, mode os.FileMode, appen
 	if mode == 0 {
 		mode = 0644
 	}
+	mode &= 0666
 	if err := os.MkdirAll(filepath.Dir(path), 0750); err != nil {
 		return err
 	}

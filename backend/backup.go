@@ -497,8 +497,12 @@ func restoreBackup(data []byte, password string) error {
 			}
 		}
 
-		// 5. Re-apply Port Forwarding and Firewall Manager
+		// 5. Re-apply Port Forwarding, Guest/Device Access caches, and Firewall Manager
 		loadPortForwardingRules()
+		loadGuestAllowRules()
+		deviceAccessMu.Lock()
+		deviceAccessLoaded = false
+		deviceAccessMu.Unlock()
 		InitFirewallManager()
 		if firewallManager != nil {
 			firewallManager.ApplyFirewallRules(true)

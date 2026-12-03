@@ -3,10 +3,12 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // Per-command argument policy for the privileged executor.
@@ -508,16 +510,33 @@ var (
 	sysdPropRe = regexp.MustCompile(`^(WorkingDirectory|Environment)=[A-Za-z0-9_./:=@+-]*$`)
 )
 
+func fileOwnerIDs(fi os.FileInfo) (uid, gid uint32, ok bool) {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return st.Uid, st.Gid, true
+	}
+	return 0, 0, false
+}
+
 // policySystemdRun only accepts the exact invocation applyUpdate() builds:
 // a transient oneshot unit that runs <repo>/update.sh with a fixed property set.
 func policySystemdRun(args []string) error {
 	if len(args) < 4 || !sysdUnitRe.MatchString(args[0]) || args[1] != "--no-block" || args[2] != "--service-type=oneshot" {
 		return fmt.Errorf("systemd-run is only permitted for SoftRouter updates")
 	}
+	repo := filepath.Clean(getRepoDir())
+	if repo == "" || repo == "." {
+		return fmt.Errorf("systemd-run cannot verify SoftRouter repository location")
+	}
 	i := 3
 	for i+1 < len(args) && args[i] == "-p" {
 		if !sysdPropRe.MatchString(args[i+1]) {
 			return fmt.Errorf("systemd-run property %q is not permitted", args[i+1])
+		}
+		if strings.HasPrefix(args[i+1], "WorkingDirectory=") {
+			wd := strings.TrimPrefix(args[i+1], "WorkingDirectory=")
+			if filepath.Clean(wd) != repo {
+				return fmt.Errorf("systemd-run WorkingDirectory %q does not match repository", wd)
+			}
 		}
 		i += 2
 	}
@@ -525,8 +544,30 @@ func policySystemdRun(args []string) error {
 		return fmt.Errorf("systemd-run requires the update script")
 	}
 	script := args[i]
-	if !filepath.IsAbs(script) || filepath.Base(script) != "update.sh" || filepath.Clean(script) != script {
+	if !filepath.IsAbs(script) || filepath.Clean(script) != script {
 		return fmt.Errorf("systemd-run may only run update.sh")
+	}
+	if pathUnder(script, append(tmpDirs(), "/var/tmp", "/dev/shm", "/run/softrouter")...) {
+		return fmt.Errorf("systemd-run may not execute scripts in temporary directories")
+	}
+	if script != filepath.Join(repo, "update.sh") {
+		return fmt.Errorf("systemd-run may only run the repository update.sh")
+	}
+	// When running as root (live helper), verify on disk that update.sh is a regular,
+	// non-world-writable file and is neither owned by nor group-owned by softrouter.
+	if os.Getuid() == 0 {
+		fi, err := os.Lstat(script)
+		if err != nil {
+			return fmt.Errorf("systemd-run update script not accessible: %w", err)
+		}
+		if !fi.Mode().IsRegular() || fi.Mode().Perm()&0002 != 0 {
+			return fmt.Errorf("systemd-run update script has unsafe file type or permissions")
+		}
+		if srUser, err := user.Lookup("softrouter"); err == nil {
+			if uid, gid, ok := fileOwnerIDs(fi); ok && (fmt.Sprint(uid) == srUser.Uid || fmt.Sprint(gid) == srUser.Gid) {
+				return fmt.Errorf("systemd-run update script must not be owned by softrouter")
+			}
+		}
 	}
 	if !updateScriptArgsOK(args[i+1:]) {
 		return fmt.Errorf("update.sh arguments are not permitted")

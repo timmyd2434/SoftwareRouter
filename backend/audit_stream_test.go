@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -163,5 +164,25 @@ func TestAuditStreamingEmptyAndSnapshot(t *testing.T) {
 	got, _ = readAuditLogPage(g, info.Size(), time.Time{}, time.Time{}, "", "", 0, 5)
 	if len(got) != 5 || got[0].ID != all[len(all)-1].ID {
 		t.Errorf("snapshot should end at the original size, got first=%v", got[0].ID)
+	}
+}
+
+func TestAuditLogRotatesAtSizeLimit(t *testing.T) {
+	oldDir, oldMax := auditLogDir, auditLogMaxBytes
+	auditLogDir = t.TempDir()
+	auditLogMaxBytes = 200
+	t.Cleanup(func() {
+		auditLogDir = oldDir
+		auditLogMaxBytes = oldMax
+	})
+
+	for i := 0; i < 6; i++ {
+		logAuditEvent("admin", "login", "auth", "", "127.0.0.1", true)
+	}
+	if _, err := os.Stat(filepath.Join(auditLogDir, auditLogFile+".1")); err != nil {
+		t.Fatalf("expected rotated audit.log.1: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(auditLogDir, auditLogFile)); err != nil {
+		t.Fatalf("expected active audit.log after rotation: %v", err)
 	}
 }

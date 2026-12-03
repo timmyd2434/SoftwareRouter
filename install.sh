@@ -562,7 +562,10 @@ systemctl stop softrouter 2>/dev/null || true
 
 # Persist the repo location so the backend binary can find it at runtime.
 # The binary runs from /usr/local/bin but needs to locate the repo for updates.
+# /etc/softrouter-repo-path stays root-owned in /etc so an unprivileged service cannot redirect update.sh.
 mkdir -p /etc/softrouter
+echo "$(pwd)" > /etc/softrouter-repo-path
+chmod 644 /etc/softrouter-repo-path
 echo "$(pwd)" > /etc/softrouter/repo_path
 chmod 644 /etc/softrouter/repo_path
 echo -e "  ✓ Repo path saved: $(pwd)"
@@ -614,8 +617,9 @@ if ! id -u softrouter &>/dev/null; then
     useradd -r -g softrouter -d /etc/softrouter -s /usr/sbin/nologin softrouter
 fi
 
-# Ensure softrouter owns the configuration directories
-chown -R softrouter:softrouter /etc/softrouter /etc/dnsmasq.d /etc/wireguard 2>/dev/null || true
+# Ensure softrouter owns only its own state directories; root-interpreted configs stay root-owned.
+chown -R softrouter:softrouter /etc/softrouter /var/log/softrouter /var/backups/softrouter /var/www/softrouter/vpn_configs 2>/dev/null || true
+chown -R root:root /etc/dnsmasq.d /etc/wireguard 2>/dev/null || true
 
 # Install the service unit from the repository. update.sh copies the same file on
 # every update, so a fresh install and an updated install always run the same unit.

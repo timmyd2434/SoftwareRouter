@@ -42,11 +42,30 @@ func writeRootConfigAtomic(path string, content []byte, mode os.FileMode) error 
 		shadowCheckManagedWrite(path, content)
 		return writeFileAtomic(path, content, mode)
 	}
+	if inTestBinary() && wgConfPath != defaultWGConfPath && path == wgConfPath {
+		return writeFileAtomic(path, content, mode)
+	}
 	return writeManagedFile(path, content, mode)
 }
 
 // defaultWGConfPath is where the WireGuard server config really lives.
 const defaultWGConfPath = "/etc/wireguard/wg0.conf"
+
+// wireGuardConfExists reports whether wg0.conf exists. Tests point wgConfPath at a temporary
+// file, which is checked directly so tests work without root or a running helper.
+func wireGuardConfExists() (bool, error) {
+	if wgConfPath != defaultWGConfPath {
+		_, err := os.Stat(wgConfPath)
+		if err == nil {
+			return true, nil
+		}
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return managedPathExists(wgConfPath)
+}
 
 // readWireGuardConf reads wg0.conf. The file is root-owned, so without root it is read through
 // the helper. Tests point wgConfPath at a temporary file, which is read directly.

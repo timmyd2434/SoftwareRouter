@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -18,10 +19,17 @@ func asUnprivileged(t *testing.T) {
 
 func noHelperRunning(t *testing.T) {
 	t.Helper()
-	old, oldAt := privSocketPath, helperProbeAt
+	helperProbeMu.Lock()
+	old, oldAt, oldOK := privSocketPath, helperProbeAt, helperProbeOK
 	privSocketPath = filepath.Join(t.TempDir(), "missing.sock")
 	helperProbeAt = helperProbeAt.Add(-time3600)
-	t.Cleanup(func() { privSocketPath, helperProbeAt = old, oldAt })
+	helperProbeOK = false
+	helperProbeMu.Unlock()
+	t.Cleanup(func() {
+		helperProbeMu.Lock()
+		privSocketPath, helperProbeAt, helperProbeOK = old, oldAt, oldOK
+		helperProbeMu.Unlock()
+	})
 }
 
 func TestUnprivilegedBackendNeverFallsBackToSudo(t *testing.T) {
@@ -39,6 +47,17 @@ func TestUnprivilegedBackendNeverFallsBackToSudo(t *testing.T) {
 	}
 	if err := runPrivilegedInDir("/etc/openvpn/easy-rsa", "openvpn", "--version"); !errors.Is(err, errHelperRequired) {
 		t.Errorf("InDir variant: %v", err)
+	}
+
+	// Even if a stale socket file exists on disk, unreachable helper must fail closed (never sudo).
+	helperProbeMu.Lock()
+	privSocketPath = filepath.Join(t.TempDir(), "stale.sock")
+	os.WriteFile(privSocketPath, nil, 0600)
+	helperProbeAt = helperProbeAt.Add(-time3600)
+	helperProbeOK = false
+	helperProbeMu.Unlock()
+	if err := runPrivileged("ip", "addr", "show", "lo"); !errors.Is(err, errHelperRequired) {
+		t.Errorf("stale socket must fail closed with errHelperRequired, got %v", err)
 	}
 }
 
@@ -101,7 +120,9 @@ func TestHelperExistsAndReadOperations(t *testing.T) {
 		t.Error("exists must refuse paths outside the managed list")
 	}
 	r = handlePrivRequest(PrivRequest{Op: "exists", Path: "/etc/wireguard/wg0.conf"})
-	if r.ExitCode != 0 || (r.Stdout != "yes" && r.Stdout != "no") {
+	if r.ExitCode != 0 && strings.Contains(r.Stderr, "permission denied") && os.Getuid() != 0 {
+		t.Log("skipping live /etc/wireguard stat check without root permissions")
+	} else if r.ExitCode != 0 || (r.Stdout != "yes" && r.Stdout != "no") {
 		t.Errorf("exists on a managed path should answer yes or no: %+v", r)
 	}
 	// A managed file that does not exist reads as "not found" (exit 2), not as an error.

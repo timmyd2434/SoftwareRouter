@@ -10,8 +10,11 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
+
+var dhcpConfigMu sync.Mutex
 
 // loadDHCPConfig loads the DHCP configuration from JSON file
 func loadDHCPConfig() (*DHCPConfigStore, error) {
@@ -48,7 +51,7 @@ func saveDHCPConfig(store *DHCPConfigStore) error {
 		return err
 	}
 
-	return os.WriteFile(dhcpConfigPath, data, 0600)
+	return writeFileAtomic(dhcpConfigPath, data, 0600)
 }
 
 // ipToUint32 converts a 4-byte IPv4 address to a uint32 integer
@@ -500,6 +503,9 @@ func addStaticLease(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	dhcpConfigMu.Lock()
+	defer dhcpConfigMu.Unlock()
+
 	store, err := loadDHCPConfig()
 	if err != nil {
 		http.Error(w, "Failed to load config", http.StatusInternalServerError)
@@ -538,6 +544,9 @@ func removeStaticLease(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "MAC address required", http.StatusBadRequest)
 		return
 	}
+
+	dhcpConfigMu.Lock()
+	defer dhcpConfigMu.Unlock()
 
 	store, err := loadDHCPConfig()
 	if err != nil {
@@ -649,6 +658,9 @@ func setDHCPConfig(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	dhcpConfigMu.Lock()
+	defer dhcpConfigMu.Unlock()
+
 	// Load existing config
 	store, err := loadDHCPConfig()
 	if err != nil {
@@ -681,6 +693,9 @@ func deleteDHCPConfig(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Interface name required", http.StatusBadRequest)
 		return
 	}
+
+	dhcpConfigMu.Lock()
+	defer dhcpConfigMu.Unlock()
 
 	store, err := loadDHCPConfig()
 	if err != nil {

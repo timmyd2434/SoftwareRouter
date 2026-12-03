@@ -46,6 +46,9 @@ func TestValidateManagedPathAllowsOnlyManagedLocations(t *testing.T) {
 		"/etc/ssh/sshd_config",
 		"/etc/dnsmasq.d/evil.sh",
 		"/etc/wireguard/evil.sh",
+		"/etc/openvpn/evil.sh",
+		"/etc/openvpn/server/evil.sh",
+		"/etc/openvpn/client/evil.so",
 		"/etc/systemd/resolved.conf.d/other.conf",
 		"/etc/systemd/system/suricata.service.d/other.conf",
 		"/run/softrouter-priv/priv.sock",
@@ -180,9 +183,37 @@ verb 3
 		}
 	}
 
-	// Non-.conf files (keys, auth files) are not parsed as configs.
+	// Non-.conf files (keys, auth files) are not parsed as configs, but arbitrary types are rejected.
 	if err := validateOpenVPNFile("/etc/openvpn/client/pia.auth", "user\npass\n"); err != nil {
 		t.Fatalf("auth file rejected: %v", err)
+	}
+	if err := validateOpenVPNFile("/etc/openvpn/client/evil.sh", "#!/bin/sh\nid\n"); err == nil {
+		t.Fatal("unexpected OpenVPN file extension must be rejected")
+	}
+}
+
+func TestValidateNftablesConfRejectsInclude(t *testing.T) {
+	if err := validateNftablesConf("table inet softrouter {\n}\n"); err != nil {
+		t.Fatalf("valid nftables config rejected: %v", err)
+	}
+	for _, bad := range []string{"", "   \n", "include \"/tmp/evil.nft\"\n", "INCLUDE '/etc/passwd'\n"} {
+		if err := validateNftablesConf(bad); err == nil {
+			t.Errorf("expected nftables config to be rejected: %q", bad)
+		}
+	}
+}
+
+func TestHelperAtomicWriteStripsExecBits(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "test.conf")
+	if err := helperAtomicWrite(p, []byte("ok\n"), os.FileMode(0755)&0666); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm()&0111 != 0 {
+		t.Fatalf("executable bit must be stripped, got %o", fi.Mode().Perm())
 	}
 }
 
@@ -221,10 +252,17 @@ func TestLimitedBufferCapsOutput(t *testing.T) {
 // serveFakeHelper answers requests on a temporary socket and records them.
 func serveFakeHelper(t *testing.T, reply PrivResponse) (requests chan PrivRequest) {
 	t.Helper()
-	old, oldAt := privSocketPath, helperProbeAt
-	t.Cleanup(func() { privSocketPath, helperProbeAt = old, oldAt })
+	helperProbeMu.Lock()
+	old, oldAt, oldOK := privSocketPath, helperProbeAt, helperProbeOK
 	privSocketPath = filepath.Join(t.TempDir(), "p.sock")
 	helperProbeAt = helperProbeAt.Add(-time3600) // force a fresh probe
+	helperProbeOK = false
+	helperProbeMu.Unlock()
+	t.Cleanup(func() {
+		helperProbeMu.Lock()
+		privSocketPath, helperProbeAt, helperProbeOK = old, oldAt, oldOK
+		helperProbeMu.Unlock()
+	})
 	ln, err := net.Listen("unix", privSocketPath)
 	if err != nil {
 		t.Fatal(err)
@@ -308,8 +346,14 @@ func TestExecutorRejectsDisallowedCommandsBeforeContactingTheHelper(t *testing.T
 }
 
 func TestMissingOrDeadHelperIsNotAvailableAndNeverDelays(t *testing.T) {
-	old, oldAt := privSocketPath, helperProbeAt
-	defer func() { privSocketPath, helperProbeAt = old, oldAt }()
+	helperProbeMu.Lock()
+	old, oldAt, oldOK := privSocketPath, helperProbeAt, helperProbeOK
+	helperProbeMu.Unlock()
+	defer func() {
+		helperProbeMu.Lock()
+		privSocketPath, helperProbeAt, helperProbeOK = old, oldAt, oldOK
+		helperProbeMu.Unlock()
+	}()
 
 	dir := t.TempDir()
 	privSocketPath = filepath.Join(dir, "missing.sock")

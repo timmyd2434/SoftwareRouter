@@ -347,6 +347,24 @@ func validateManagedPath(path string, forCopySource bool) error {
 				if !strings.HasSuffix(path, ".conf") {
 					return fmt.Errorf("SECURITY: only .conf files are allowed in /etc/wireguard")
 				}
+			case strings.HasPrefix(path, "/etc/openvpn/"):
+				if !forCopySource {
+					switch path {
+					case "/etc/openvpn/server", "/etc/openvpn/client", "/etc/openvpn/easy-rsa", "/etc/openvpn/easy-rsa/pki":
+						return nil
+					}
+					if !strings.HasPrefix(path, "/etc/openvpn/server/") &&
+						!strings.HasPrefix(path, "/etc/openvpn/client/") &&
+						!strings.HasPrefix(path, "/etc/openvpn/easy-rsa/pki/") {
+						return fmt.Errorf("SECURITY: path outside permitted /etc/openvpn subdirectories: %s", path)
+					}
+					ext := strings.ToLower(filepath.Ext(path))
+					switch ext {
+					case ".conf", ".auth", ".crt", ".key", ".pem", ".txt":
+					default:
+						return fmt.Errorf("SECURITY: unsupported OpenVPN file extension %q", ext)
+					}
+				}
 			case strings.HasPrefix(path, "/etc/systemd/resolved.conf.d/"):
 				if path != "/etc/systemd/resolved.conf.d/softrouter-dns-privacy.conf" &&
 					path != "/etc/systemd/resolved.conf.d/softrouter-no-stub.conf" {
@@ -533,7 +551,12 @@ func validateWireGuardConf(s string) error {
 
 func validateOpenVPNFile(path, s string) error {
 	if !strings.HasSuffix(path, ".conf") {
-		return nil // certificates, keys, auth files
+		switch strings.ToLower(filepath.Ext(path)) {
+		case ".auth", ".crt", ".key", ".pem", ".txt":
+			return nil // certificates, keys, auth files
+		default:
+			return fmt.Errorf("SECURITY: unsupported OpenVPN file type: %s", path)
+		}
 	}
 	blocked := map[string]bool{
 		"plugin": true, "up": true, "down": true, "route-up": true,
@@ -603,6 +626,18 @@ func validateNftablesConf(s string) error {
 	if strings.TrimSpace(s) == "" {
 		return fmt.Errorf("SECURITY: empty nftables ruleset")
 	}
+	for _, raw := range strings.Split(s, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		lower := strings.ToLower(line)
+		if lower == "include" || strings.HasPrefix(lower, "include ") ||
+			strings.HasPrefix(lower, "include\t") || strings.HasPrefix(lower, "include\"") ||
+			strings.HasPrefix(lower, "include'") {
+			return fmt.Errorf("SECURITY: nftables include directive is not permitted")
+		}
+	}
 	return nil
 }
 
@@ -639,6 +674,8 @@ func helperWriteFile(path string, content []byte, mode os.FileMode, appendMode b
 	if mode == 0 {
 		mode = 0644
 	}
+	// Managed files are configuration/PKI data, never executables or setuid binaries.
+	mode &= 0666
 	if err := os.MkdirAll(filepath.Dir(path), 0750); err != nil {
 		return err
 	}

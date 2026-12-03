@@ -23,18 +23,20 @@ type UpdateStatus struct {
 }
 
 func getRepoDir() string {
-	// Primary: read the path written by update.sh / install.sh.
+	// Primary: read the root-owned path in /etc, falling back to /etc/softrouter/repo_path.
 	// This is the only reliable method when the binary is running as a
 	// systemd service (WorkingDirectory=/usr/local/bin) on a machine where
 	// the repo may be cloned anywhere (not necessarily /home/tim/...).
-	if data, err := os.ReadFile("/etc/softrouter/repo_path"); err == nil {
-		p := strings.TrimSpace(string(data))
-		if p != "" {
-			if _, err := os.Stat(filepath.Join(p, ".git")); err == nil {
-				return p
+	for _, repoPathFile := range []string{"/etc/softrouter-repo-path", "/etc/softrouter/repo_path"} {
+		if data, err := os.ReadFile(repoPathFile); err == nil {
+			p := strings.TrimSpace(string(data))
+			if p != "" {
+				if _, err := os.Stat(filepath.Join(p, ".git")); err == nil {
+					return p
+				}
+				// Path recorded but .git not found there — log and fall through
+				log.Printf("[UPDATE] %s points to %q but no .git found there", repoPathFile, p)
 			}
-			// Path recorded but .git not found there — log and fall through
-			log.Printf("[UPDATE] /etc/softrouter/repo_path points to %q but no .git found there", p)
 		}
 	}
 

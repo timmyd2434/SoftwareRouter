@@ -63,7 +63,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 # Persist the repo location so the backend binary can find it at runtime.
+# /etc/softrouter-repo-path stays root-owned in /etc so an unprivileged service cannot redirect update.sh.
 mkdir -p /etc/softrouter
+echo "$SCRIPT_DIR" > /etc/softrouter-repo-path
+chmod 644 /etc/softrouter-repo-path
 echo "$SCRIPT_DIR" > /etc/softrouter/repo_path
 chmod 644 /etc/softrouter/repo_path
 

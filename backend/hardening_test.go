@@ -134,6 +134,9 @@ func TestRulesetRejectsInjection(t *testing.T) {
 }
 
 func TestRulesetPassesNftCheck(t *testing.T) {
+	if os.Getuid() != 0 {
+		t.Skip("nft -c requires root")
+	}
 	if _, err := exec.LookPath("nft"); err != nil {
 		t.Skip("nft not installed")
 	}

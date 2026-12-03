@@ -116,6 +116,9 @@ func TestPolicyRejectsAbuse(t *testing.T) {
 		// code execution
 		s("systemd-run", "--unit=x", "/bin/sh", "-c", "id"),
 		s("systemd-run", "--unit=softrouter-update-1", "--no-block", "--service-type=oneshot", "/tmp/evil.sh"),
+		s("systemd-run", "--unit=softrouter-update-1", "--no-block", "--service-type=oneshot", "/tmp/update.sh", "--branch", "main"),
+		s("systemd-run", "--unit=softrouter-update-1", "--no-block", "--service-type=oneshot", "/x/update.sh", "--branch", "main"),
+		s("systemd-run", "--unit=softrouter-update-1", "--no-block", "--service-type=oneshot", "-p", "WorkingDirectory=/tmp", "/home/tim/SoftwareRouter/SoftwareRouter/update.sh", "--branch", "main"),
 		s("systemd-run", "--unit=softrouter-update-1", "--no-block", "--service-type=oneshot", "-p", "ExecStartPre=/bin/id", "/x/update.sh", "--branch", "main"),
 		s("ip", "netns", "exec", "ns", "id"),
 		s("ip", "vrf", "exec", "v", "id"),

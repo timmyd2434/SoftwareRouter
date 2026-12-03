@@ -76,6 +76,9 @@ func (liveDeviceEnv) StaticLeases() ([]StaticLease, error) {
 }
 
 func (liveDeviceEnv) SaveStaticLeases(leases []StaticLease) error {
+	dhcpConfigMu.Lock()
+	defer dhcpConfigMu.Unlock()
+
 	store, err := loadDHCPConfig()
 	if err != nil {
 		return err

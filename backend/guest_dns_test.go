@@ -126,6 +126,9 @@ func TestFullRulesetWithEverythingOnIsValidAndAcceptedByTheHelper(t *testing.T) 
 	if err := validateNftablesConf(rs); err != nil {
 		t.Errorf("the helper would refuse this ruleset: %v", err)
 	}
+	if os.Getuid() != 0 {
+		t.Skip("nft -c requires root")
+	}
 	if _, err := exec.LookPath("nft"); err != nil {
 		t.Skip("nft not installed")
 	}

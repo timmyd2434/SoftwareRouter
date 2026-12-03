@@ -540,8 +540,10 @@ func accessDeviceViews(env deviceEnv) []DeviceView {
 		vendor, _, _ := GetDeviceFingerprint(d.MAC)
 		v.Vendor = vendor
 		if v.Label == "" {
-			if vendor != "" {
+			if vendor != "" && len(d.MAC) >= 5 {
 				v.Label = vendor + " " + d.MAC[len(d.MAC)-5:]
+			} else if vendor != "" {
+				v.Label = vendor
 			} else {
 				v.Label = d.MAC
 			}
