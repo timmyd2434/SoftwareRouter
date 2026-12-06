@@ -213,10 +213,10 @@ func TestRegisterCreatesTheReservationAndLabel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dev.MAC != tvMAC || dev.Interface != "eno1.20" || dev.ReservedIP != "192.168.20.91" || !dev.ReservationManaged {
+	if dev.MAC != tvMAC || dev.Interface != "eno1.20" || dev.ReservedIP != "192.168.20.45" || !dev.ReservationManaged {
 		t.Errorf("unexpected device: %+v", dev)
 	}
-	if len(env.leases) != 1 || env.leases[0].MAC != tvMAC || env.leases[0].IP != "192.168.20.91" || env.leases[0].Hostname != "living-room-tv" {
+	if len(env.leases) != 1 || env.leases[0].MAC != tvMAC || env.leases[0].IP != "192.168.20.45" || env.leases[0].Hostname != "living-room-tv" {
 		t.Errorf("reservation not created as expected: %+v", env.leases)
 	}
 	if env.labels[tvMAC] != "Living room TV" {
@@ -275,11 +275,11 @@ func TestRegisterRejectsBadInputAndDuplicates(t *testing.T) {
 func TestRegisterAvoidsAddressesInUse(t *testing.T) {
 	resetDeviceAccess(t)
 	env := newFakeEnv(t)
-	seen(env, tvMAC, "192.168.20.45")
+	// When no live address can be adopted (offline device), pickReservedIP picks above the pool and skips used IPs.
 	env.clients = append(env.clients, ARPEntry{MAC: "de:ad:be:ef:00:01", IP: "192.168.20.91", IsActive: true}) // already used
 	env.leases = []StaticLease{{MAC: "de:ad:be:ef:00:02", IP: "192.168.20.92", Hostname: "tv"}}
 
-	dev, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"})
+	dev, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV", Interface: "eno1.20"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,8 +290,7 @@ func TestRegisterAvoidsAddressesInUse(t *testing.T) {
 		t.Errorf("the hostname must not collide with an existing reservation: %+v", env.leases)
 	}
 
-	seen(env, "aa:bb:cc:00:00:03", "192.168.20.50")
-	second, err := registerAccessDevice(env, registerRequest{MAC: "aa:bb:cc:00:00:03", Label: "Other"})
+	second, err := registerAccessDevice(env, registerRequest{MAC: "aa:bb:cc:00:00:03", Label: "Other", Interface: "eno1.20"})
 	if err != nil || second.ReservedIP != "192.168.20.94" {
 		t.Errorf("second device: %+v %v", second, err)
 	}
@@ -454,14 +453,19 @@ func TestDeviceLimit(t *testing.T) {
 func TestViewsShowReadyReconnectAndOffline(t *testing.T) {
 	resetDeviceAccess(t)
 	env := newFakeEnv(t)
-	for i, mac := range []string{"aa:bb:cc:00:00:11", "aa:bb:cc:00:00:12", "aa:bb:cc:00:00:13"} {
-		seen(env, mac, "192.168.20."+string(rune('0'+i+4))+"0")
-		if _, err := registerAccessDevice(env, registerRequest{MAC: mac, Label: "Device " + string(rune('A'+i))}); err != nil {
-			t.Fatal(err)
-		}
+	seen(env, "aa:bb:cc:00:00:11", "192.168.20.40")
+	if _, err := registerAccessDevice(env, registerRequest{MAC: "aa:bb:cc:00:00:11", Label: "Device A"}); err != nil {
+		t.Fatal(err)
 	}
-	env.live["aa:bb:cc:00:00:11"] = "192.168.20.91" // already on its reserved address
-	env.live["aa:bb:cc:00:00:12"] = "192.168.20.55" // still on a dynamic address
+	// Register Device B while offline (gets .91), then simulate it still using .55 on the wire.
+	if _, err := registerAccessDevice(env, registerRequest{MAC: "aa:bb:cc:00:00:12", Label: "Device B", Interface: "eno1.20"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registerAccessDevice(env, registerRequest{MAC: "aa:bb:cc:00:00:13", Label: "Device C", Interface: "eno1.20"}); err != nil {
+		t.Fatal(err)
+	}
+	env.live["aa:bb:cc:00:00:11"] = "192.168.20.40" // already on its reserved address
+	env.live["aa:bb:cc:00:00:12"] = "192.168.20.55" // still on a different address than .91
 	delete(env.live, "aa:bb:cc:00:00:13")           // not seen right now
 
 	states := map[string]string{}
@@ -569,13 +573,16 @@ func TestRegisterKeepsAnAddressTheDeviceAlreadyUsesAboveThePool(t *testing.T) {
 	}
 }
 
-func TestAddressesInsideThePoolAreNotAdopted(t *testing.T) {
+func TestRegisterKeepsAnAddressTheDeviceAlreadyUsesInThePool(t *testing.T) {
 	resetDeviceAccess(t)
 	env := newFakeEnv(t)
-	seen(env, tvMAC, "192.168.20.45") // a dynamic lease inside .2-.90
-	dev, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"})
-	if err != nil || dev.ReservedIP != "192.168.20.91" {
-		t.Errorf("a pool address must not be adopted, got %+v %v", dev, err)
+	seen(env, tvMAC, "192.168.20.24") // a dynamic lease inside .2-.90
+	dev, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "Livingroom TV"})
+	if err != nil || dev.ReservedIP != "192.168.20.24" || !dev.ReservationManaged {
+		t.Errorf("live unclaimed pool address must be adopted immediately, got %+v %v", dev, err)
+	}
+	if v := accessDeviceViews(env); len(v) != 1 || v[0].State != "ready" {
+		t.Errorf("adopted device should be ready immediately: %+v", v)
 	}
 }
 
@@ -688,5 +695,37 @@ func TestConfigureAccessDeviceValidationAndRollback(t *testing.T) {
 	}
 	if views := accessDeviceViews(env); views[0].Enabled || len(views[0].SourceNetworks) != 0 {
 		t.Fatalf("expected rolled-back disabled state, got %+v", views[0])
+	}
+}
+
+func TestSyncAccessDeviceStaticLease(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	if _, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "Livingroom TV", Interface: "eno1.20"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateAccessDeviceStaticIP(env, tvMAC, "192.168.1.24"); statusOf(err) != 409 {
+		t.Errorf("expected 409 for IP on wrong subnet, got %v", err)
+	}
+	if err := validateAccessDeviceStaticIP(env, tvMAC, "192.168.20.24"); err != nil {
+		t.Errorf("valid subnet IP should be allowed: %v", err)
+	}
+	reapply, err := syncAccessDeviceStaticLease(strings.ToUpper(tvMAC), "192.168.20.24")
+	if err != nil || reapply {
+		t.Fatalf("unexpected sync result: reapply=%v err=%v", reapply, err)
+	}
+	snap := getAccessDevicesSnapshot()
+	if snap[0].ReservedIP != "192.168.20.24" || snap[0].ReservationManaged {
+		t.Fatalf("expected synced IP .24 and unmanaged flag, got %+v", snap[0])
+	}
+	if _, _, err := configureAccessDevice(env, tvMAC, true, []string{"roku"}, []string{"br0"}); err != nil {
+		t.Fatal(err)
+	}
+	reapply, err = syncAccessDeviceStaticLease(tvMAC, "192.168.20.25")
+	if err != nil || !reapply {
+		t.Fatalf("enabled device IP change should request firewall reapply: reapply=%v err=%v", reapply, err)
+	}
+	if err := markAccessDeviceReservationUnmanaged(tvMAC); err != nil {
+		t.Fatal(err)
 	}
 }

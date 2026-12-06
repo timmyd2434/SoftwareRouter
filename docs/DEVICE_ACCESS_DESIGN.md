@@ -30,7 +30,7 @@ Home Assistant (the owner will put Home Assistant on the IoT VLAN directly).
 8. **Access is per device, never "any device that answers".** Nothing opens until someone registers a
    specific device.
 9. **The backend picks the reserved address on its own**: adopts the device's current live address when
-   it is already outside the DHCP pool and unclaimed, otherwise chooses the lowest free address above the
+   it is on that network and unclaimed by anything else, otherwise chooses the lowest free address above the
    network's dynamic pool, skipping reserved, leased, ARP-visible and router addresses.
 10. **M2 scope confirmations (2026-12-06):**
     - IPv6 isolation rules on Guest/IoT networks stay unchanged for M2.

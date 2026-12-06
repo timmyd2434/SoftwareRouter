@@ -310,9 +310,9 @@ func hasLeaseFor(leases []StaticLease, mac string) bool {
 
 // adoptableAddress returns the address a device is using right now when it can simply be made its
 // fixed address, or nil. It must be a live address (seen in the ARP table), inside the network,
-// outside the dynamic DHCP pool (a pool address belongs to dnsmasq's dynamic leases), not the
-// network, broadcast or router address, not reserved for another device, and not held by another
-// device according to the leases and ARP table.
+// not the network, broadcast or router address, not reserved for another device, and not held by
+// another device according to the leases and ARP table. Pool addresses are allowed because dnsmasq
+// excludes dhcp-host reservations from dynamic allocation once written.
 func adoptableAddress(env deviceEnv, mac string, n *isolatedNetwork, leases []StaticLease) net.IP {
 	liveStr, active := env.LiveAddress(mac)
 	if !active || liveStr == "" {
@@ -334,11 +334,6 @@ func adoptableAddress(env deviceEnv, mac string, n *isolatedNetwork, leases []St
 	}
 	if n.RouterIP != nil && v4.Equal(n.RouterIP) {
 		return nil
-	}
-	if ps, pok := ipv4ToU32(n.PoolStart); pok {
-		if pe, eok := ipv4ToU32(n.PoolEnd); eok && ps <= pe && addr >= ps && addr <= pe {
-			return nil
-		}
 	}
 	for _, l := range leases {
 		if l.IP == v4.String() && !sameMAC(l.MAC, mac) {
@@ -658,6 +653,89 @@ func restoreAccessDeviceConfig(prev AccessDevice) error {
 	}
 	deviceAccess.Devices[idx] = prev
 	return saveDeviceAccessLocked()
+}
+
+// validateAccessDeviceStaticIP verifies that if macIn is registered in Device Access, a manually
+// pinned static IP still sits on that device's registered isolated network.
+func validateAccessDeviceStaticIP(env deviceEnv, macIn, ipStr string) error {
+	mac, err := normalizeMAC(macIn)
+	if err != nil {
+		return err
+	}
+	deviceAccessMu.Lock()
+	ensureDeviceAccessLoadedLocked()
+	idx := findAccessDeviceLocked(mac)
+	if idx < 0 {
+		deviceAccessMu.Unlock()
+		return nil
+	}
+	dev := deviceAccess.Devices[idx]
+	deviceAccessMu.Unlock()
+
+	v4 := net.ParseIP(ipStr).To4()
+	if v4 == nil {
+		return badRequest("IPv4 address is required for %s", dev.Interface)
+	}
+	n := networkByName(env.Isolated(), dev.Interface)
+	if n == nil || !n.contains(v4) {
+		return conflict("device is registered on %s in Device Access; choose an IP in that network or remove it there first", dev.Interface)
+	}
+	if n.RouterIP != nil && v4.Equal(n.RouterIP) {
+		return conflict("cannot assign the router IP (%s) to a registered device", n.RouterIP)
+	}
+	return nil
+}
+
+// syncAccessDeviceStaticLease updates a registered device's ReservedIP when the user changes its
+// static reservation on the Devices page, returning true if firewall rules need to be reapplied.
+func syncAccessDeviceStaticLease(macIn, newIP string) (bool, error) {
+	mac, err := normalizeMAC(macIn)
+	if err != nil {
+		return false, err
+	}
+	deviceAccessMu.Lock()
+	defer deviceAccessMu.Unlock()
+	ensureDeviceAccessLoadedLocked()
+	idx := findAccessDeviceLocked(mac)
+	if idx < 0 {
+		return false, nil
+	}
+	dev := deviceAccess.Devices[idx]
+	if dev.ReservedIP == newIP && !dev.ReservationManaged {
+		return false, nil
+	}
+	prev := dev
+	dev.ReservedIP = newIP
+	dev.ReservationManaged = false
+	deviceAccess.Devices[idx] = dev
+	if err := saveDeviceAccessLocked(); err != nil {
+		deviceAccess.Devices[idx] = prev
+		return false, err
+	}
+	return dev.Enabled, nil
+}
+
+// markAccessDeviceReservationUnmanaged marks a registered device's reservation as no longer
+// owned by Device Access when its static lease is removed on the Devices page.
+func markAccessDeviceReservationUnmanaged(macIn string) error {
+	mac, err := normalizeMAC(macIn)
+	if err != nil {
+		return nil
+	}
+	deviceAccessMu.Lock()
+	defer deviceAccessMu.Unlock()
+	ensureDeviceAccessLoadedLocked()
+	idx := findAccessDeviceLocked(mac)
+	if idx < 0 || !deviceAccess.Devices[idx].ReservationManaged {
+		return nil
+	}
+	prev := deviceAccess.Devices[idx]
+	deviceAccess.Devices[idx].ReservationManaged = false
+	if err := saveDeviceAccessLocked(); err != nil {
+		deviceAccess.Devices[idx] = prev
+		return err
+	}
+	return nil
 }
 
 func getAccessDevicesSnapshot() []AccessDevice {

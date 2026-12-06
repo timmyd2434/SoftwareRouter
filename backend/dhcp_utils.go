@@ -491,6 +491,8 @@ func addStaticLease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.MAC = strings.ToLower(strings.TrimSpace(req.MAC))
+
 	if net.ParseIP(req.IP) == nil {
 		http.Error(w, "Invalid IP address", http.StatusBadRequest)
 		return
@@ -503,19 +505,23 @@ func addStaticLease(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	dhcpConfigMu.Lock()
-	defer dhcpConfigMu.Unlock()
+	if err := validateAccessDeviceStaticIP(liveDeviceEnv{}, req.MAC, req.IP); err != nil {
+		writeAccessError(w, err)
+		return
+	}
 
+	dhcpConfigMu.Lock()
 	store, err := loadDHCPConfig()
 	if err != nil {
+		dhcpConfigMu.Unlock()
 		http.Error(w, "Failed to load config", http.StatusInternalServerError)
 		return
 	}
 
-	// Check if already exists, update if so
+	// Check if already exists (case-insensitively), update if so
 	found := false
 	for i, lease := range store.StaticLeases {
-		if lease.MAC == req.MAC {
+		if sameMAC(lease.MAC, req.MAC) {
 			store.StaticLeases[i] = req
 			found = true
 			break
@@ -526,51 +532,62 @@ func addStaticLease(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := saveDHCPConfig(store); err != nil {
+		dhcpConfigMu.Unlock()
 		http.Error(w, "Failed to save config", http.StatusInternalServerError)
 		return
 	}
 
 	if err := regenerateDnsmasqDHCPConfig(store); err != nil {
+		dhcpConfigMu.Unlock()
 		http.Error(w, "Failed to apply config", http.StatusInternalServerError)
 		return
+	}
+	dhcpConfigMu.Unlock()
+
+	if reapply, err := syncAccessDeviceStaticLease(req.MAC, req.IP); err == nil && reapply {
+		_ = firewallManager.ApplyFirewallRules(true)
 	}
 
 	writeJSON(w, map[string]string{"status": "success"})
 }
 
 func removeStaticLease(w http.ResponseWriter, r *http.Request) {
-	mac := r.URL.Query().Get("mac")
+	mac := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("mac")))
 	if mac == "" {
 		http.Error(w, "MAC address required", http.StatusBadRequest)
 		return
 	}
 
 	dhcpConfigMu.Lock()
-	defer dhcpConfigMu.Unlock()
-
 	store, err := loadDHCPConfig()
 	if err != nil {
+		dhcpConfigMu.Unlock()
 		http.Error(w, "Failed to load config", http.StatusInternalServerError)
 		return
 	}
 
 	newLeases := []StaticLease{}
 	for _, lease := range store.StaticLeases {
-		if lease.MAC != mac {
+		if !sameMAC(lease.MAC, mac) {
 			newLeases = append(newLeases, lease)
 		}
 	}
 	store.StaticLeases = newLeases
 
 	if err := saveDHCPConfig(store); err != nil {
+		dhcpConfigMu.Unlock()
 		http.Error(w, "Failed to save config", http.StatusInternalServerError)
 		return
 	}
 
 	if err := regenerateDnsmasqDHCPConfig(store); err != nil {
+		dhcpConfigMu.Unlock()
 		http.Error(w, "Failed to apply config", http.StatusInternalServerError)
 		return
 	}
+	dhcpConfigMu.Unlock()
+
+	_ = markAccessDeviceReservationUnmanaged(mac)
 
 	writeJSON(w, map[string]string{"status": "success"})
 }

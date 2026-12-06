@@ -13,9 +13,9 @@ Open **Device Access** in the sidebar and choose **Add Device**:
 1. Pick a device seen on an isolated network, or enter its MAC address and choose its network.
 2. Give it a label. The label is the device's name everywhere in the dashboard.
 
-SoftRouter then gives the device a **fixed address**. If the device is already using a suitable address
-(outside the DHCP pool, and not claimed by anything else), that address simply becomes its fixed address and
-nothing needs to change on the device. Otherwise it is the lowest free address above that network's DHCP
+SoftRouter then gives the device a **fixed address**. If the device is already using a suitable live address
+(inside that network and not claimed by anything else), that address simply becomes its fixed address and
+nothing needs to change on the device. Otherwise (for example if it is offline) it picks the lowest free address above that network's DHCP
 pool, skipping addresses already reserved, leased, in the ARP table, or used by the router. It is written
 as an ordinary DHCP reservation, so it also shows on the DHCP page. You never need to type an address.
 
