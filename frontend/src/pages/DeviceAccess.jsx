@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Trash2, Plus, Save, X, Edit2, ShieldAlert, Sliders, Activity, Play, Power, FileText } from 'lucide-react';
+import { Trash2, Plus, Save, X, ShieldAlert, Sliders, Activity, Play, Power, FileText } from 'lucide-react';
 import { API_ENDPOINTS, authFetch } from '../apiConfig';
 import './PortForwarding.css';
 import './GuestAccess.css';
@@ -40,7 +40,11 @@ const emptyForm = {
     manual: false,
     enabled: false,
     features: [],
-    source_networks: []
+    source_networks: [],
+    original_label: '',
+    original_enabled: false,
+    original_features: [],
+    original_source_networks: []
 };
 
 const DeviceAccess = () => {
@@ -51,7 +55,7 @@ const DeviceAccess = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
-    const [modal, setModal] = useState(null); // null | 'add' | 'rename' | 'access'
+    const [modal, setModal] = useState(null); // null | 'add' | 'access'
     const [form, setForm] = useState(emptyForm);
     const [formError, setFormError] = useState(null);
     const [learnDevice, setLearnDevice] = useState(null);
@@ -123,20 +127,21 @@ const DeviceAccess = () => {
         setModal('add');
     };
 
-    const openRename = (device) => {
-        setForm({ ...emptyForm, mac: device.mac, label: device.label });
-        setFormError(null);
-        setModal('rename');
-    };
-
     const openAccess = (device) => {
+        const features = Array.isArray(device.features) ? [...device.features] : [];
+        const sourceNetworks = Array.isArray(device.source_networks) ? [...device.source_networks] : [];
+        const enabled = Boolean(device.enabled);
         setForm({
             ...emptyForm,
             mac: device.mac,
             label: device.label,
-            enabled: Boolean(device.enabled),
-            features: Array.isArray(device.features) ? [...device.features] : [],
-            source_networks: Array.isArray(device.source_networks) ? [...device.source_networks] : []
+            enabled,
+            features,
+            source_networks: sourceNetworks,
+            original_label: device.label,
+            original_enabled: enabled,
+            original_features: [...features],
+            original_source_networks: [...sourceNetworks]
         });
         setFormError(null);
         setModal('access');
@@ -275,38 +280,51 @@ const DeviceAccess = () => {
         });
     };
 
+    const sameStringSet = (a, b) => {
+        const sa = [...(a || [])].sort();
+        const sb = [...(b || [])].sort();
+        return sa.length === sb.length && sa.every((v, i) => v === sb[i]);
+    };
+
     const submit = async (e) => {
         e.preventDefault();
         try {
             setBusy(true);
-            let response;
-            if (modal === 'rename') {
-                response = await authFetch(`${API_ENDPOINTS.DEVICE_ACCESS}?mac=${encodeURIComponent(form.mac)}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ label: form.label })
-                });
-            } else if (modal === 'access') {
-                response = await authFetch(`${API_ENDPOINTS.DEVICE_ACCESS_RULES}?mac=${encodeURIComponent(form.mac)}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        enabled: form.enabled,
-                        features: form.features,
-                        source_networks: form.source_networks
-                    })
-                });
+            if (modal === 'access') {
+                if (form.label.trim() !== (form.original_label || '').trim()) {
+                    const renameRes = await authFetch(`${API_ENDPOINTS.DEVICE_ACCESS}?mac=${encodeURIComponent(form.mac)}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ label: form.label })
+                    });
+                    if (!renameRes.ok) throw new Error(await readError(renameRes, 'Failed to rename device'));
+                }
+                const rulesChanged = form.enabled !== form.original_enabled ||
+                    !sameStringSet(form.features, form.original_features) ||
+                    !sameStringSet(form.source_networks, form.original_source_networks);
+                if (rulesChanged) {
+                    const rulesRes = await authFetch(`${API_ENDPOINTS.DEVICE_ACCESS_RULES}?mac=${encodeURIComponent(form.mac)}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            enabled: form.enabled,
+                            features: form.features,
+                            source_networks: form.source_networks
+                        })
+                    });
+                    if (!rulesRes.ok) throw new Error(await readError(rulesRes, 'The change was not applied'));
+                }
             } else {
                 const body = { mac: form.mac, label: form.label };
                 // The network is only sent when the device was typed in, or has not been seen.
                 if (form.manual || !candidates.find((c) => c.mac === form.mac)) body.interface = form.interface;
-                response = await authFetch(API_ENDPOINTS.DEVICE_ACCESS, {
+                const response = await authFetch(API_ENDPOINTS.DEVICE_ACCESS, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(body)
                 });
+                if (!response.ok) throw new Error(await readError(response, 'The change was not applied'));
             }
-            if (!response.ok) throw new Error(await readError(response, 'The change was not applied'));
             closeModal();
             fetchAll();
         } catch (err) {
@@ -444,21 +462,20 @@ const DeviceAccess = () => {
                                                 <span className="guest-hint">{status.hint}</span>
                                             </td>
                                             <td>
-                                                <button className="btn-icon" onClick={() => wakeDevice(d)} disabled={busy} title="Wake device (Wake-on-LAN)">
-                                                    <Power size={16} />
-                                                </button>
-                                                <button className="btn-icon" onClick={() => openAccess(d)} disabled={busy} title="Configure access">
-                                                    <Sliders size={16} />
-                                                </button>
-                                                <button className="btn-icon" onClick={() => openLearn(d)} disabled={busy} title="Learn blocked flows">
-                                                    <Activity size={16} />
-                                                </button>
-                                                <button className="btn-icon" onClick={() => openRename(d)} disabled={busy} title="Rename device">
-                                                    <Edit2 size={16} />
-                                                </button>
-                                                <button className="btn-icon danger" onClick={() => remove(d)} disabled={busy} title="Remove device">
-                                                    <Trash2 size={16} />
-                                                </button>
+                                                <div className="device-actions-grid">
+                                                    <button className="btn-icon" onClick={() => wakeDevice(d)} disabled={busy} title="Wake device (Wake-on-LAN)">
+                                                        <Power size={16} />
+                                                    </button>
+                                                    <button className="btn-icon" onClick={() => openAccess(d)} disabled={busy} title="Configure device">
+                                                        <Sliders size={16} />
+                                                    </button>
+                                                    <button className="btn-icon" onClick={() => openLearn(d)} disabled={busy} title="Learn blocked flows">
+                                                        <Activity size={16} />
+                                                    </button>
+                                                    <button className="btn-icon danger" onClick={() => remove(d)} disabled={busy} title="Remove device">
+                                                        <Trash2 size={16} />
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     );
@@ -473,12 +490,27 @@ const DeviceAccess = () => {
                 <div className="modal-overlay">
                     <div className="modal">
                         <div className="modal-header">
-                            <h2>{modal === 'rename' ? 'Rename device' : modal === 'access' ? `Access for ${form.label}` : 'Add device'}</h2>
+                            <h2>{modal === 'access' ? `Configure ${form.original_label || form.label || 'device'}` : 'Add device'}</h2>
                             <button className="btn-icon" onClick={closeModal} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
                         <form onSubmit={submit}>
+                            {modal === 'access' && (
+                                <div className="form-group">
+                                    <label>Label</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        maxLength={64}
+                                        placeholder="e.g. Living room TV"
+                                        value={form.label}
+                                        onChange={(e) => setForm({ ...form, label: e.target.value })}
+                                    />
+                                    <span className="guest-hint">The name you will see everywhere in the dashboard.</span>
+                                </div>
+                            )}
+
                             {modal === 'access' && (
                                 <>
                                     <div className="form-group">
@@ -593,7 +625,7 @@ const DeviceAccess = () => {
                                 </button>
                                 <button type="submit" className="btn-primary" disabled={busy}>
                                     <Save size={18} />
-                                    {busy ? 'Saving...' : modal === 'rename' || modal === 'access' ? 'Save' : 'Add'}
+                                    {busy ? 'Saving...' : modal === 'access' ? 'Save' : 'Add'}
                                 </button>
                             </div>
                         </form>

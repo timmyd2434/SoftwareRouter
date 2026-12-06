@@ -111,3 +111,9 @@
 .guest-dns-row > div {
     max-width: 70ch;
 }
+
+.device-actions-grid {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    gap: 0.35rem;
+}
