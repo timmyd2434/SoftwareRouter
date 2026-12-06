@@ -27,6 +27,20 @@ const isLocallyAdministeredMAC = (mac) => {
     return (firstByte & 0x02) !== 0 && (firstByte & 0x01) === 0;
 };
 
+const InfoTip = ({ text, label = 'More info' }) => (
+    <span className="info-tip">
+        <button
+            type="button"
+            className="info-tip-btn"
+            aria-label={label}
+            title={text}
+        >
+            i
+        </button>
+        <span className="info-tip-popover" role="tooltip">{text}</span>
+    </span>
+);
+
 const STATUS = {
     ready: { text: 'Ready', hint: 'Using its fixed address.' },
     reconnect: { text: 'Reconnect it', hint: 'Still using an older address. Turn the device off for a minute, or switch its Wi-Fi off and on. Some devices keep their address until it expires.' },
@@ -515,7 +529,10 @@ const DeviceAccess = () => {
                         <form onSubmit={submit}>
                             {modal === 'access' && (
                                 <div className="form-group">
-                                    <label>Label</label>
+                                    <div className="info-tip-label">
+                                        <label>Label</label>
+                                        <InfoTip text="The name you will see everywhere in the dashboard." label="Label info" />
+                                    </div>
                                     <input
                                         type="text"
                                         required
@@ -524,7 +541,6 @@ const DeviceAccess = () => {
                                         value={form.label}
                                         onChange={(e) => setForm({ ...form, label: e.target.value })}
                                     />
-                                    <span className="guest-hint">The name you will see everywhere in the dashboard.</span>
                                 </div>
                             )}
 
@@ -533,8 +549,8 @@ const DeviceAccess = () => {
                                     <div className="form-group">
                                         <label>Features</label>
                                         {presets.map((p) => (
-                                            <div key={p.id} style={{ marginBottom: '0.65rem' }}>
-                                                <label className="guest-check">
+                                            <div key={p.id} className="info-tip-row" style={{ marginBottom: '0.5rem' }}>
+                                                <label className="guest-check" style={{ marginBottom: 0 }}>
                                                     <input
                                                         type="checkbox"
                                                         checked={form.enabled && form.features.includes(p.id)}
@@ -543,12 +559,18 @@ const DeviceAccess = () => {
                                                     {p.name}
                                                     {!p.verified && <span className="guest-chip">Unverified</span>}
                                                 </label>
-                                                <span className="guest-hint">{p.description}</span>
+                                                <InfoTip text={p.description} label={`${p.name} details`} />
                                             </div>
                                         ))}
                                     </div>
                                     <div className="form-group">
-                                        <label>Allow from networks</label>
+                                        <div className="info-tip-label">
+                                            <label>Allow from networks</label>
+                                            <InfoTip
+                                                text="None are selected by default. Only ticked networks can see or reach this device."
+                                                label="Allow from networks info"
+                                            />
+                                        </div>
                                         {sourceNetworks.length === 0 ? (
                                             <span className="guest-hint">No eligible LAN networks found.</span>
                                         ) : (
@@ -565,9 +587,6 @@ const DeviceAccess = () => {
                                                 ))}
                                             </div>
                                         )}
-                                        <span className="guest-hint">
-                                            None are selected by default. Only ticked networks can see or reach this device.
-                                        </span>
                                     </div>
                                 </>
                             )}
