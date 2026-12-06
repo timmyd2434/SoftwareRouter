@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 )
 
@@ -139,7 +138,7 @@ func toggleIPSMode(enable bool) error {
 
 	if enable {
 		// 1. Create drop-in override for IPS (NFQ mode)
-		if err := os.MkdirAll(overrideDir, 0755); err != nil {
+		if err := mkdirManagedDir(overrideDir, 0755); err != nil {
 			return fmt.Errorf("failed to create systemd override directory: %v", err)
 		}
 		overrideContent := suricataIPSOverride // single source of truth shared with the helper policy
@@ -148,7 +147,7 @@ func toggleIPSMode(enable bool) error {
 		}
 	} else {
 		// 2. Remove drop-in override to revert to default IDS (AF_PACKET mode)
-		if err := os.Remove(overrideFile); err != nil && !os.IsNotExist(err) {
+		if err := removeManagedFile(overrideFile); err != nil {
 			return fmt.Errorf("failed to remove systemd override file: %v", err)
 		}
 	}
@@ -186,7 +185,7 @@ func updateAppControlRules(categories []string) error {
 	}
 
 	// Create the directory if it doesn't exist
-	os.MkdirAll("/etc/suricata", 0755)
+	_ = mkdirManagedDir("/etc/suricata", 0755)
 
 	content := strings.Join(rules, "\n")
 	if err := writeRootConfig(modifyConfPath, []byte(content), 0644); err != nil {

@@ -43,10 +43,9 @@ var allowedCommands = map[string]bool{
 	"tail":          true, // Log reading (for Suricata alerts)
 	"./easyrsa":     true, // OpenVPN PKI management (run via runPrivilegedInDir)
 	"openvpn":       true, // OpenVPN key generation
-	"cp":            true, // File copy (used by OpenVPN setup)
+	"cp":            true, // Recursive copy for /usr/share/easy-rsa setup
 	"speedtest-cli": true, // WAN speed test
-	"uptime":          true, // System uptime
-	"mkdir":           true, // Creating directories
+	"uptime":        true, // System uptime
 	"suricata-update": true, // Suricata rule updater
 	"ss":              true, // Socket statistics (active connections)
 	"netstat":         true, // Network statistics (fallback)

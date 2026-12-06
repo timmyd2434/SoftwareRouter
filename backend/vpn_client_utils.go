@@ -199,7 +199,7 @@ func uploadVPNClientConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 2. Ensure directories exist and save the auth file
-	os.MkdirAll(vpnClientConfigDir, 0750)
+	_ = mkdirManagedDir(vpnClientConfigDir, 0750)
 	authContent := fmt.Sprintf("%s\n%s", username, password)
 	if err := writeRootConfig(vpnAuthFile, []byte(authContent), 0600); err != nil {
 		respondSystemError(w, ErrGenericInternalError, "Failed to save credentials", err)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -29,7 +30,7 @@ var commandPolicies map[string]argPolicy
 func init() {
 	commandPolicies = map[string]argPolicy{
 		"nft":             policyNft,
-		"ip":              policyDenyTokens("netns", "exec", "vrf", "xdp", "-b", "-batch", "-force"),
+		"ip":              policyIp,
 		"tc":              policyDenyTokens("exec", "-b", "-batch", "-force"),
 		"systemctl":       policySystemctl,
 		"sysctl":          policySysctl,
@@ -48,7 +49,6 @@ func init() {
 		"cp":              policyCp,
 		"speedtest-cli":   policyExact([]string{"--json", "--secure"}),
 		"uptime":          policyExact([]string{"-p"}),
-		"mkdir":           policyMkdir,
 		"suricata-update": policyExact([]string{"--no-merge"}),
 		"ss":              policyExact([]string{"-tunap"}),
 		"netstat":         policyExact([]string{"-tunap"}),
@@ -64,9 +64,152 @@ func init() {
 // ---------------------------------------------------------------- helpers
 
 var (
-	safeUnitRe = regexp.MustCompile(`^[A-Za-z0-9@._-]+$`)
-	ifaceRe    = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,32}$`)
+	safeUnitRe        = regexp.MustCompile(`^[A-Za-z0-9@._-]+$`)
+	ifaceRe           = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,32}$`)
+	countryListPathRe = regexp.MustCompile(`^/etc/softrouter/country-ip-lists/[A-Z]{2}\.txt$`)
+	bondModeValues    = map[string]bool{
+		"0": true, "1": true, "2": true, "3": true, "4": true, "5": true, "6": true,
+		"balance-rr": true, "active-backup": true, "balance-xor": true,
+		"broadcast": true, "802.3ad": true, "balance-tlb": true, "balance-alb": true,
+	}
 )
+
+func isValidIPAddr(s string) bool {
+	return net.ParseIP(s) != nil
+}
+
+func isValidIPOrCIDR(s string) bool {
+	if net.ParseIP(s) != nil {
+		return true
+	}
+	_, _, err := net.ParseCIDR(s)
+	return err == nil
+}
+
+func isValidRouteTarget(s string) bool {
+	return s == "default" || isValidIPOrCIDR(s)
+}
+
+func isPositiveIntRange(s string, min, max int) bool {
+	n, err := strconv.Atoi(s)
+	return err == nil && strconv.Itoa(n) == s && n >= min && n <= max
+}
+
+func policyIp(args []string) error {
+	if len(args) > 0 && (args[0] == "-4" || args[0] == "-6") {
+		args = args[1:]
+	}
+	if len(args) == 0 {
+		return fmt.Errorf("ip requires a subcommand")
+	}
+	switch args[0] {
+	case "addr":
+		switch {
+		case len(args) == 1:
+			return nil
+		case len(args) == 2 && args[1] == "show":
+			return nil
+		case len(args) == 3 && args[1] == "show" && ifaceRe.MatchString(args[2]):
+			return nil
+		case len(args) == 5 && (args[1] == "add" || args[1] == "del") &&
+			isValidIPOrCIDR(args[2]) && args[3] == "dev" && ifaceRe.MatchString(args[4]):
+			return nil
+		}
+	case "route":
+		switch {
+		case len(args) == 2 && args[1] == "show":
+			return nil
+		case len(args) == 3 && args[1] == "show" && args[2] == "default":
+			return nil
+		case len(args) == 3 && args[1] == "flush" && args[2] == "cache":
+			return nil
+		case len(args) == 5 && args[1] == "del" && isValidRouteTarget(args[2]) &&
+			args[3] == "via" && isValidIPAddr(args[4]):
+			return nil
+		case len(args) == 7 && args[1] == "replace" && args[2] == "default" &&
+			args[3] == "dev" && ifaceRe.MatchString(args[4]) &&
+			args[5] == "table" && isPositiveIntRange(args[6], 1, 32766):
+			return nil
+		case len(args) >= 5 && args[1] == "replace" && isValidRouteTarget(args[2]) &&
+			args[3] == "via" && isValidIPAddr(args[4]):
+			i := 5
+			if i+1 < len(args) && args[i] == "dev" && ifaceRe.MatchString(args[i+1]) {
+				i += 2
+			}
+			if i+1 < len(args) && args[i] == "metric" && isPositiveIntRange(args[i+1], 1, 65535) {
+				i += 2
+			}
+			if i == len(args) {
+				return nil
+			}
+		case len(args) >= 12 && args[1] == "replace" && args[2] == "default" &&
+			args[3] == "scope" && args[4] == "global" && (len(args)-5)%7 == 0:
+			ok := true
+			for i := 5; i < len(args); i += 7 {
+				if args[i] != "nexthop" || args[i+1] != "via" || !isValidIPAddr(args[i+2]) ||
+					args[i+3] != "dev" || !ifaceRe.MatchString(args[i+4]) ||
+					args[i+5] != "weight" || !isPositiveIntRange(args[i+6], 1, 256) {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				return nil
+			}
+		}
+	case "link":
+		switch {
+		case len(args) == 3 && args[1] == "show" && ifaceRe.MatchString(args[2]):
+			return nil
+		case len(args) == 3 && (args[1] == "del" || args[1] == "delete") && ifaceRe.MatchString(args[2]):
+			return nil
+		case len(args) == 4 && (args[1] == "del" || args[1] == "delete") && args[2] == "dev" && ifaceRe.MatchString(args[3]):
+			return nil
+		case len(args) == 6 && args[1] == "add" && args[2] == "name" && ifaceRe.MatchString(args[3]) &&
+			args[4] == "type" && (args[5] == "bridge" || args[5] == "ifb"):
+			return nil
+		case len(args) == 7 && args[1] == "add" && ifaceRe.MatchString(args[2]) &&
+			args[3] == "type" && args[4] == "bond" && args[5] == "mode" && bondModeValues[args[6]]:
+			return nil
+		case len(args) == 10 && args[1] == "add" && args[2] == "link" && ifaceRe.MatchString(args[3]) &&
+			args[4] == "name" && ifaceRe.MatchString(args[5]) && args[6] == "type" && args[7] == "vlan" &&
+			args[8] == "id" && isPositiveIntRange(args[9], 1, 4094):
+			return nil
+		case len(args) >= 4 && args[1] == "set":
+			i := 2
+			if i < len(args) && args[i] == "dev" {
+				i++
+			}
+			if i >= len(args) || !ifaceRe.MatchString(args[i]) {
+				return fmt.Errorf("ip link set requires a valid interface")
+			}
+			rest := args[i+1:]
+			switch {
+			case len(rest) == 1 && (rest[0] == "up" || rest[0] == "down" || rest[0] == "nomaster"):
+				return nil
+			case len(rest) == 2 && rest[0] == "master" && ifaceRe.MatchString(rest[1]):
+				return nil
+			case len(rest) == 4 && rest[0] == "type" && rest[1] == "bond":
+				if check, ok := bondOptions[rest[2]]; ok && check(rest[3]) {
+					return nil
+				}
+			case len(rest) == 4 && rest[0] == "type" && rest[1] == "bridge" &&
+				rest[2] == "stp_state" && (rest[3] == "0" || rest[3] == "1"):
+				return nil
+			}
+		}
+	case "rule":
+		switch {
+		case len(args) == 6 && args[1] == "add" && args[2] == "from" && isValidIPOrCIDR(args[3]) &&
+			(args[4] == "lookup" || args[4] == "table") && isPositiveIntRange(args[5], 1, 32766):
+			return nil
+		case len(args) == 4 && args[1] == "del" &&
+			(args[2] == "lookup" || args[2] == "table") && isPositiveIntRange(args[3], 1, 32766):
+			return nil
+		}
+	}
+	return fmt.Errorf("ip arguments are not permitted")
+}
 
 func policyExact(want []string) argPolicy {
 	return func(args []string) error {
@@ -353,11 +496,10 @@ func policyCurl(args []string) error {
 	if url == "" {
 		return fmt.Errorf("curl requires a URL")
 	}
-	// https only, with the single bare-host exception used for public-IP lookup
-	if !strings.HasPrefix(url, "https://") && url != "ifconfig.me" {
-		return fmt.Errorf("curl URL must be https://")
+	if !strings.HasPrefix(url, "https://") {
+		return fmt.Errorf("curl URL must use https://")
 	}
-	if out != "" && !pathUnder(out, "/etc/softrouter", "/tmp/cloudflare.gpg") && out != "/tmp/cloudflare.gpg" {
+	if out != "" && out != "/tmp/cloudflare.gpg" && !countryListPathRe.MatchString(out) {
 		return fmt.Errorf("curl output path is not permitted")
 	}
 	return nil
@@ -428,35 +570,11 @@ func policyOpenVPN(args []string) error {
 }
 
 func policyCp(args []string) error {
-	recursive := false
-	if len(args) > 0 && args[0] == "-r" {
-		recursive = true
-		args = args[1:]
-	}
-	if len(args) != 2 {
-		return fmt.Errorf("cp requires exactly one source and one destination")
-	}
-	src, dst := args[0], strings.TrimSuffix(args[1], "/")
-	if recursive {
-		if src == "/usr/share/easy-rsa" && dst == "/etc/openvpn/easy-rsa" {
-			return nil
-		}
-		return fmt.Errorf("recursive copy is not permitted here")
-	}
-	if !pathUnder(src, append(tmpDirs(), "/etc/openvpn", "/etc/softrouter")...) {
-		return fmt.Errorf("cp source is not permitted")
-	}
-	if !pathUnder(dst, "/etc/openvpn/server", "/etc/systemd/resolved.conf.d", "/etc/miniupnpd") {
-		return fmt.Errorf("cp destination is not permitted")
-	}
-	return nil
-}
-
-func policyMkdir(args []string) error {
-	if len(args) == 2 && args[0] == "-p" && pathUnder(args[1], "/etc/systemd/resolved.conf.d", "/etc/softrouter", "/etc/openvpn") {
+	if len(args) == 3 && args[0] == "-r" && args[1] == "/usr/share/easy-rsa" &&
+		strings.TrimSuffix(args[2], "/") == "/etc/openvpn/easy-rsa" {
 		return nil
 	}
-	return fmt.Errorf("mkdir is only permitted as `mkdir -p` inside SoftRouter-managed directories")
+	return fmt.Errorf("cp is only permitted to initialize /etc/openvpn/easy-rsa")
 }
 
 func policyDnsmasq(args []string) error {

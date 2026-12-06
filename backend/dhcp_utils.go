@@ -296,7 +296,7 @@ func regenerateDnsmasqDHCPConfig(store *DHCPConfigStore) error {
 	}
 
 	// Ensure directory exists
-	if err := os.MkdirAll("/etc/dnsmasq.d", 0750); err != nil {
+	if err := mkdirManagedDir("/etc/dnsmasq.d", 0755); err != nil {
 		log.Printf("ERROR: Failed to create /etc/dnsmasq.d directory: %v", err)
 		return fmt.Errorf("failed to create dnsmasq.d directory: %w", err)
 	}

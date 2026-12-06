@@ -117,18 +117,13 @@ func TestCommandExecutionLogging(t *testing.T) {
 }
 
 func TestArgumentSanitization(t *testing.T) {
-	// Test that suspicious arguments trigger warnings (but may still execute if command is valid)
-	// This test just ensures validation doesn't panic on edge cases
-
-	suspiciousArgs := []string{
-		"normal-arg",
-		"--flag=value",
-		"192.168.1.1/24",
-		"/path/to/file",
+	// Valid ip arguments pass policy and sanitization; traversal/metacharacters are rejected.
+	if err := validateCommand("ip", []string{"addr", "add", "192.168.1.1/24", "dev", "eth0"}); err != nil {
+		t.Errorf("validateCommand should accept valid ip arguments: %v", err)
 	}
-
-	err := validateCommand("ip", suspiciousArgs)
-	if err != nil {
-		t.Errorf("validateCommand should not reject valid-looking arguments: %v", err)
+	for _, bad := range [][]string{{"addr", "add", "192.168.1.1/24;id", "dev", "eth0"}, {"addr", "../etc/passwd"}} {
+		if err := validateCommand("ip", bad); err == nil {
+			t.Errorf("validateCommand should reject unsafe arguments: %v", bad)
+		}
 	}
 }

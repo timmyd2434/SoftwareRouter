@@ -85,6 +85,36 @@ func TestUnprivilegedFileAccessGoesThroughTheHelper(t *testing.T) {
 	if r := <-reqs; r.Op != "write" || string(r.Content) != "x" {
 		t.Errorf("a root-interpreted config must be written by the helper: %+v", r)
 	}
+	if err := mkdirManagedDir("/etc/suricata", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-reqs; r.Op != "mkdir" || r.Path != "/etc/suricata" {
+		t.Errorf("mkdir must go through helper: %+v", r)
+	}
+	if err := copyManagedPath("/etc/openvpn/easy-rsa/pki/ca.crt", "/etc/openvpn/server/ca.crt"); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-reqs; r.Op != "copy" || r.Path != "/etc/openvpn/easy-rsa/pki/ca.crt" || r.NewPath != "/etc/openvpn/server/ca.crt" {
+		t.Errorf("copy must go through helper: %+v", r)
+	}
+	if err := renameManagedPath("/etc/nftables.conf", "/etc/nftables.conf.backup"); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-reqs; r.Op != "rename" || r.Path != "/etc/nftables.conf" || r.NewPath != "/etc/nftables.conf.backup" {
+		t.Errorf("rename must go through helper: %+v", r)
+	}
+	if err := removeManagedFile("/etc/dnsmasq.d/adguard-compat.conf"); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-reqs; r.Op != "remove" || r.Path != "/etc/dnsmasq.d/adguard-compat.conf" {
+		t.Errorf("remove must go through helper: %+v", r)
+	}
+	if err := removeManagedDirAll("/etc/openvpn/easy-rsa"); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-reqs; r.Op != "remove_all" || r.Path != "/etc/openvpn/easy-rsa" {
+		t.Errorf("remove_all must go through helper: %+v", r)
+	}
 }
 
 func TestUnprivilegedExistsAndReadReportMissingFiles(t *testing.T) {

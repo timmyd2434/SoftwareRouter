@@ -189,7 +189,7 @@ func initWireGuard() {
 	configDir := "/etc/softrouter"
 	wgDir := "/etc/wireguard"
 	os.MkdirAll(configDir, 0750)
-	os.MkdirAll(wgDir, 0700)
+	_ = mkdirManagedDir(wgDir, 0700)
 
 	privPath := filepath.Join(configDir, "vpn_server_private.key")
 	pubPath := filepath.Join(configDir, "vpn_server_public.key")

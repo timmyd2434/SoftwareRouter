@@ -344,6 +344,9 @@ fi
 echo "📊 Enabling conntrack byte accounting..."
 modprobe nf_conntrack 2>/dev/null || true
 sysctl -w net.netfilter.nf_conntrack_acct=1 2>/dev/null || true
+if ! grep -q "nf_conntrack_acct" /etc/sysctl.d/99-softrouter.conf 2>/dev/null; then
+    echo "net.netfilter.nf_conntrack_acct=1" >> /etc/sysctl.d/99-softrouter.conf 2>/dev/null || true
+fi
 
 # Install/Update systemd service
 echo "⚙️  Configuring systemd service..."
@@ -366,40 +369,6 @@ fi
 echo ""
 
 # Ensure DHCP and DNS services are enabled and active
-echo "📡 Ensuring DHCP (dnsmasq) and DNS services are active..."
-systemctl enable dnsmasq 2>/dev/null || true
-systemctl start dnsmasq 2>/dev/null || true
-
-# Restart the backend service
-echo "🚀 Starting SoftRouter backend service..."
-systemctl daemon-reload 2>/dev/null || true
-if systemctl is-enabled --quiet softrouter-privhelper 2>/dev/null; then
-    systemctl restart softrouter-privhelper 2>/dev/null || true
-fi
-fix_state_ownership
-systemctl restart softrouter 2>/dev/null || systemctl start softrouter 2>/dev/null || true
-sleep 2
-
-# Load nf_conntrack and enable byte accounting
-echo "📊 Enabling conntrack byte accounting..."
-modprobe nf_conntrack 2>/dev/null || true
-sysctl -w net.netfilter.nf_conntrack_acct=1 2>/dev/null || true
-if ! grep -q "nf_conntrack_acct" /etc/sysctl.d/99-softrouter.conf 2>/dev/null; then
-    echo "net.netfilter.nf_conntrack_acct=1" >> /etc/sysctl.d/99-softrouter.conf 2>/dev/null || true
-fi
-
-# Install/Update systemd service
-echo "⚙️  Configuring systemd service..."
-if [ -f "$SCRIPT_DIR/softrouter.service" ]; then
-    cp "$SCRIPT_DIR/softrouter.service" /etc/systemd/system/
-    [ -f "$SCRIPT_DIR/softrouter-privhelper.service" ] && cp "$SCRIPT_DIR/softrouter-privhelper.service" /etc/systemd/system/
-    systemctl daemon-reload 2>/dev/null || true
-    systemctl enable softrouter 2>/dev/null || true
-    echo "  ✓ Installed softrouter.service"
-fi
-echo ""
-
-# Ensure DHCP and DNS services are active
 echo "📡 Ensuring DHCP (dnsmasq) and DNS services are active..."
 systemctl enable dnsmasq 2>/dev/null || true
 systemctl start dnsmasq 2>/dev/null || true

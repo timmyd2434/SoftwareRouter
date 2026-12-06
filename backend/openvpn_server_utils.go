@@ -37,8 +37,8 @@ func getVPNEndpoint() (string, error) {
 	case "auto":
 		fallthrough
 	default:
-		// Auto-detect using external service
-		outIP, err := runPrivilegedOutput("curl", "-s", "-m", "10", "ifconfig.me")
+		// Auto-detect using external service over HTTPS
+		outIP, err := runPrivilegedOutput("curl", "-s", "-m", "10", "https://ifconfig.me")
 		if err != nil {
 			return "", fmt.Errorf("auto-detection failed (network error): %v", err)
 		}
@@ -108,7 +108,7 @@ func getOpenVPNServerStatus(w http.ResponseWriter, r *http.Request) {
 // setupOpenVPNServer initializes PKI and configures the server
 func setupOpenVPNServer(w http.ResponseWriter, r *http.Request) {
 	// 1. Prepare Directory
-	os.RemoveAll(ovpnEasyRsaDir)
+	_ = removeManagedDirAll(ovpnEasyRsaDir)
 	if err := runPrivileged("cp", "-r", "/usr/share/easy-rsa", ovpnEasyRsaDir); err != nil {
 		respondSystemError(w, ErrVPNCreateFailed, "Failed to copy easy-rsa", err)
 		return
@@ -148,7 +148,7 @@ func setupOpenVPNServer(w http.ResponseWriter, r *http.Request) {
 	// Copy certs to server dir
 	for _, f := range []string{"pki/ca.crt", "pki/private/server.key", "pki/issued/server.crt", "pki/dh.pem", "ta.key"} {
 		src := filepath.Join(ovpnEasyRsaDir, f)
-		if err := runPrivileged("cp", src, ovpnServerDir+"/"); err != nil {
+		if err := copyManagedPath(src, filepath.Join(ovpnServerDir, filepath.Base(src))); err != nil {
 			respondSystemError(w, ErrVPNCreateFailed, "Failed to copy PKI file", err)
 			return
 		}
@@ -373,7 +373,7 @@ func deleteOpenVPNClient(w http.ResponseWriter, r *http.Request) {
 	runPrivilegedInDirCombinedOutput(ovpnEasyRsaDir, "./easyrsa", "gen-crl")
 
 	// Copy CRL to server dir
-	runPrivileged("cp", filepath.Join(ovpnEasyRsaDir, "pki", "crl.pem"), ovpnServerDir+"/")
+	_ = copyManagedPath(filepath.Join(ovpnEasyRsaDir, "pki", "crl.pem"), filepath.Join(ovpnServerDir, "crl.pem"))
 
 	// Remove .ovpn
 	// #nosec G304 G703: path is validated or constructed from safe internal sources

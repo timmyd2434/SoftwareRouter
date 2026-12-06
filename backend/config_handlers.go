@@ -245,7 +245,7 @@ func applyAdBlockerConfig(cfg Config) error {
 
 	if cfg.AdBlocker == "none" || cfg.AdBlocker == "" {
 		// Remove port=0 compat file if present so dnsmasq handles DNS again
-		os.Remove(adguardCompatFile)
+		_ = removeManagedFile(adguardCompatFile)
 
 		// Stop external adblockers
 		runPrivileged("systemctl", "stop", "AdGuardHome")
@@ -319,20 +319,18 @@ func applyDNSPrivacyConfig(cfg Config) error {
 	// but a drop-in file is safer and recommended by systemd. Let's use a drop-in.
 	
 	dropInDir := "/etc/systemd/resolved.conf.d"
-	runPrivileged("mkdir", "-p", dropInDir)
+	if err := mkdirManagedDir(dropInDir, 0755); err != nil {
+		return err
+	}
 
 	confStr := fmt.Sprintf(`[Resolve]
 DNS=%s
 DNSOverTLS=%s
 `, dnsServers, mode)
 
-	tmpFile := "/tmp/softrouter-dns-privacy.conf"
-	if err := os.WriteFile(tmpFile, []byte(confStr), 0600); err != nil {
+	if err := writeRootConfig(dropInDir+"/softrouter-dns-privacy.conf", []byte(confStr), 0644); err != nil {
 		return err
 	}
-	defer os.Remove(tmpFile)
-	
-	runPrivileged("cp", tmpFile, dropInDir+"/softrouter-dns-privacy.conf")
 	runPrivileged("systemctl", "restart", "systemd-resolved")
 
 	return nil

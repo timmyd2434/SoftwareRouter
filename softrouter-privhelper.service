@@ -15,5 +15,14 @@ RuntimeDirectory=softrouter-priv
 RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=yes
 
+# Hardening (cannot set NoNewPrivileges/ProtectKernelModules/MemoryDenyWriteExecute because the helper runs modprobe/sysctl/speedtest-cli)
+ProtectHostname=yes
+ProtectClock=yes
+ProtectHome=read-only
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+
 [Install]
 WantedBy=multi-user.target
