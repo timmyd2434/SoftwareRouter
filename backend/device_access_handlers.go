@@ -206,6 +206,9 @@ func configureDeviceAccessHandler(w http.ResponseWriter, r *http.Request) {
 		writeAccessError(w, err)
 		return
 	}
+	if !updated.Enabled || len(updated.SourceNetworks) == 0 {
+		_, _, _ = stopLearnSession(updated.MAC, false)
+	}
 	if firewallManager != nil {
 		if ferr := firewallManager.ApplyFirewallRules(true); ferr != nil {
 			_ = restoreAccessDeviceConfig(previous)
@@ -229,10 +232,51 @@ func deleteDeviceAccess(w http.ResponseWriter, r *http.Request) {
 		writeAccessError(w, err)
 		return
 	}
-	if removed.Enabled && firewallManager != nil {
+	_, wasLearning, _ := stopLearnSession(removed.MAC, false)
+	if (removed.Enabled || wasLearning) && firewallManager != nil {
 		_ = firewallManager.ApplyFirewallRules(true)
 	}
 	auditDevice(r, "remove", mac, true)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+}
+
+// GET /api/device-access/learn?mac=...
+func getDeviceAccessLearnHandler(w http.ResponseWriter, r *http.Request) {
+	mac := r.URL.Query().Get("mac")
+	view, err := getLearnSessionView(mac)
+	if err != nil {
+		writeAccessError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(view)
+}
+
+// POST /api/device-access/learn?mac=...
+func startDeviceAccessLearnHandler(w http.ResponseWriter, r *http.Request) {
+	mac := r.URL.Query().Get("mac")
+	view, err := startLearnSession(liveDeviceEnv{}, mac)
+	if err != nil {
+		auditDevice(r, "learn_start", mac, false)
+		writeAccessError(w, err)
+		return
+	}
+	auditDevice(r, "learn_start", view.MAC, true)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(view)
+}
+
+// DELETE /api/device-access/learn?mac=...
+func stopDeviceAccessLearnHandler(w http.ResponseWriter, r *http.Request) {
+	mac := r.URL.Query().Get("mac")
+	view, _, err := stopLearnSession(mac, true)
+	if err != nil {
+		auditDevice(r, "learn_stop", mac, false)
+		writeAccessError(w, err)
+		return
+	}
+	auditDevice(r, "learn_stop", view.MAC, true)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(view)
 }

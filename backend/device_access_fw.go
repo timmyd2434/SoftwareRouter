@@ -206,3 +206,55 @@ func writeDeviceAccessForwardRules(b *strings.Builder, lanInterfaces, guestInter
 		}
 	}
 }
+
+// writeDeviceAccessLearnRules emits temporary rate-limited log rules before the generic FORWARD
+// drop log so blocked flows between an actively learning device and its selected source networks
+// can be inspected without weakening isolation.
+func writeDeviceAccessLearnRules(b *strings.Builder, lanInterfaces, guestInterfaces []string, sourceCIDRs map[string]string, devices []AccessDevice, sessions []learnSessionSnapshot) {
+	if len(sessions) == 0 || len(devices) == 0 || len(guestInterfaces) == 0 {
+		return
+	}
+	lanSet := make(map[string]bool, len(lanInterfaces))
+	for _, l := range lanInterfaces {
+		lanSet[l] = true
+	}
+	guestSet := make(map[string]bool, len(guestInterfaces))
+	for _, g := range guestInterfaces {
+		guestSet[g] = true
+	}
+	devByMAC := make(map[string]AccessDevice, len(devices))
+	for _, d := range devices {
+		if validDeviceAccessTarget(d, guestSet) {
+			devByMAC[d.MAC] = d
+		}
+	}
+	for _, sess := range sessions {
+		if !sess.Active {
+			continue
+		}
+		dev, ok := devByMAC[sess.MAC]
+		if !ok {
+			continue
+		}
+		allowedSrc := make(map[string]bool, len(dev.SourceNetworks))
+		for _, s := range dev.SourceNetworks {
+			allowedSrc[s] = true
+		}
+		seenSrc := map[string]bool{}
+		for _, src := range sess.SourceNetworks {
+			if seenSrc[src] || !allowedSrc[src] || !isValidInterfaceName(src) || !lanSet[src] || guestSet[src] {
+				continue
+			}
+			seenSrc[src] = true
+			cidr := sourceCIDRs[src]
+			ip, ipn, err := net.ParseCIDR(cidr)
+			if err != nil || ip.To4() == nil || ipn == nil {
+				continue
+			}
+			b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s limit rate 60/minute burst 30 packets counter log prefix \"%s \"\n",
+				src, dev.Interface, ipn.String(), dev.ReservedIP, learnLogPrefix))
+			b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s limit rate 60/minute burst 30 packets counter log prefix \"%s \"\n",
+				dev.Interface, src, dev.ReservedIP, ipn.String(), learnLogPrefix))
+		}
+	}
+}

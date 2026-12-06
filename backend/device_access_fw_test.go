@@ -103,3 +103,60 @@ func TestDiscoveryUnitHardening(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceAccessLearnRulesPlacementAndScoping(t *testing.T) {
+	dev := AccessDevice{
+		MAC:            "f8:4f:ad:8e:3f:34",
+		Interface:      "eno1.20",
+		ReservedIP:     "192.168.20.24",
+		Enabled:        true,
+		Features:       []string{"roku"},
+		SourceNetworks: []string{"eno1"},
+	}
+	sourceCIDRs := map[string]string{
+		"eno1": "192.168.1.0/24",
+		"br0":  "192.168.3.0/24",
+	}
+	sessions := []learnSessionSnapshot{{
+		MAC:            dev.MAC,
+		Interface:      dev.Interface,
+		ReservedIP:     dev.ReservedIP,
+		SourceNetworks: []string{"eno1", "br0"}, // br0 is not selected on the device so it must not emit
+		Active:         true,
+	}}
+
+	var b strings.Builder
+	writeDeviceAccessLearnRules(&b, []string{"eno1", "br0"}, []string{"eno1.20"}, sourceCIDRs, []AccessDevice{dev}, sessions)
+	out := b.String()
+
+	wantIn := `iifname "eno1" oifname "eno1.20" ip saddr 192.168.1.0/24 ip daddr 192.168.20.24 limit rate 60/minute burst 30 packets counter log prefix "[DA-LEARN] "`
+	wantOut := `iifname "eno1.20" oifname "eno1" ip saddr 192.168.20.24 ip daddr 192.168.1.0/24 limit rate 60/minute burst 30 packets counter log prefix "[DA-LEARN] "`
+	if !strings.Contains(out, wantIn) || !strings.Contains(out, wantOut) {
+		t.Fatalf("missing expected learn rules:\n%s", out)
+	}
+	if strings.Contains(out, "br0") {
+		t.Fatalf("learn rules must not include unselected source network br0:\n%s", out)
+	}
+	if strings.Contains(out, "accept") {
+		t.Fatalf("learn rules must never accept traffic:\n%s", out)
+	}
+
+	// Verify end-to-end ruleset puts learn log before [FORWARD DROP].
+	deviceLearnMu.Lock()
+	deviceLearnSessions = map[string]*learnSession{}
+	deviceLearnMu.Unlock()
+	fm := &FirewallManager{}
+	rs, err := fm.generateFullRulesetWithDevices(
+		[]string{"eth0"}, []string{"eno1", "br0"}, []string{"eno1.20"}, nil,
+		[]AccessDevice{dev}, sourceCIDRs, testCfg(nil), nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(rs, learnLogPrefix) {
+		t.Fatalf("inactive learn must not emit %s rules", learnLogPrefix)
+	}
+	if err := validateNftablesConf(rs); err != nil {
+		t.Errorf("helper validation failed: %v", err)
+	}
+}

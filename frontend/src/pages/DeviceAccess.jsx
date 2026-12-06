@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Trash2, Plus, Save, X, Edit2, ShieldAlert, Sliders } from 'lucide-react';
+import { Trash2, Plus, Save, X, Edit2, ShieldAlert, Sliders, Activity, Play, Power, FileText } from 'lucide-react';
 import { API_ENDPOINTS, authFetch } from '../apiConfig';
 import './PortForwarding.css';
 import './GuestAccess.css';
@@ -54,10 +54,40 @@ const DeviceAccess = () => {
     const [modal, setModal] = useState(null); // null | 'add' | 'rename' | 'access'
     const [form, setForm] = useState(emptyForm);
     const [formError, setFormError] = useState(null);
+    const [learnDevice, setLearnDevice] = useState(null);
+    const [learnData, setLearnData] = useState(null);
+    const [learnError, setLearnError] = useState(null);
+    const [learnBusy, setLearnBusy] = useState(false);
+    const [learnCopied, setLearnCopied] = useState(false);
 
     useEffect(() => {
         fetchAll();
     }, []);
+
+    const fetchLearn = async (mac) => {
+        try {
+            const res = await authFetch(`${API_ENDPOINTS.DEVICE_ACCESS_LEARN}?mac=${encodeURIComponent(mac)}`);
+            if (!res.ok) throw new Error(await readError(res, 'Failed to load learn status'));
+            const data = await res.json();
+            setLearnData(data);
+            setLearnError(null);
+            return data;
+        } catch (err) {
+            setLearnError(err.message);
+            return null;
+        }
+    };
+
+    useEffect(() => {
+        if (!learnDevice || !learnData || !learnData.active) return undefined;
+        const timer = setInterval(async () => {
+            const updated = await fetchLearn(learnDevice.mac);
+            if (updated && !updated.active) {
+                fetchAll();
+            }
+        }, 2500);
+        return () => clearInterval(timer);
+    }, [learnDevice, learnData && learnData.active]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const fetchAll = async () => {
         try {
@@ -109,6 +139,91 @@ const DeviceAccess = () => {
         });
         setFormError(null);
         setModal('access');
+    };
+
+    const openLearn = async (device) => {
+        setModal(null);
+        setLearnDevice(device);
+        setLearnData(null);
+        setLearnError(null);
+        setLearnCopied(false);
+        await fetchLearn(device.mac);
+    };
+
+    const closeLearn = () => {
+        setLearnDevice(null);
+        setLearnData(null);
+        setLearnError(null);
+        setLearnCopied(false);
+    };
+
+    const startLearn = async () => {
+        if (!learnDevice) return;
+        try {
+            setLearnBusy(true);
+            const res = await authFetch(`${API_ENDPOINTS.DEVICE_ACCESS_LEARN}?mac=${encodeURIComponent(learnDevice.mac)}`, {
+                method: 'POST'
+            });
+            if (!res.ok) throw new Error(await readError(res, 'Could not start learn mode'));
+            const data = await res.json();
+            setLearnData(data);
+            setLearnError(null);
+            fetchAll();
+        } catch (err) {
+            setLearnError(err.message);
+        } finally {
+            setLearnBusy(false);
+        }
+    };
+
+    const stopLearn = async () => {
+        if (!learnDevice) return;
+        try {
+            setLearnBusy(true);
+            const res = await authFetch(`${API_ENDPOINTS.DEVICE_ACCESS_LEARN}?mac=${encodeURIComponent(learnDevice.mac)}`, {
+                method: 'DELETE'
+            });
+            if (!res.ok) throw new Error(await readError(res, 'Could not stop learn mode'));
+            const data = await res.json();
+            setLearnData(data);
+            setLearnError(null);
+            fetchAll();
+        } catch (err) {
+            setLearnError(err.message);
+        } finally {
+            setLearnBusy(false);
+        }
+    };
+
+    const copyLearnSummary = () => {
+        if (!learnDevice || !learnData) return;
+        const lines = [
+            `Device: ${learnDevice.label} (${learnDevice.reserved_ip} on ${learnDevice.interface})`,
+            `Source networks: ${(learnData.source_networks || learnDevice.source_networks || []).join(', ') || 'none'}`,
+            'Blocked flows:'
+        ];
+        const flows = learnData.flows || [];
+        if (flows.length === 0) {
+            lines.push('  (none observed)');
+        } else {
+            flows.forEach((f) => {
+                const dir = f.direction === 'device_to_source' ? 'Device -> LAN' : 'LAN -> Device';
+                lines.push(`  ${dir} | ${f.proto} | ${f.src_ip}:${f.src_port} -> ${f.dst_ip}:${f.dst_port} | packets=${f.packets}`);
+            });
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(lines.join('\n')).then(() => {
+                setLearnCopied(true);
+                setTimeout(() => setLearnCopied(false), 2000);
+            }).catch(() => {});
+        }
+    };
+
+    const formatCountdown = (secs) => {
+        const s = Math.max(0, Number(secs) || 0);
+        const m = Math.floor(s / 60);
+        const rem = s % 60;
+        return `${m}:${rem < 10 ? '0' : ''}${rem}`;
     };
 
     const toggleRokuFeature = (checked) => {
@@ -288,7 +403,10 @@ const DeviceAccess = () => {
                                             <td>
                                                 {activeRoku ? (
                                                     <>
-                                                        <div>Roku remote</div>
+                                                        <div>
+                                                            Roku remote
+                                                            {d.learning && <> <span className="guest-chip">Learning</span></>}
+                                                        </div>
                                                         <div className="guest-hint">
                                                             From:{' '}
                                                             {(d.source_networks || []).map((n) => (
@@ -307,6 +425,9 @@ const DeviceAccess = () => {
                                             <td>
                                                 <button className="btn-icon" onClick={() => openAccess(d)} disabled={busy} title="Configure access">
                                                     <Sliders size={16} />
+                                                </button>
+                                                <button className="btn-icon" onClick={() => openLearn(d)} disabled={busy} title="Learn blocked flows">
+                                                    <Activity size={16} />
                                                 </button>
                                                 <button className="btn-icon" onClick={() => openRename(d)} disabled={busy} title="Rename device">
                                                     <Edit2 size={16} />
@@ -452,6 +573,98 @@ const DeviceAccess = () => {
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {learnDevice && (
+                <div className="modal-overlay">
+                    <div className="modal">
+                        <div className="modal-header">
+                            <h2>Learn blocked flows: {learnDevice.label}</h2>
+                            <button className="btn-icon" onClick={closeLearn} aria-label="Close">
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <div style={{ padding: '0 1.5rem 1.5rem' }}>
+                            <p className="guest-hint" style={{ marginBottom: '0.75rem' }}>
+                                Logs blocked traffic for 5 minutes between {learnDevice.reserved_ip} ({learnDevice.interface}) and your selected LAN networks without opening extra ports. Use Private Listening in your Roku app while active to measure the exact ports needed.
+                            </p>
+
+                            {(!learnDevice.enabled || !(learnDevice.source_networks || []).length) && (
+                                <div className="guest-error" role="alert">
+                                    Configure access and select at least one LAN network first.
+                                </div>
+                            )}
+
+                            {learnError && <div className="guest-error" role="alert">{learnError}</div>}
+                            {learnData && learnData.log_warning && (
+                                <div className="guest-error" role="alert">{learnData.log_warning}</div>
+                            )}
+
+                            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap' }}>
+                                {learnData && learnData.active ? (
+                                    <>
+                                        <button type="button" className="btn-secondary" onClick={stopLearn} disabled={learnBusy}>
+                                            <Power size={16} />
+                                            {learnBusy ? 'Stopping...' : `Stop (${formatCountdown(learnData.remaining_seconds)} left)`}
+                                        </button>
+                                        <span className="guest-chip">Active: {(learnData.source_networks || []).join(', ')}</span>
+                                    </>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        className="btn-primary"
+                                        onClick={startLearn}
+                                        disabled={learnBusy || !learnDevice.enabled || !(learnDevice.source_networks || []).length}
+                                    >
+                                        <Play size={16} />
+                                        {learnBusy ? 'Starting...' : 'Start Learning (5 min)'}
+                                    </button>
+                                )}
+                                {learnData && (learnData.flows || []).length > 0 && (
+                                    <button type="button" className="btn-secondary" onClick={copyLearnSummary}>
+                                        <FileText size={16} />
+                                        {learnCopied ? 'Copied!' : 'Copy summary'}
+                                    </button>
+                                )}
+                            </div>
+
+                            {learnData && (
+                                (learnData.flows || []).length === 0 ? (
+                                    <div className="guest-hint">
+                                        {learnData.active
+                                            ? 'Listening for blocked flows... Trigger the feature (for example Private Listening) on your phone now.'
+                                            : 'No blocked cross-network flows captured yet.'}
+                                    </div>
+                                ) : (
+                                    <div className="table-container">
+                                        <table>
+                                            <thead>
+                                                <tr>
+                                                    <th>Direction</th>
+                                                    <th>Proto</th>
+                                                    <th>Dest Port</th>
+                                                    <th>Flow Sample</th>
+                                                    <th>Packets</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {learnData.flows.map((f, idx) => (
+                                                    <tr key={`${f.direction}-${f.proto}-${f.dst_port}-${idx}`}>
+                                                        <td>{f.direction === 'device_to_source' ? 'Device -> LAN' : 'LAN -> Device'}</td>
+                                                        <td><span className="guest-chip">{f.proto}</span></td>
+                                                        <td>{f.dst_port || '-'}</td>
+                                                        <td className="guest-hint">{f.src_ip}:{f.src_port} {'->'} {f.dst_ip}:{f.dst_port}</td>
+                                                        <td>{f.packets}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )
+                            )}
+                        </div>
                     </div>
                 </div>
             )}

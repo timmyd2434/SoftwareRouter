@@ -459,13 +459,20 @@ func policyTraceroute(args []string) error {
 
 func policyJournalctl(args []string) error {
 	// journalctl -u softrouter -n N --no-pager
-	if len(args) != 5 || args[0] != "-u" || args[1] != "softrouter" || args[2] != "-n" || args[4] != "--no-pager" {
-		return fmt.Errorf("only the softrouter unit log may be read")
+	if len(args) == 5 && args[0] == "-u" && args[1] == "softrouter" && args[2] == "-n" && args[4] == "--no-pager" {
+		if n, err := strconv.Atoi(args[3]); err != nil || n < 1 || n > 5000 {
+			return fmt.Errorf("invalid line count")
+		}
+		return nil
 	}
-	if n, err := strconv.Atoi(args[3]); err != nil || n < 1 || n > 5000 {
-		return fmt.Errorf("invalid line count")
+	// journalctl -k -n N -o short-unix --no-pager (for Device Access learn mode kernel nft logs)
+	if len(args) == 6 && args[0] == "-k" && args[1] == "-n" && args[3] == "-o" && args[4] == "short-unix" && args[5] == "--no-pager" {
+		if n, err := strconv.Atoi(args[2]); err != nil || n < 1 || n > 2000 {
+			return fmt.Errorf("invalid line count")
+		}
+		return nil
 	}
-	return nil
+	return fmt.Errorf("only the softrouter unit log or bounded kernel logs may be read")
 }
 
 var curlFlagSet = map[string]bool{"-f": true, "-s": true, "-S": true, "-L": true, "-fsSL": true, "-sSL": true}

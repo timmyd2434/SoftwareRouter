@@ -789,6 +789,7 @@ type DeviceView struct {
 	Enabled        bool     `json:"enabled"`
 	Features       []string `json:"features"`
 	SourceNetworks []string `json:"source_networks"`
+	Learning       bool     `json:"learning"`
 }
 
 func accessDeviceViews(env deviceEnv) []DeviceView {
@@ -797,6 +798,7 @@ func accessDeviceViews(env deviceEnv) []DeviceView {
 	devs := append([]AccessDevice(nil), deviceAccess.Devices...)
 	deviceAccessMu.Unlock()
 
+	learningSet := activeLearnMACSet()
 	views := make([]DeviceView, 0, len(devs))
 	for _, d := range devs {
 		features := append([]string{}, d.Features...)
@@ -805,7 +807,7 @@ func accessDeviceViews(env deviceEnv) []DeviceView {
 			MAC: d.MAC, Label: env.Label(d.MAC), Interface: d.Interface,
 			ReservedIP: d.ReservedIP, Managed: d.ReservationManaged, State: "offline",
 			RandomizedMAC: isRandomizedMAC(d.MAC), Enabled: d.Enabled,
-			Features: features, SourceNetworks: sourceNets,
+			Features: features, SourceNetworks: sourceNets, Learning: learningSet[d.MAC],
 		}
 		vendor, _, _ := GetDeviceFingerprint(d.MAC)
 		v.Vendor = vendor

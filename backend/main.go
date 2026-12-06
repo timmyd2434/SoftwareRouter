@@ -1449,6 +1449,9 @@ func main() {
 	mux.HandleFunc("POST /api/device-access", authWrite(createDeviceAccess))
 	mux.HandleFunc("PUT /api/device-access", authWrite(renameDeviceAccess))
 	mux.HandleFunc("PUT /api/device-access/rules", authWrite(configureDeviceAccessHandler))
+	mux.HandleFunc("GET /api/device-access/learn", authRead(getDeviceAccessLearnHandler))
+	mux.HandleFunc("POST /api/device-access/learn", authWrite(startDeviceAccessLearnHandler))
+	mux.HandleFunc("DELETE /api/device-access/learn", authWrite(stopDeviceAccessLearnHandler))
 	mux.HandleFunc("DELETE /api/device-access", authWrite(deleteDeviceAccess))
 
 	// Routes (Static)

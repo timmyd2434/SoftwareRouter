@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // ownedTablesResetScript idempotently removes the tables SoftRouter owns. It is
@@ -464,6 +465,9 @@ func (fm *FirewallManager) generateFullRulesetWithDevices(wanInterfaces, lanInte
 			b.WriteString(fmt.Sprintf("    iifname \"%s\" ct status dnat accept comment \"Port forwarding\"\n", wan))
 		}
 	}
+
+	// Device Access learn-mode flow capture (temporary, auto-expiring, scoped to active sessions)
+	writeDeviceAccessLearnRules(&b, lanInterfaces, guestInterfaces, sourceCIDRs, accessDevices, activeLearnSessionsSnapshot(time.Now()))
 
 	// Log dropped packets (rate-limited for debugging)
 	b.WriteString("    limit rate 5/minute burst 10 packets log prefix \"[FORWARD DROP] \"\n")
