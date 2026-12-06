@@ -675,6 +675,9 @@ func TestConfigureAccessDeviceValidationAndRollback(t *testing.T) {
 	if _, _, err := configureAccessDevice(env, tvMAC, true, nil, []string{"br0"}); statusOf(err) != 400 {
 		t.Errorf("expected 400 when enabling without features, got %v", err)
 	}
+	if _, _, err := configureAccessDevice(env, tvMAC, true, []string{"roku_private_listening"}, []string{"br0"}); statusOf(err) != 400 {
+		t.Errorf("expected 400 when enabling private listening without roku remote control, got %v", err)
+	}
 
 	// Enable Roku from br0.
 	updated, prev, err := configureAccessDevice(env, tvMAC, true, []string{"roku", "roku"}, []string{"br0", "br0"})
@@ -695,6 +698,10 @@ func TestConfigureAccessDeviceValidationAndRollback(t *testing.T) {
 	}
 	if views := accessDeviceViews(env); views[0].Enabled || len(views[0].SourceNetworks) != 0 {
 		t.Fatalf("expected rolled-back disabled state, got %+v", views[0])
+	}
+
+	if updated, _, err := configureAccessDevice(env, tvMAC, true, []string{"roku", "roku_private_listening"}, []string{"br0"}); err != nil || len(updated.Features) != 2 {
+		t.Errorf("expected roku + roku_private_listening to be accepted: %+v %v", updated, err)
 	}
 }
 

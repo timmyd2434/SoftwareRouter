@@ -66,6 +66,9 @@ func TestDeviceAccessFirewallRulesForRoku(t *testing.T) {
 	if !strings.Contains(rs, wantInput) {
 		t.Errorf("ruleset missing Roku discovery input rule %q\n%s", wantInput, rs)
 	}
+	if strings.Contains(rs, "roku private listening") {
+		t.Errorf("private listening rule must NOT be emitted unless explicitly opted in:\n%s", rs)
+	}
 	for _, forbidden := range []string{"192.168.20.92", "192.168.20.93", "192.168.99.50", "203.0.113.0/24"} {
 		if strings.Contains(rs, forbidden) {
 			t.Errorf("ruleset must not contain forbidden/disabled device rule for %s:\n%s", forbidden, rs)
@@ -73,6 +76,23 @@ func TestDeviceAccessFirewallRulesForRoku(t *testing.T) {
 	}
 	if err := validateNftablesConf(rs); err != nil {
 		t.Errorf("helper would reject generated ruleset: %v", err)
+	}
+
+	// Enabling roku_private_listening emits scoped Device -> LAN UDP 1024-65535 accept.
+	devices[0].Features = []string{"roku", "roku_private_listening"}
+	rsPL, err := fm.generateFullRulesetWithDevices(
+		[]string{"eth0"}, []string{"br0"}, []string{"eno1.20"}, nil,
+		devices[:1], sourceCIDRs, testCfg(nil), nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPL := `iifname "eno1.20" oifname "br0" ip saddr 192.168.20.91 ip daddr 192.168.1.0/24 udp sport 1024-65535 udp dport 1024-65535 counter accept`
+	if !strings.Contains(rsPL, wantPL) {
+		t.Errorf("ruleset missing private listening rule %q\n%s", wantPL, rsPL)
+	}
+	if err := validateNftablesConf(rsPL); err != nil {
+		t.Errorf("helper would reject private listening ruleset: %v", err)
 	}
 }
 

@@ -41,7 +41,8 @@ type AccessDevice struct {
 }
 
 var allowedAccessFeatures = map[string]bool{
-	"roku": true,
+	"roku":                   true,
+	"roku_private_listening": true,
 }
 
 func hasAccessFeature(d AccessDevice, feature string) bool {
@@ -618,6 +619,17 @@ func configureAccessDevice(env deviceEnv, macIn string, enabled bool, featuresIn
 		if len(sourceNets) == 0 {
 			return AccessDevice{}, AccessDevice{}, badRequest("choose at least one source network")
 		}
+	}
+	hasRoku, hasPrivateListening := false, false
+	for _, f := range features {
+		if f == "roku" {
+			hasRoku = true
+		} else if f == "roku_private_listening" {
+			hasPrivateListening = true
+		}
+	}
+	if hasPrivateListening && !hasRoku {
+		return AccessDevice{}, AccessDevice{}, badRequest("Roku remote control must be enabled alongside private listening")
 	}
 
 	deviceAccessMu.Lock()

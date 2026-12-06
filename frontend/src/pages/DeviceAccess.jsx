@@ -229,10 +229,22 @@ const DeviceAccess = () => {
     const toggleRokuFeature = (checked) => {
         const nextFeatures = checked
             ? Array.from(new Set([...form.features, 'roku']))
-            : form.features.filter((f) => f !== 'roku');
+            : form.features.filter((f) => f !== 'roku' && f !== 'roku_private_listening');
         setForm({
             ...form,
             enabled: checked && nextFeatures.length > 0,
+            features: nextFeatures
+        });
+    };
+
+    const togglePrivateListeningFeature = (checked) => {
+        if (!form.features.includes('roku')) return;
+        const nextFeatures = checked
+            ? Array.from(new Set([...form.features, 'roku_private_listening']))
+            : form.features.filter((f) => f !== 'roku_private_listening');
+        setForm({
+            ...form,
+            enabled: nextFeatures.length > 0,
             features: nextFeatures
         });
     };
@@ -405,6 +417,9 @@ const DeviceAccess = () => {
                                                     <>
                                                         <div>
                                                             Roku remote
+                                                            {(d.features || []).includes('roku_private_listening') && (
+                                                                <> <span className="guest-chip">Private listening</span></>
+                                                            )}
                                                             {d.learning && <> <span className="guest-chip">Learning</span></>}
                                                         </div>
                                                         <div className="guest-hint">
@@ -468,7 +483,19 @@ const DeviceAccess = () => {
                                             Roku remote control (discovery + port 8060)
                                         </label>
                                         <span className="guest-hint">
-                                            Allows Roku apps on selected LAN networks to discover and control this TV. Audio/private listening is not included yet.
+                                            Allows Roku apps on selected LAN networks to discover and control this TV (port 8060).
+                                        </span>
+                                        <label className="guest-check" style={{ marginTop: '0.5rem' }}>
+                                            <input
+                                                type="checkbox"
+                                                disabled={!form.enabled || !form.features.includes('roku')}
+                                                checked={form.enabled && form.features.includes('roku_private_listening')}
+                                                onChange={(e) => togglePrivateListeningFeature(e.target.checked)}
+                                            />
+                                            Roku private listening (TV to LAN audio)
+                                        </label>
+                                        <span className="guest-hint">
+                                            Optional: allows this TV to send unprivileged UDP audio streams (1024-65535) back to your selected LAN networks when using Headphones.
                                         </span>
                                     </div>
                                     <div className="form-group">

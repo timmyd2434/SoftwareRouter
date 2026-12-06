@@ -47,17 +47,17 @@ Home Assistant (the owner will put Home Assistant on the IoT VLAN directly).
 | The Roku app does not see a TV on another network, and devices on different VLANs (separate SSIDs) cannot see each other. | Owner's observation. |
 | avahi can limit interfaces (`allow-interfaces`) and filter by service type (`reflect-filters`), but reflects between all allowed networks: no per-device filter, not one-way, no SSDP. | avahi-daemon.conf manual page. |
 
-## 4. Not yet verified
+## 4. Verified vs. Not yet verified
 
-- **Roku private listening.** Roku says the phone and the TV must be on the same network. One developer-forum
-  user reports the app uses a WebSocket to tell the TV to stream audio to an RTP port on the phone. That
-  is unofficial and the ports are unpublished. If true, the audio flows **TV to phone**, opposite to control,
-  and the isolation drops it today. It must be measured (see learn mode).
+- **Roku private listening (verified 2026-12-06 on Livingroom TV):** Confirmed via Learn mode capture
+  `192.168.20.24:55869 -> 192.168.1.29:46597` (`UDP`, `45 packets`). Once control/WebSocket is open on TCP `8060`,
+  the TV initiates an unprivileged UDP audio stream (`1024-65535 -> 1024-65535`) back to the phone.
+- **Roku wake from standby:** When the TV is powered off with Fast TV Start disabled (or relies on Wake-on-LAN
+  broadcast), the phone cannot turn the TV on across L3/VLAN boundaries; once awake, discovery + control work.
 - **Google Cast ports.** Community reports (not Google's documentation, and they disagree in details):
   mDNS plus sometimes SSDP for discovery; TCP 8008, 8009 and 8443 to the device; UDP 32768-61000 for
   streaming from the phone.
 - **Alexa's local behavior**, and whether Matter devices work across networks at all. Not researched.
-- Exactly what a real Roku sends in reply to the search (it will be captured from the device).
 
 ## 5. Architecture (M2+)
 
@@ -129,6 +129,7 @@ just as guest exceptions already are.
    port 8060 forward / UDP sport 1900 input rules, `source_networks` UI checklist, and randomized-MAC warning.
    *Accepted when:* a test between two network namespaces shows the search answered and the control
    connection allowed, and the owner's real phone finds and controls the TV.
-3. **Learn mode**, then the measured flows for private listening.
+3. **Learn mode + measured flows for private listening:** **Built** — auto-expiring 5-minute `[DA-LEARN]` capture
+   via `journalctl -k` plus opt-in `roku_private_listening` (`TV -> selected LAN` UDP `1024-65535` forward rule).
 4. **Presets as data**, then Google Cast (only marked verified after testing on real hardware).
 5. Research Alexa; revisit the Home Assistant "controller" entry and IPv6/Matter.
