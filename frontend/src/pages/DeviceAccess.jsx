@@ -33,7 +33,6 @@ const InfoTip = ({ text, label = 'More info' }) => (
             type="button"
             className="info-tip-btn"
             aria-label={label}
-            title={text}
         >
             i
         </button>

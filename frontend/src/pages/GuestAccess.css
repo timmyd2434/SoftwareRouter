@@ -169,9 +169,10 @@
 .info-tip-popover {
     display: none;
     position: absolute;
-    left: 0;
+    left: 50%;
+    transform: translateX(-50%);
     top: calc(100% + 6px);
-    width: 260px;
+    width: 240px;
     max-width: 75vw;
     padding: 0.55rem 0.7rem;
     border-radius: 8px;
@@ -183,6 +184,11 @@
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
     z-index: 30;
     pointer-events: none;
+}
+
+.info-tip-label .info-tip-popover {
+    left: 0;
+    transform: none;
 }
 
 .info-tip:hover .info-tip-popover,
