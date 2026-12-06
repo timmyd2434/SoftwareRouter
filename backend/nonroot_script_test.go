@@ -283,3 +283,36 @@ func TestUpdateScriptNeverStartsARootBackendInNonrootMode(t *testing.T) {
 		t.Error("update.sh must restore ownership of the service's directories after an update")
 	}
 }
+
+func TestPrivHelperUnitHardeningPreservesRequiredAccess(t *testing.T) {
+	unit, err := os.ReadFile("../softrouter-privhelper.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(unit)
+	for _, want := range []string{
+		"ProtectSystem=yes",
+		"ProtectControlGroups=yes",
+		"ProtectKernelLogs=yes",
+		"RestrictNamespaces=yes",
+		"UMask=0027",
+		"SystemCallArchitectures=native",
+	} {
+		if !strings.Contains(text, "\n"+want+"\n") {
+			t.Errorf("softrouter-privhelper.service missing %s", want)
+		}
+	}
+	for _, forbid := range []string{
+		"PrivateTmp=yes",
+		"ProtectKernelTunables=yes",
+		"ProtectKernelModules=yes",
+		"MemoryDenyWriteExecute=yes",
+		"NoNewPrivileges=yes",
+	} {
+		for _, line := range strings.Split(text, "\n") {
+			if !strings.HasPrefix(strings.TrimSpace(line), "#") && strings.Contains(line, forbid) {
+				t.Errorf("softrouter-privhelper.service must not set %s (would break helper tools): %s", forbid, line)
+			}
+		}
+	}
+}

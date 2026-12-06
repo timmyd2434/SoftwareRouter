@@ -89,13 +89,18 @@ ensure_account() {
 
 verify() {
     echo "Verifying"
-    local i pid1 pid2
+    local i pid1 pid2 actual_user=""
     for i in $(seq 1 20); do
         systemctl is-active --quiet "$SERVICE" && break
         sleep 1
     done
     systemctl is-active --quiet "$SERVICE" || { fail "service is not active"; return 1; }
-    [ "$(process_user)" = softrouter ] || { fail "service is running as '$(process_user)', expected softrouter"; return 1; }
+    for i in $(seq 1 5); do
+        actual_user="$(process_user)"
+        [ "$actual_user" = softrouter ] && break
+        sleep 1
+    done
+    [ "$actual_user" = softrouter ] || { fail "service is running as '$actual_user', expected softrouter"; return 1; }
     pid1="$(systemctl show -p MainPID --value "$SERVICE")"
     sleep 8
     pid2="$(systemctl show -p MainPID --value "$SERVICE")"

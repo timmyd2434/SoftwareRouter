@@ -353,6 +353,9 @@ echo "⚙️  Configuring systemd service..."
 if [ -f "$SCRIPT_DIR/softrouter.service" ]; then
     cp "$SCRIPT_DIR/softrouter.service" /etc/systemd/system/
     [ -f "$SCRIPT_DIR/softrouter-privhelper.service" ] && cp "$SCRIPT_DIR/softrouter-privhelper.service" /etc/systemd/system/
+    if nonroot_applied && [ -f "$SCRIPT_DIR/systemd/softrouter-nonroot.conf" ]; then
+        install -m 0644 "$SCRIPT_DIR/systemd/softrouter-nonroot.conf" /etc/systemd/system/softrouter.service.d/10-nonroot.conf
+    fi
     systemctl daemon-reload 2>/dev/null || true
     systemctl enable softrouter 2>/dev/null || true
     echo "  ✓ Installed softrouter.service"

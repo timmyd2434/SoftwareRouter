@@ -15,13 +15,23 @@ RuntimeDirectory=softrouter-priv
 RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=yes
 
-# Hardening (cannot set NoNewPrivileges/ProtectKernelModules/MemoryDenyWriteExecute because the helper runs modprobe/sysctl/speedtest-cli)
+# Hardening (cannot set NoNewPrivileges/PrivateTmp/ProtectKernelModules/ProtectKernelTunables/MemoryDenyWriteExecute
+# because the helper runs modprobe/sysctl/speedtest-cli/suricata-update and shares /tmp/*.nft with the backend)
+CapabilityBoundingSet=~CAP_SYS_PTRACE CAP_SYS_RAWIO CAP_SYS_BOOT CAP_SYS_TIME CAP_SYS_TTY_CONFIG CAP_WAKE_ALARM CAP_LINUX_IMMUTABLE CAP_MAC_ADMIN CAP_MAC_OVERRIDE CAP_MKNOD CAP_SYS_PACCT CAP_BPF CAP_PERFMON
+ProtectSystem=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
 ProtectHostname=yes
 ProtectClock=yes
 ProtectHome=read-only
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET
+PrivateIPC=yes
+KeyringMode=private
 LockPersonality=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
+UMask=0027
 SystemCallArchitectures=native
 
 [Install]
