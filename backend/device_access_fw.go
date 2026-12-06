@@ -115,7 +115,7 @@ func safeDeviceAccessComment(label, fallback string) string {
 }
 
 func validDeviceAccessTarget(d AccessDevice, guestSet map[string]bool) bool {
-	if !d.Enabled || !hasAccessFeature(d, "roku") || len(d.SourceNetworks) == 0 {
+	if !d.Enabled || len(activePresetsForDevice(d)) == 0 || len(d.SourceNetworks) == 0 {
 		return false
 	}
 	if !isValidInterfaceName(d.Interface) || !guestSet[d.Interface] {
@@ -139,8 +139,9 @@ func deviceHasActiveSource(d AccessDevice, lanSet, guestSet map[string]bool, sou
 	return false
 }
 
-// writeDeviceAccessInputRules opens UDP sport 1900 from registered Roku devices on isolated
-// networks so the router's discovery responder can receive replies to its own SSDP queries.
+// writeDeviceAccessInputRules opens preset-defined discovery input ports (such as SSDP sport 1900
+// or mDNS sport 5353) from registered devices on isolated networks so the discovery responder can
+// receive replies to its own probes.
 func writeDeviceAccessInputRules(b *strings.Builder, lanInterfaces, guestInterfaces []string, sourceCIDRs map[string]string, devices []AccessDevice, labelOf func(string) string) {
 	if len(devices) == 0 || len(guestInterfaces) == 0 {
 		return
@@ -162,13 +163,20 @@ func writeDeviceAccessInputRules(b *strings.Builder, lanInterfaces, guestInterfa
 			lbl = labelOf(d.MAC)
 		}
 		comment := safeDeviceAccessComment(lbl, d.MAC)
-		b.WriteString(fmt.Sprintf("    iifname \"%s\" ip saddr %s udp sport 1900 counter accept comment \"Device Access discovery: %s\"\n",
-			d.Interface, d.ReservedIP, comment))
+		for _, preset := range activePresetsForDevice(d) {
+			for _, rule := range preset.Input {
+				if rule.Direction != "device_to_router" {
+					continue
+				}
+				b.WriteString(fmt.Sprintf("    iifname \"%s\" ip saddr %s %s counter accept comment \"Device Access %s: %s\"\n",
+					d.Interface, d.ReservedIP, formatPresetPortRuleExpr(rule), safeDeviceAccessComment(rule.Label, preset.ID), comment))
+			}
+		}
 	}
 }
 
-// writeDeviceAccessForwardRules allows chosen LAN subnets to connect to a registered Roku device's
-// ECP port (TCP 8060). Everything else between LAN and isolated networks remains dropped.
+// writeDeviceAccessForwardRules allows chosen LAN subnets to exchange traffic defined by the
+// registered device's active presets. Everything else between LAN and isolated networks stays dropped.
 func writeDeviceAccessForwardRules(b *strings.Builder, lanInterfaces, guestInterfaces []string, sourceCIDRs map[string]string, devices []AccessDevice, labelOf func(string) string) {
 	if len(devices) == 0 || len(guestInterfaces) == 0 {
 		return
@@ -183,6 +191,10 @@ func writeDeviceAccessForwardRules(b *strings.Builder, lanInterfaces, guestInter
 	}
 	for _, d := range devices {
 		if !validDeviceAccessTarget(d, guestSet) {
+			continue
+		}
+		presets := activePresetsForDevice(d)
+		if len(presets) == 0 {
 			continue
 		}
 		lbl := d.MAC
@@ -201,14 +213,19 @@ func writeDeviceAccessForwardRules(b *strings.Builder, lanInterfaces, guestInter
 			if err != nil || ip.To4() == nil || ipn == nil {
 				continue
 			}
-			b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s tcp dport 8060 counter accept comment \"Device Access: %s (roku)\"\n",
-				src, d.Interface, ipn.String(), d.ReservedIP, comment))
-			b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s udp dport { 7, 9 } counter accept comment \"Device Access: %s (wol)\"\n",
-				src, d.Interface, ipn.String(), d.ReservedIP, comment))
-			if hasAccessFeature(d, "roku_private_listening") {
-				// Verified against live capture: Roku TV initiates unprivileged UDP RTP audio back to the phone.
-				b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s udp sport 1024-65535 udp dport 1024-65535 counter accept comment \"Device Access: %s (roku private listening)\"\n",
-					d.Interface, src, d.ReservedIP, ipn.String(), comment))
+			for _, preset := range presets {
+				for _, rule := range preset.Forward {
+					expr := formatPresetPortRuleExpr(rule)
+					ruleComment := safeDeviceAccessComment(rule.Label, preset.ID)
+					switch rule.Direction {
+					case "source_to_device":
+						b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s %s counter accept comment \"Device Access: %s (%s)\"\n",
+							src, d.Interface, ipn.String(), d.ReservedIP, expr, comment, ruleComment))
+					case "device_to_source":
+						b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s %s counter accept comment \"Device Access: %s (%s)\"\n",
+							d.Interface, src, d.ReservedIP, ipn.String(), expr, comment, ruleComment))
+					}
+				}
 			}
 		}
 	}

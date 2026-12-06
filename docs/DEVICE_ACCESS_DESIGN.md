@@ -131,5 +131,8 @@ just as guest exceptions already are.
    connection allowed, and the owner's real phone finds and controls the TV.
 3. **Learn mode + measured flows for private listening:** **Built** — auto-expiring 5-minute `[DA-LEARN]` capture
    via `journalctl -k` plus opt-in `roku_private_listening` (`TV -> selected LAN` UDP `1024-65535` forward rule).
-4. **Presets as data**, then Google Cast (only marked verified after testing on real hardware).
+4. **Presets as data + Google Cast (Unverified):** **Built** — declarative preset catalog in
+   `device_access_presets.go`, unified Roku preset (`Verified: true`), `google_cast` preset
+   (`Verified: false` until tested on real Lenovo Smart Clock / Nest Hub hardware), and scoped mDNS
+   responder (`224.0.0.251:5353`) in `softrouter-discovery`.
 5. Research Alexa; revisit the Home Assistant "controller" entry and IPv6/Matter.

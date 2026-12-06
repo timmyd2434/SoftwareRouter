@@ -40,14 +40,10 @@ type AccessDevice struct {
 	SourceNetworks     []string `json:"source_networks,omitempty"`
 }
 
-var allowedAccessFeatures = map[string]bool{
-	"roku":                   true,
-	"roku_private_listening": true,
-}
-
 func hasAccessFeature(d AccessDevice, feature string) bool {
+	feature = strings.ToLower(strings.TrimSpace(feature))
 	for _, f := range d.Features {
-		if f == feature {
+		if strings.EqualFold(strings.TrimSpace(f), feature) {
 			return true
 		}
 	}
@@ -590,7 +586,7 @@ func configureAccessDevice(env deviceEnv, macIn string, enabled bool, featuresIn
 	features := make([]string, 0, len(featuresIn))
 	for _, f := range featuresIn {
 		f = strings.ToLower(strings.TrimSpace(f))
-		if !allowedAccessFeatures[f] {
+		if !isKnownDeviceFeature(f) {
 			return AccessDevice{}, AccessDevice{}, badRequest("unsupported device feature %q", f)
 		}
 		if !seenFeat[f] {

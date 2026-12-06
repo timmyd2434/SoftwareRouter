@@ -242,16 +242,21 @@ type discoveryResponder struct {
 	listenPort int
 	probePort  int
 	limiter    *ssdpRateLimiter
+	mdnsLimiter *ssdpRateLimiter
 	wolLimiter *ssdpRateLimiter
 	wolSender  func(mac, iface string) error
 
-	mu        sync.Mutex
-	lastMTime time.Time
-	devices   []AccessDevice
-	sources   map[int]activeSourceIface
-	joined    map[int]bool
-	cache     map[string]*cachedRokuReply // mac -> reply
-	lastProbe map[string]time.Time        // mac -> last probe attempt
+	mu            sync.Mutex
+	lastMTime     time.Time
+	devices       []AccessDevice
+	sources       map[int]activeSourceIface
+	joined        map[int]bool
+	castJoined    map[int]bool
+	mdnsConn      *net.UDPConn
+	cache         map[string]*cachedRokuReply  // mac -> reply
+	castCache     map[string]*cachedCastRecord // mac -> cast mDNS record
+	lastProbe     map[string]time.Time         // mac -> last probe attempt
+	castLastProbe map[string]time.Time         // mac -> last Cast mDNS probe attempt
 }
 
 func newDiscoveryResponder(configPath string, listenPort, probePort int) *discoveryResponder {
@@ -265,16 +270,20 @@ func newDiscoveryResponder(configPath string, listenPort, probePort int) *discov
 		probePort = ssdpDefaultPort
 	}
 	return &discoveryResponder{
-		configPath: configPath,
-		listenPort: listenPort,
-		probePort:  probePort,
-		limiter:    newSSDPRateLimiter(12, 2.0),
-		wolLimiter: newSSDPRateLimiter(6, 1.0),
-		wolSender:  SendWakeOnLANOnInterface,
-		sources:    make(map[int]activeSourceIface),
-		joined:     make(map[int]bool),
-		cache:      make(map[string]*cachedRokuReply),
-		lastProbe:  make(map[string]time.Time),
+		configPath:    configPath,
+		listenPort:    listenPort,
+		probePort:     probePort,
+		limiter:       newSSDPRateLimiter(12, 2.0),
+		mdnsLimiter:   newSSDPRateLimiter(20, 4.0),
+		wolLimiter:    newSSDPRateLimiter(6, 1.0),
+		wolSender:     SendWakeOnLANOnInterface,
+		sources:       make(map[int]activeSourceIface),
+		joined:        make(map[int]bool),
+		castJoined:    make(map[int]bool),
+		cache:         make(map[string]*cachedRokuReply),
+		castCache:     make(map[string]*cachedCastRecord),
+		lastProbe:     make(map[string]time.Time),
+		castLastProbe: make(map[string]time.Time),
 	}
 }
 
@@ -292,7 +301,7 @@ func (d *discoveryResponder) reloadConfig(conn *net.UDPConn, force bool) {
 			var store deviceAccessStore
 			if json.Unmarshal(data, &store) == nil {
 				for _, dev := range store.Devices {
-					if dev.Enabled && hasAccessFeature(dev, "roku") && len(dev.SourceNetworks) > 0 &&
+					if dev.Enabled && len(activePresetsForDevice(dev)) > 0 && len(dev.SourceNetworks) > 0 &&
 						isValidInterfaceName(dev.Interface) && net.ParseIP(dev.ReservedIP).To4() != nil {
 						devs = append(devs, dev)
 					}
@@ -343,27 +352,48 @@ func (d *discoveryResponder) reloadConfig(conn *net.UDPConn, force bool) {
 	if conn != nil {
 		d.syncMulticastLocked(conn)
 	}
+	if d.mdnsConn != nil {
+		d.syncCastMulticastLocked(d.mdnsConn)
+	}
 	d.mu.Unlock()
 }
 
-func (d *discoveryResponder) syncMulticastLocked(conn *net.UDPConn) {
+func (d *discoveryResponder) wantedSourceSetLocked(discoveryKind string) map[int]activeSourceIface {
+	wantedNames := map[string]bool{}
+	for _, dev := range d.devices {
+		if discoveryKind != "" && !deviceHasDiscovery(dev, discoveryKind) {
+			continue
+		}
+		for _, src := range dev.SourceNetworks {
+			wantedNames[src] = true
+		}
+	}
+	out := make(map[int]activeSourceIface)
+	for idx, src := range d.sources {
+		if wantedNames[src.Name] {
+			out[idx] = src
+		}
+	}
+	return out
+}
+
+func syncMulticastGroup(conn *net.UDPConn, label string, maddr [4]byte, joined map[int]bool, wanted map[int]activeSourceIface) {
 	raw, err := conn.SyscallConn()
 	if err != nil {
-		log.Printf("[DISCOVERY] SyscallConn failed: %v", err)
+		log.Printf("[DISCOVERY] SyscallConn failed (%s): %v", label, err)
 		return
 	}
-	maddr := [4]byte{239, 255, 255, 250}
-	for idx := range d.joined {
-		if _, want := d.sources[idx]; !want {
+	for idx := range joined {
+		if _, want := wanted[idx]; !want {
 			mreq := &unix.IPMreqn{Multiaddr: maddr, Ifindex: int32(idx)}
 			_ = raw.Control(func(fd uintptr) {
 				_ = unix.SetsockoptIPMreqn(int(fd), unix.IPPROTO_IP, unix.IP_DROP_MEMBERSHIP, mreq)
 			})
-			delete(d.joined, idx)
+			delete(joined, idx)
 		}
 	}
-	for idx, src := range d.sources {
-		if d.joined[idx] {
+	for idx, src := range wanted {
+		if joined[idx] {
 			continue
 		}
 		mreq := &unix.IPMreqn{Multiaddr: maddr, Ifindex: int32(idx)}
@@ -372,19 +402,36 @@ func (d *discoveryResponder) syncMulticastLocked(conn *net.UDPConn) {
 			joinErr = unix.SetsockoptIPMreqn(int(fd), unix.IPPROTO_IP, unix.IP_ADD_MEMBERSHIP, mreq)
 		})
 		if joinErr != nil {
-			log.Printf("[DISCOVERY] failed to join SSDP multicast on %s (ifindex=%d): %v", src.Name, idx, joinErr)
+			log.Printf("[DISCOVERY] failed to join %s multicast on %s (ifindex=%d): %v", label, src.Name, idx, joinErr)
 		} else {
-			d.joined[idx] = true
-			log.Printf("[DISCOVERY] joined SSDP multicast on %s (%s)", src.Name, src.Subnet.String())
+			joined[idx] = true
+			log.Printf("[DISCOVERY] joined %s multicast on %s (%s)", label, src.Name, src.Subnet.String())
 		}
 	}
 }
 
+func (d *discoveryResponder) syncMulticastLocked(conn *net.UDPConn) {
+	wanted := d.wantedSourceSetLocked("ssdp_roku")
+	syncMulticastGroup(conn, "SSDP", [4]byte{239, 255, 255, 250}, d.joined, wanted)
+}
+
+func (d *discoveryResponder) syncCastMulticastLocked(conn *net.UDPConn) {
+	wanted := d.wantedSourceSetLocked("mdns_googlecast")
+	syncMulticastGroup(conn, "mDNS", [4]byte{224, 0, 0, 251}, d.castJoined, wanted)
+}
+
 func (d *discoveryResponder) matchingDevices(sourceIface string) []AccessDevice {
+	return d.matchingDevicesForDiscovery(sourceIface, "")
+}
+
+func (d *discoveryResponder) matchingDevicesForDiscovery(sourceIface, discoveryKind string) []AccessDevice {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	var out []AccessDevice
 	for _, dev := range d.devices {
+		if discoveryKind != "" && !deviceHasDiscovery(dev, discoveryKind) {
+			continue
+		}
 		for _, s := range dev.SourceNetworks {
 			if s == sourceIface {
 				out = append(out, dev)
@@ -557,7 +604,7 @@ func (d *discoveryResponder) handlePacket(conn *net.UDPConn, pkt []byte, ifindex
 		return
 	}
 
-	devs := d.matchingDevices(srcInfo.Name)
+	devs := d.matchingDevicesForDiscovery(srcInfo.Name, "ssdp_roku")
 	if len(devs) == 0 {
 		return
 	}
@@ -677,6 +724,192 @@ func (d *discoveryResponder) listenAndServeWoL(ctx context.Context, port int) {
 	}
 }
 
+func (d *discoveryResponder) getOrProbeCastRecord(dev AccessDevice, now time.Time) cachedCastRecord {
+	d.mu.Lock()
+	c := d.castCache[dev.MAC]
+	if c != nil && now.Sub(c.FetchedAt) < rokuCacheTTL {
+		cp := *c
+		d.mu.Unlock()
+		return cp
+	}
+	last := d.castLastProbe[dev.MAC]
+	shouldProbe := last.IsZero() || now.Sub(last) >= rokuProbeCooldown
+	if shouldProbe {
+		d.castLastProbe[dev.MAC] = now
+	}
+	d.mu.Unlock()
+
+	if shouldProbe {
+		if fresh := d.probeCastDevice(dev); fresh != nil {
+			d.mu.Lock()
+			d.castCache[dev.MAC] = fresh
+			d.mu.Unlock()
+			return *fresh
+		}
+	}
+	if c != nil {
+		return *c
+	}
+	return defaultCastRecord(dev)
+}
+
+func (d *discoveryResponder) probeCastDevice(dev AccessDevice) *cachedCastRecord {
+	ifc, err := net.InterfaceByName(dev.Interface)
+	if err != nil {
+		return nil
+	}
+	routerIP, _, ok := interfaceIPv4Subnet(*ifc)
+	if !ok {
+		return nil
+	}
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: routerIP, Port: 0})
+	if err != nil {
+		return nil
+	}
+	defer conn.Close()
+
+	if raw, err := conn.SyscallConn(); err == nil {
+		_ = raw.Control(func(fd uintptr) {
+			_ = unix.SetsockoptIPMreqn(int(fd), unix.IPPROTO_IP, unix.IP_MULTICAST_IF, &unix.IPMreqn{Ifindex: int32(ifc.Index)})
+			_ = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_MULTICAST_TTL, 255)
+		})
+	}
+
+	probe := buildMDNSCastQuery(mdnsCastService)
+	dst := &net.UDPAddr{IP: net.ParseIP(mdnsMulticastAddr).To4(), Port: mdnsDefaultPort}
+	if _, err := conn.WriteToUDP(probe, dst); err != nil {
+		return nil
+	}
+
+	_ = conn.SetReadDeadline(time.Now().Add(rokuProbeTimeout))
+	buf := make([]byte, mdnsMaxPacketSize)
+	for {
+		n, raddr, err := conn.ReadFromUDP(buf)
+		if err != nil {
+			return nil
+		}
+		if raddr == nil || raddr.IP.String() != dev.ReservedIP {
+			continue
+		}
+		msg, err := parseMDNSMessage(buf[:n])
+		if err != nil || msg.IsQuery {
+			continue
+		}
+		if rec := extractCachedCastRecord(dev, msg, time.Now()); rec != nil {
+			return rec
+		}
+	}
+}
+
+func (d *discoveryResponder) handleMDNSPacket(conn *net.UDPConn, pkt []byte, ifindex int, raddr *net.UDPAddr) {
+	if raddr == nil || raddr.IP == nil {
+		return
+	}
+	srcV4 := raddr.IP.To4()
+	if srcV4 == nil {
+		return
+	}
+	d.mu.Lock()
+	srcInfo, ok := d.sources[ifindex]
+	d.mu.Unlock()
+	if !ok || srcInfo.Subnet == nil || !srcInfo.Subnet.Contains(srcV4) {
+		return
+	}
+	now := time.Now()
+	if d.mdnsLimiter != nil && !d.mdnsLimiter.allow(srcV4.String(), now) {
+		return
+	}
+	msg, err := parseMDNSMessage(pkt)
+	if err != nil || !msg.IsQuery || len(msg.Questions) == 0 {
+		return
+	}
+	devs := d.matchingDevicesForDiscovery(srcInfo.Name, "mdns_googlecast")
+	if len(devs) == 0 {
+		return
+	}
+
+	oobOut := pktInfoOutOOB(srcInfo.Ifindex, srcInfo.Router)
+	mcastDst := &net.UDPAddr{IP: net.ParseIP(mdnsMulticastAddr).To4(), Port: mdnsDefaultPort}
+
+	for _, dev := range devs {
+		rec := d.getOrProbeCastRecord(dev, now)
+		for _, q := range msg.Questions {
+			resp := buildMDNSCastResponse(msg.ID, q, dev, rec)
+			if len(resp) == 0 {
+				continue
+			}
+			dst := mcastDst
+			if raddr.Port != mdnsDefaultPort || q.UnicastResponse {
+				dst = raddr
+			}
+			if _, _, err := conn.WriteMsgUDP(resp, oobOut, dst); err != nil {
+				log.Printf("[DISCOVERY] failed mDNS reply to %s for %s: %v", dst, dev.MAC, err)
+			}
+		}
+	}
+}
+
+func (d *discoveryResponder) listenAndServeMDNS(ctx context.Context) {
+	lc := net.ListenConfig{
+		Control: func(network, address string, c syscall.RawConn) error {
+			var sockErr error
+			_ = c.Control(func(fd uintptr) {
+				if err := unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_REUSEADDR, 1); err != nil {
+					sockErr = err
+					return
+				}
+				_ = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_REUSEPORT, 1)
+				if err := unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_PKTINFO, 1); err != nil {
+					sockErr = err
+					return
+				}
+				_ = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_MULTICAST_TTL, 255)
+			})
+			return sockErr
+		},
+	}
+	pc, err := lc.ListenPacket(ctx, "udp4", fmt.Sprintf("0.0.0.0:%d", mdnsDefaultPort))
+	if err != nil {
+		log.Printf("[DISCOVERY] mDNS listener on UDP %d unavailable: %v", mdnsDefaultPort, err)
+		return
+	}
+	conn := pc.(*net.UDPConn)
+	defer conn.Close()
+
+	d.mu.Lock()
+	d.mdnsConn = conn
+	d.syncCastMulticastLocked(conn)
+	d.mu.Unlock()
+
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-ctx.Done():
+			_ = conn.Close()
+		case <-done:
+		}
+	}()
+
+	buf := make([]byte, mdnsMaxPacketSize+1)
+	oob := make([]byte, 256)
+	for {
+		n, oobn, _, raddr, err := conn.ReadMsgUDP(buf, oob)
+		if err != nil {
+			return
+		}
+		if n > mdnsMaxPacketSize {
+			continue
+		}
+		ifidx, ok := pktInfoFromOOB(oob[:oobn])
+		if !ok {
+			continue
+		}
+		pktCopy := append([]byte(nil), buf[:n]...)
+		d.handleMDNSPacket(conn, pktCopy, ifidx, raddr)
+	}
+}
+
 func (d *discoveryResponder) listenAndServe(ctx context.Context) error {
 	lc := net.ListenConfig{
 		Control: func(network, address string, c syscall.RawConn) error {
@@ -750,6 +983,7 @@ func runDiscoveryService() {
 	resp := newDiscoveryResponder(deviceAccessPath, ssdpDefaultPort, ssdpDefaultPort)
 	go resp.listenAndServeWoL(ctx, 9)
 	go resp.listenAndServeWoL(ctx, 7)
+	go resp.listenAndServeMDNS(ctx)
 	if err := resp.listenAndServe(ctx); err != nil {
 		log.Fatalf("[DISCOVERY] Discovery service exited with error: %v", err)
 	}

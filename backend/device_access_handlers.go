@@ -138,6 +138,7 @@ func listDeviceAccess(w http.ResponseWriter, r *http.Request) {
 		"devices":           accessDeviceViews(env),
 		"isolated_networks": nets,
 		"source_networks":   sources,
+		"presets":           listDevicePresets(),
 	})
 }
 

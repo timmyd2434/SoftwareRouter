@@ -51,6 +51,7 @@ const DeviceAccess = () => {
     const [devices, setDevices] = useState([]);
     const [networks, setNetworks] = useState([]);
     const [sourceNetworks, setSourceNetworks] = useState([]);
+    const [presets, setPresets] = useState([]);
     const [candidates, setCandidates] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -106,6 +107,7 @@ const DeviceAccess = () => {
             setDevices(data.devices || []);
             setNetworks(data.isolated_networks || []);
             setSourceNetworks(data.source_networks || []);
+            setPresets(data.presets || []);
             setCandidates(candRes.ok ? await candRes.json() : []);
             setError(null);
         } catch (err) {
@@ -232,16 +234,27 @@ const DeviceAccess = () => {
         return `${m}:${rem < 10 ? '0' : ''}${rem}`;
     };
 
-    const toggleRokuFeature = (checked) => {
-        const other = form.features.filter((f) => f !== 'roku' && f !== 'roku_private_listening');
-        const nextFeatures = checked
-            ? Array.from(new Set([...other, 'roku', 'roku_private_listening']))
-            : other;
+    const togglePresetFeature = (presetId, checked) => {
+        let nextFeatures;
+        if (presetId === 'roku') {
+            const other = form.features.filter((f) => f !== 'roku' && f !== 'roku_private_listening');
+            nextFeatures = checked ? Array.from(new Set([...other, 'roku', 'roku_private_listening'])) : other;
+        } else {
+            nextFeatures = checked
+                ? Array.from(new Set([...form.features, presetId]))
+                : form.features.filter((f) => f !== presetId);
+        }
         setForm({
             ...form,
             enabled: nextFeatures.length > 0,
             features: nextFeatures
         });
+    };
+
+    const rowPresets = (d) => {
+        if (!d.enabled || !(d.source_networks || []).length) return [];
+        const feats = new Set((d.features || []).map((f) => (f === 'roku_private_listening' ? 'roku' : f)));
+        return presets.filter((p) => feats.has(p.id));
     };
 
     const wakeDevice = async (device) => {
@@ -415,7 +428,8 @@ const DeviceAccess = () => {
                             <tbody>
                                 {devices.map((d) => {
                                     const status = STATUS[d.state] || STATUS.offline;
-                                    const activeRoku = d.enabled && (d.features || []).includes('roku') && (d.source_networks || []).length > 0;
+                                    const activeList = rowPresets(d);
+                                    const activeAccess = activeList.length > 0;
                                     return (
                                         <tr key={d.mac}>
                                             <td>
@@ -440,10 +454,13 @@ const DeviceAccess = () => {
                                             </td>
                                             <td><span className="guest-chip">{d.interface}</span></td>
                                             <td>
-                                                {activeRoku ? (
+                                                {activeAccess ? (
                                                     <>
                                                         <div>
-                                                            Roku remote
+                                                            {activeList.map((p) => p.short_name || p.name).join(' + ')}
+                                                            {activeList.some((p) => !p.verified) && (
+                                                                <> <span className="guest-chip">Unverified</span></>
+                                                            )}
                                                             {d.learning && <> <span className="guest-chip">Learning</span></>}
                                                         </div>
                                                         <div className="guest-hint">
@@ -515,17 +532,20 @@ const DeviceAccess = () => {
                                 <>
                                     <div className="form-group">
                                         <label>Features</label>
-                                        <label className="guest-check">
-                                            <input
-                                                type="checkbox"
-                                                checked={form.enabled && form.features.includes('roku')}
-                                                onChange={(e) => toggleRokuFeature(e.target.checked)}
-                                            />
-                                            Enable Roku Remote Control
-                                        </label>
-                                        <span className="guest-hint">
-                                            Allows Roku apps on selected LAN networks to discover, wake, control (port 8060), and use private listening audio with this TV.
-                                        </span>
+                                        {presets.map((p) => (
+                                            <div key={p.id} style={{ marginBottom: '0.65rem' }}>
+                                                <label className="guest-check">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={form.enabled && form.features.includes(p.id)}
+                                                        onChange={(e) => togglePresetFeature(p.id, e.target.checked)}
+                                                    />
+                                                    {p.name}
+                                                    {!p.verified && <span className="guest-chip">Unverified</span>}
+                                                </label>
+                                                <span className="guest-hint">{p.description}</span>
+                                            </div>
+                                        ))}
                                     </div>
                                     <div className="form-group">
                                         <label>Allow from networks</label>

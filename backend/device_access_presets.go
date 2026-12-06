@@ -1,0 +1,134 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+// PresetPortRule describes a single scoped nftables rule required by a Device Access preset.
+type PresetPortRule struct {
+	Direction string `json:"direction"`           // "source_to_device" | "device_to_source" | "device_to_router"
+	Proto     string `json:"proto"`               // "tcp" | "udp"
+	SrcPorts  string `json:"src_ports,omitempty"` // optional nft port/set/range expression
+	DstPorts  string `json:"dst_ports,omitempty"` // optional nft port/set/range expression
+	Label     string `json:"label"`
+}
+
+// DevicePreset defines a data-driven integration profile (discovery method + firewall holes).
+type DevicePreset struct {
+	ID          string           `json:"id"`
+	Name        string           `json:"name"`
+	ShortName   string           `json:"short_name"`
+	Description string           `json:"description"`
+	Discovery   string           `json:"discovery"` // "ssdp_roku" | "mdns_googlecast"
+	Verified    bool             `json:"verified"`
+	VerifiedOn  string           `json:"verified_on,omitempty"`
+	Input       []PresetPortRule `json:"-"`
+	Forward     []PresetPortRule `json:"-"`
+}
+
+var devicePresetCatalog = []DevicePreset{
+	{
+		ID:          "roku",
+		Name:        "Enable Roku Remote Control",
+		ShortName:   "Roku remote",
+		Description: "Allows Roku apps on selected LAN networks to discover, wake, control (port 8060), and use private listening audio with this TV.",
+		Discovery:   "ssdp_roku",
+		Verified:    true,
+		VerifiedOn:  "Roku TV (2026-12-06)",
+		Input: []PresetPortRule{
+			{Direction: "device_to_router", Proto: "udp", SrcPorts: "1900", Label: "discovery"},
+		},
+		Forward: []PresetPortRule{
+			{Direction: "source_to_device", Proto: "tcp", DstPorts: "8060", Label: "roku"},
+			{Direction: "source_to_device", Proto: "udp", DstPorts: "{ 7, 9 }", Label: "wol"},
+			{Direction: "device_to_source", Proto: "udp", SrcPorts: "1024-65535", DstPorts: "1024-65535", Label: "roku private listening"},
+		},
+	},
+	{
+		ID:          "google_cast",
+		Name:        "Google Cast (Smart Clocks / Nest Hub)",
+		ShortName:   "Google Cast",
+		Description: "Allows casting from phones on selected LAN networks (mDNS discovery + TCP 8008, 8009, 8443 + UDP 32768-61000). Unverified until tested on your hardware.",
+		Discovery:   "mdns_googlecast",
+		Verified:    false,
+		Input: []PresetPortRule{
+			{Direction: "device_to_router", Proto: "udp", SrcPorts: "5353", Label: "mdns"},
+		},
+		Forward: []PresetPortRule{
+			{Direction: "source_to_device", Proto: "tcp", DstPorts: "{ 8008, 8009, 8443 }", Label: "google cast"},
+			{Direction: "source_to_device", Proto: "udp", DstPorts: "32768-61000", Label: "google cast media"},
+		},
+	},
+}
+
+func listDevicePresets() []DevicePreset {
+	out := make([]DevicePreset, len(devicePresetCatalog))
+	copy(out, devicePresetCatalog)
+	return out
+}
+
+func presetByID(id string) (DevicePreset, bool) {
+	id = strings.ToLower(strings.TrimSpace(id))
+	for _, p := range devicePresetCatalog {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return DevicePreset{}, false
+}
+
+// isKnownDeviceFeature accepts all catalog preset IDs plus the legacy roku_private_listening flag.
+func isKnownDeviceFeature(id string) bool {
+	id = strings.ToLower(strings.TrimSpace(id))
+	if id == "roku_private_listening" {
+		return true
+	}
+	_, ok := presetByID(id)
+	return ok
+}
+
+// activePresetsForDevice returns deduplicated catalog presets enabled on d in catalog order.
+func activePresetsForDevice(d AccessDevice) []DevicePreset {
+	if !d.Enabled {
+		return nil
+	}
+	enabledIDs := make(map[string]bool, len(d.Features))
+	for _, raw := range d.Features {
+		id := strings.ToLower(strings.TrimSpace(raw))
+		if id == "roku_private_listening" {
+			id = "roku"
+		}
+		enabledIDs[id] = true
+	}
+	var out []DevicePreset
+	for _, p := range devicePresetCatalog {
+		if enabledIDs[p.ID] {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func deviceHasDiscovery(d AccessDevice, discoveryKind string) bool {
+	for _, p := range activePresetsForDevice(d) {
+		if p.Discovery == discoveryKind {
+			return true
+		}
+	}
+	return false
+}
+
+func formatPresetPortRuleExpr(r PresetPortRule) string {
+	var parts []string
+	if r.SrcPorts != "" {
+		parts = append(parts, fmt.Sprintf("%s sport %s", r.Proto, r.SrcPorts))
+	}
+	if r.DstPorts != "" {
+		parts = append(parts, fmt.Sprintf("%s dport %s", r.Proto, r.DstPorts))
+	}
+	if len(parts) == 0 {
+		return r.Proto
+	}
+	return strings.Join(parts, " ")
+}

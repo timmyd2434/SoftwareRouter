@@ -70,8 +70,9 @@ func TestDeviceAccessFirewallRulesForRoku(t *testing.T) {
 	if !strings.Contains(rs, wantInput) {
 		t.Errorf("ruleset missing Roku discovery input rule %q\n%s", wantInput, rs)
 	}
-	if strings.Contains(rs, "roku private listening") {
-		t.Errorf("private listening rule must NOT be emitted unless explicitly opted in:\n%s", rs)
+	wantPL := `iifname "eno1.20" oifname "br0" ip saddr 192.168.20.91 ip daddr 192.168.1.0/24 udp sport 1024-65535 udp dport 1024-65535 counter accept`
+	if !strings.Contains(rs, wantPL) {
+		t.Errorf("ruleset missing unified Roku private listening rule %q\n%s", wantPL, rs)
 	}
 	for _, forbidden := range []string{"192.168.20.92", "192.168.20.93", "192.168.99.50", "203.0.113.0/24"} {
 		if strings.Contains(rs, forbidden) {
@@ -82,7 +83,7 @@ func TestDeviceAccessFirewallRulesForRoku(t *testing.T) {
 		t.Errorf("helper would reject generated ruleset: %v", err)
 	}
 
-	// Enabling roku_private_listening emits scoped Device -> LAN UDP 1024-65535 accept.
+	// Legacy ["roku", "roku_private_listening"] must deduplicate cleanly (no duplicate nft rules).
 	devices[0].Features = []string{"roku", "roku_private_listening"}
 	rsPL, err := fm.generateFullRulesetWithDevices(
 		[]string{"eth0"}, []string{"br0"}, []string{"eno1.20"}, nil,
@@ -91,12 +92,33 @@ func TestDeviceAccessFirewallRulesForRoku(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantPL := `iifname "eno1.20" oifname "br0" ip saddr 192.168.20.91 ip daddr 192.168.1.0/24 udp sport 1024-65535 udp dport 1024-65535 counter accept`
-	if !strings.Contains(rsPL, wantPL) {
-		t.Errorf("ruleset missing private listening rule %q\n%s", wantPL, rsPL)
+	if strings.Count(rsPL, wantPL) != 1 {
+		t.Errorf("expected exactly 1 private listening rule, got %d:\n%s", strings.Count(rsPL, wantPL), rsPL)
 	}
 	if err := validateNftablesConf(rsPL); err != nil {
-		t.Errorf("helper would reject private listening ruleset: %v", err)
+		t.Errorf("helper would reject legacy private listening ruleset: %v", err)
+	}
+
+	// Google Cast preset generates scoped mDNS input + Cast TCP/UDP forward rules.
+	devices[0].Features = []string{"google_cast"}
+	rsCast, err := fm.generateFullRulesetWithDevices(
+		[]string{"eth0"}, []string{"br0"}, []string{"eno1.20"}, nil,
+		devices[:1], sourceCIDRs, testCfg(nil), nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`iifname "eno1.20" ip saddr 192.168.20.91 udp sport 5353 counter accept`,
+		`iifname "br0" oifname "eno1.20" ip saddr 192.168.1.0/24 ip daddr 192.168.20.91 tcp dport { 8008, 8009, 8443 } counter accept`,
+		`iifname "br0" oifname "eno1.20" ip saddr 192.168.1.0/24 ip daddr 192.168.20.91 udp dport 32768-61000 counter accept`,
+	} {
+		if !strings.Contains(rsCast, want) {
+			t.Errorf("Google Cast ruleset missing %q:\n%s", want, rsCast)
+		}
+	}
+	if err := validateNftablesConf(rsCast); err != nil {
+		t.Errorf("helper would reject Google Cast ruleset: %v", err)
 	}
 }
 
