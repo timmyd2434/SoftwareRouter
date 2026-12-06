@@ -309,7 +309,7 @@ var systemctlUnits = map[string]bool{
 	"dnsmasq": true, "unbound": true, "AdGuardHome": true, "adguardhome": true,
 	"pihole-FTL": true, "suricata": true, "crowdsec": true, "unifi": true,
 	"cloudflared": true, "openvpn": true, "miniupnpd": true, "frr": true,
-	"radvd": true, "systemd-resolved": true,
+	"radvd": true, "systemd-resolved": true, "softrouter-discovery": true,
 }
 
 var systemctlUnitPrefixes = []string{"wg-quick@", "openvpn-client@", "openvpn-server@"}

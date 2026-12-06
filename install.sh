@@ -628,6 +628,7 @@ chown -R root:root /etc/dnsmasq.d /etc/wireguard 2>/dev/null || true
 cp "$(cat /etc/softrouter/repo_path)/softrouter.service" /etc/systemd/system/softrouter.service
 # The privileged helper unit is installed but not enabled; see docs/PRIVILEGED_HELPER.md.
 cp "$(cat /etc/softrouter/repo_path)/softrouter-privhelper.service" /etc/systemd/system/softrouter-privhelper.service
+cp "$(cat /etc/softrouter/repo_path)/softrouter-discovery.service" /etc/systemd/system/softrouter-discovery.service
 
 # 11. Finalize
 echo -e "${CYAN}[10/10] Launching System...${NC}"
@@ -635,7 +636,9 @@ echo -e "${CYAN}[10/10] Launching System...${NC}"
 fuser -k 80/tcp 2>/dev/null || true
 systemctl daemon-reload
 systemctl enable softrouter
+systemctl enable softrouter-discovery
 systemctl restart softrouter
+systemctl restart softrouter-discovery
 
 # 12. Success Report
 CORE_IP=$(hostname -I | awk '{print $1}')

@@ -45,6 +45,8 @@ func (liveDeviceEnv) Isolated() []isolatedNetwork {
 	return nets
 }
 
+func (liveDeviceEnv) SourceNetworks() []SourceNetwork { return availableSourceNetworks() }
+
 func (liveDeviceEnv) Clients() []ARPEntry { return collectNetworkClients() }
 
 // LiveAddress returns the address a device is really using now: the ARP table first (it is
@@ -127,10 +129,15 @@ func listDeviceAccess(w http.ResponseWriter, r *http.Request) {
 	for _, n := range env.Isolated() {
 		nets = append(nets, map[string]string{"interface": n.Interface, "network": n.Network.String()})
 	}
+	sources := env.SourceNetworks()
+	if sources == nil {
+		sources = []SourceNetwork{}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"devices":           accessDeviceViews(env),
 		"isolated_networks": nets,
+		"source_networks":   sources,
 	})
 }
 
@@ -180,13 +187,50 @@ func renameDeviceAccess(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
 }
 
+// PUT /api/device-access/rules?mac=...   body: {"enabled": true, "features": ["roku"], "source_networks": ["br0"]}
+func configureDeviceAccessHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled        bool     `json:"enabled"`
+		Features       []string `json:"features"`
+		SourceNetworks []string `json:"source_networks"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	mac := r.URL.Query().Get("mac")
+	updated, previous, err := configureAccessDevice(liveDeviceEnv{}, mac, req.Enabled, req.Features, req.SourceNetworks)
+	if err != nil {
+		auditDevice(r, "configure", mac, false)
+		writeAccessError(w, err)
+		return
+	}
+	if firewallManager != nil {
+		if ferr := firewallManager.ApplyFirewallRules(true); ferr != nil {
+			_ = restoreAccessDeviceConfig(previous)
+			_ = firewallManager.ApplyFirewallRules(true)
+			auditDevice(r, "configure", updated.MAC, false)
+			respondSystemError(w, ErrNetworkRuleAddFailed, "Firewall rejected the change; it was not applied", ferr)
+			return
+		}
+	}
+	auditDevice(r, "configure", updated.MAC, true)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(updated)
+}
+
 // DELETE /api/device-access?mac=...
 func deleteDeviceAccess(w http.ResponseWriter, r *http.Request) {
 	mac := r.URL.Query().Get("mac")
-	if err := removeAccessDevice(liveDeviceEnv{}, mac); err != nil {
+	removed, err := removeAccessDevice(liveDeviceEnv{}, mac)
+	if err != nil {
 		auditDevice(r, "remove", mac, false)
 		writeAccessError(w, err)
 		return
+	}
+	if removed.Enabled && firewallManager != nil {
+		_ = firewallManager.ApplyFirewallRules(true)
 	}
 	auditDevice(r, "remove", mac, true)
 	w.Header().Set("Content-Type", "application/json")

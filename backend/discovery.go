@@ -1,0 +1,617 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+const (
+	ssdpMulticastAddr = "239.255.255.250"
+	ssdpDefaultPort   = 1900
+	ssdpMaxPacketSize = 2048
+	rokuCacheTTL      = 60 * time.Second
+	rokuProbeCooldown = 15 * time.Second
+	rokuProbeTimeout  = 350 * time.Millisecond
+)
+
+type cachedRokuReply struct {
+	USN       string
+	Server    string
+	FetchedAt time.Time
+}
+
+type ssdpBucket struct {
+	tokens float64
+	last   time.Time
+}
+
+// ssdpRateLimiter bounds per-source-IP M-SEARCH responses and memory usage.
+type ssdpRateLimiter struct {
+	mu      sync.Mutex
+	buckets map[string]*ssdpBucket
+	cap     float64
+	rate    float64
+}
+
+func newSSDPRateLimiter(cap, ratePerSec float64) *ssdpRateLimiter {
+	return &ssdpRateLimiter{
+		buckets: make(map[string]*ssdpBucket),
+		cap:     cap,
+		rate:    ratePerSec,
+	}
+}
+
+func (l *ssdpRateLimiter) allow(ip string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b, ok := l.buckets[ip]
+	if !ok {
+		if len(l.buckets) >= 1024 {
+			// Evict stale entries before accepting new sources.
+			for k, v := range l.buckets {
+				if now.Sub(v.last) > 2*time.Minute {
+					delete(l.buckets, k)
+				}
+			}
+			if len(l.buckets) >= 1024 {
+				return false
+			}
+		}
+		l.buckets[ip] = &ssdpBucket{tokens: l.cap - 1, last: now}
+		return true
+	}
+	elapsed := now.Sub(b.last).Seconds()
+	if elapsed > 0 {
+		b.tokens += elapsed * l.rate
+		if b.tokens > l.cap {
+			b.tokens = l.cap
+		}
+		b.last = now
+	}
+	if b.tokens < 1 {
+		return false
+	}
+	b.tokens--
+	return true
+}
+
+// parseMSearch validates an incoming SSDP M-SEARCH packet and returns the requested ST if it
+// targets Roku ECP or all devices.
+func parseMSearch(pkt []byte) (st string, ok bool) {
+	if len(pkt) == 0 || len(pkt) > ssdpMaxPacketSize {
+		return "", false
+	}
+	text := strings.ReplaceAll(string(pkt), "\r\n", "\n")
+	lines := strings.Split(text, "\n")
+	if len(lines) == 0 {
+		return "", false
+	}
+	reqLine := strings.ToUpper(strings.TrimSpace(lines[0]))
+	if !strings.HasPrefix(reqLine, "M-SEARCH * HTTP/1.") {
+		return "", false
+	}
+	hasDiscover := false
+	for _, raw := range lines[1:] {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			break
+		}
+		k, v, found := strings.Cut(line, ":")
+		if !found {
+			continue
+		}
+		key := strings.ToUpper(strings.TrimSpace(k))
+		val := strings.TrimSpace(v)
+		switch key {
+		case "MAN":
+			if strings.Contains(strings.ToLower(val), `"ssdp:discover"`) {
+				hasDiscover = true
+			}
+		case "ST":
+			low := strings.ToLower(val)
+			if low == "roku:ecp" || low == "ssdp:all" {
+				st = low
+			}
+		}
+	}
+	if !hasDiscover || st == "" {
+		return "", false
+	}
+	return st, true
+}
+
+func sanitizeSSDPHeaderValue(v string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(v) {
+		if r < 0x20 || r == 0x7f {
+			continue
+		}
+		b.WriteRune(r)
+		if b.Len() >= 200 {
+			break
+		}
+	}
+	return b.String()
+}
+
+// parseSSDPHeaders parses an HTTP/1.x 200 OK SSDP reply from an IoT device.
+func parseSSDPHeaders(pkt []byte) (st, usn, server, location string, ok bool) {
+	if len(pkt) == 0 || len(pkt) > ssdpMaxPacketSize {
+		return "", "", "", "", false
+	}
+	text := strings.ReplaceAll(string(pkt), "\r\n", "\n")
+	lines := strings.Split(text, "\n")
+	if len(lines) == 0 {
+		return "", "", "", "", false
+	}
+	status := strings.ToUpper(strings.TrimSpace(lines[0]))
+	if !strings.HasPrefix(status, "HTTP/1.") || !strings.Contains(status, " 200 ") {
+		return "", "", "", "", false
+	}
+	for _, raw := range lines[1:] {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			break
+		}
+		k, v, found := strings.Cut(line, ":")
+		if !found {
+			continue
+		}
+		val := sanitizeSSDPHeaderValue(v)
+		switch strings.ToUpper(strings.TrimSpace(k)) {
+		case "ST":
+			st = val
+		case "USN":
+			usn = val
+		case "SERVER":
+			server = val
+		case "LOCATION":
+			location = val
+		}
+	}
+	return st, usn, server, location, st != "" || usn != "" || location != ""
+}
+
+// buildRokuSSDPResponse formats the unicast SSDP reply sent to an authorized LAN client.
+// LOCATION is always rewritten to the registered reserved IPv4 address and ECP port 8060.
+func buildRokuSSDPResponse(dev AccessDevice, cached *cachedRokuReply) []byte {
+	macHex := strings.ReplaceAll(strings.ToLower(dev.MAC), ":", "")
+	usn := "uuid:roku:ecp:" + macHex
+	server := "Roku/12.0 UPnP/1.0 Roku/12.0"
+	if cached != nil {
+		if cached.USN != "" {
+			usn = sanitizeSSDPHeaderValue(cached.USN)
+		}
+		if cached.Server != "" {
+			server = sanitizeSSDPHeaderValue(cached.Server)
+		}
+	}
+	loc := fmt.Sprintf("http://%s:8060/", dev.ReservedIP)
+	return []byte(fmt.Sprintf(
+		"HTTP/1.1 200 OK\r\nCache-Control: max-age=3600\r\nExt:\r\nLocation: %s\r\nServer: %s\r\nST: roku:ecp\r\nUSN: %s\r\n\r\n",
+		loc, server, usn,
+	))
+}
+
+type activeSourceIface struct {
+	Name    string
+	Ifindex int
+	Router  net.IP
+	Subnet  *net.IPNet
+}
+
+type discoveryResponder struct {
+	configPath string
+	listenPort int
+	probePort  int
+	limiter    *ssdpRateLimiter
+
+	mu        sync.Mutex
+	lastMTime time.Time
+	devices   []AccessDevice
+	sources   map[int]activeSourceIface
+	joined    map[int]bool
+	cache     map[string]*cachedRokuReply // mac -> reply
+	lastProbe map[string]time.Time        // mac -> last probe attempt
+}
+
+func newDiscoveryResponder(configPath string, listenPort, probePort int) *discoveryResponder {
+	if configPath == "" {
+		configPath = deviceAccessPath
+	}
+	if listenPort <= 0 {
+		listenPort = ssdpDefaultPort
+	}
+	if probePort <= 0 {
+		probePort = ssdpDefaultPort
+	}
+	return &discoveryResponder{
+		configPath: configPath,
+		listenPort: listenPort,
+		probePort:  probePort,
+		limiter:    newSSDPRateLimiter(12, 2.0),
+		sources:    make(map[int]activeSourceIface),
+		joined:     make(map[int]bool),
+		cache:      make(map[string]*cachedRokuReply),
+		lastProbe:  make(map[string]time.Time),
+	}
+}
+
+func (d *discoveryResponder) reloadConfig(conn *net.UDPConn, force bool) {
+	fi, err := os.Stat(d.configPath)
+	var devs []AccessDevice
+	if err == nil {
+		d.mu.Lock()
+		sameTime := !force && fi.ModTime().Equal(d.lastMTime)
+		d.mu.Unlock()
+		if sameTime {
+			return
+		}
+		if data, rerr := os.ReadFile(d.configPath); rerr == nil {
+			var store deviceAccessStore
+			if json.Unmarshal(data, &store) == nil {
+				for _, dev := range store.Devices {
+					if dev.Enabled && hasAccessFeature(dev, "roku") && len(dev.SourceNetworks) > 0 &&
+						isValidInterfaceName(dev.Interface) && net.ParseIP(dev.ReservedIP).To4() != nil {
+						devs = append(devs, dev)
+					}
+				}
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		log.Printf("[DISCOVERY] cannot stat %s: %v", d.configPath, err)
+		return
+	}
+
+	wantedNames := map[string]bool{}
+	for _, dev := range devs {
+		for _, src := range dev.SourceNetworks {
+			if isValidInterfaceName(src) {
+				wantedNames[src] = true
+			}
+		}
+	}
+
+	newSources := make(map[int]activeSourceIface)
+	for name := range wantedNames {
+		ifc, ierr := net.InterfaceByName(name)
+		if ierr != nil {
+			continue
+		}
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagMulticast == 0 {
+			continue
+		}
+		v4, subnet, ok := interfaceIPv4Subnet(*ifc)
+		if !ok {
+			continue
+		}
+		newSources[ifc.Index] = activeSourceIface{
+			Name:    name,
+			Ifindex: ifc.Index,
+			Router:  v4,
+			Subnet:  subnet,
+		}
+	}
+
+	d.mu.Lock()
+	if err == nil {
+		d.lastMTime = fi.ModTime()
+	}
+	d.devices = devs
+	d.sources = newSources
+	if conn != nil {
+		d.syncMulticastLocked(conn)
+	}
+	d.mu.Unlock()
+}
+
+func (d *discoveryResponder) syncMulticastLocked(conn *net.UDPConn) {
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		log.Printf("[DISCOVERY] SyscallConn failed: %v", err)
+		return
+	}
+	maddr := [4]byte{239, 255, 255, 250}
+	for idx := range d.joined {
+		if _, want := d.sources[idx]; !want {
+			mreq := &unix.IPMreqn{Multiaddr: maddr, Ifindex: int32(idx)}
+			_ = raw.Control(func(fd uintptr) {
+				_ = unix.SetsockoptIPMreqn(int(fd), unix.IPPROTO_IP, unix.IP_DROP_MEMBERSHIP, mreq)
+			})
+			delete(d.joined, idx)
+		}
+	}
+	for idx, src := range d.sources {
+		if d.joined[idx] {
+			continue
+		}
+		mreq := &unix.IPMreqn{Multiaddr: maddr, Ifindex: int32(idx)}
+		var joinErr error
+		_ = raw.Control(func(fd uintptr) {
+			joinErr = unix.SetsockoptIPMreqn(int(fd), unix.IPPROTO_IP, unix.IP_ADD_MEMBERSHIP, mreq)
+		})
+		if joinErr != nil {
+			log.Printf("[DISCOVERY] failed to join SSDP multicast on %s (ifindex=%d): %v", src.Name, idx, joinErr)
+		} else {
+			d.joined[idx] = true
+			log.Printf("[DISCOVERY] joined SSDP multicast on %s (%s)", src.Name, src.Subnet.String())
+		}
+	}
+}
+
+func (d *discoveryResponder) matchingDevices(sourceIface string) []AccessDevice {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []AccessDevice
+	for _, dev := range d.devices {
+		for _, s := range dev.SourceNetworks {
+			if s == sourceIface {
+				out = append(out, dev)
+				break
+			}
+		}
+	}
+	return out
+}
+
+func (d *discoveryResponder) getOrProbeReply(dev AccessDevice, now time.Time) *cachedRokuReply {
+	d.mu.Lock()
+	c := d.cache[dev.MAC]
+	if c != nil && now.Sub(c.FetchedAt) < rokuCacheTTL {
+		cp := *c
+		d.mu.Unlock()
+		return &cp
+	}
+	last := d.lastProbe[dev.MAC]
+	shouldProbe := last.IsZero() || now.Sub(last) >= rokuProbeCooldown
+	if shouldProbe {
+		d.lastProbe[dev.MAC] = now
+	}
+	d.mu.Unlock()
+
+	if shouldProbe {
+		if fresh := d.probeDevice(dev); fresh != nil {
+			d.mu.Lock()
+			d.cache[dev.MAC] = fresh
+			d.mu.Unlock()
+			return fresh
+		}
+	}
+	if c != nil {
+		cp := *c
+		return &cp
+	}
+	return nil
+}
+
+func (d *discoveryResponder) probeDevice(dev AccessDevice) *cachedRokuReply {
+	ifc, err := net.InterfaceByName(dev.Interface)
+	if err != nil {
+		return nil
+	}
+	routerIP, _, ok := interfaceIPv4Subnet(*ifc)
+	if !ok {
+		return nil
+	}
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: routerIP, Port: 0})
+	if err != nil {
+		return nil
+	}
+	defer conn.Close()
+
+	if raw, err := conn.SyscallConn(); err == nil {
+		_ = raw.Control(func(fd uintptr) {
+			_ = unix.SetsockoptIPMreqn(int(fd), unix.IPPROTO_IP, unix.IP_MULTICAST_IF, &unix.IPMreqn{Ifindex: int32(ifc.Index)})
+			_ = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_MULTICAST_TTL, 1)
+		})
+	}
+
+	probe := []byte("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: roku:ecp\r\n\r\n")
+	dst := &net.UDPAddr{IP: net.ParseIP(ssdpMulticastAddr).To4(), Port: d.probePort}
+	if _, err := conn.WriteToUDP(probe, dst); err != nil {
+		return nil
+	}
+
+	_ = conn.SetReadDeadline(time.Now().Add(rokuProbeTimeout))
+	buf := make([]byte, ssdpMaxPacketSize)
+	for {
+		n, raddr, err := conn.ReadFromUDP(buf)
+		if err != nil {
+			return nil
+		}
+		if raddr == nil || raddr.IP.String() != dev.ReservedIP {
+			continue
+		}
+		st, usn, server, _, parsed := parseSSDPHeaders(buf[:n])
+		if !parsed {
+			continue
+		}
+		if st != "" && !strings.EqualFold(st, "roku:ecp") {
+			continue
+		}
+		return &cachedRokuReply{
+			USN:       usn,
+			Server:    server,
+			FetchedAt: time.Now(),
+		}
+	}
+}
+
+func pktInfoFromOOB(oob []byte) (ifindex int, ok bool) {
+	scms, err := unix.ParseSocketControlMessage(oob)
+	if err != nil {
+		return 0, false
+	}
+	for _, scm := range scms {
+		if scm.Header.Level == unix.IPPROTO_IP && scm.Header.Type == unix.IP_PKTINFO && len(scm.Data) >= unix.SizeofInet4Pktinfo {
+			var info unix.Inet4Pktinfo
+			// In Linux struct in_pktinfo: ipi_ifindex is the first int32 (4 bytes).
+			idx := int(int32(scm.Data[0]) | int32(scm.Data[1])<<8 | int32(scm.Data[2])<<16 | int32(scm.Data[3])<<24)
+			_ = info
+			return idx, idx > 0
+		}
+	}
+	return 0, false
+}
+
+func pktInfoOutOOB(ifindex int, srcIP net.IP) []byte {
+	v4 := srcIP.To4()
+	if v4 == nil || ifindex <= 0 {
+		return nil
+	}
+	// Construct raw cmsghdr (16 bytes on 64-bit) + in_pktinfo (12 bytes) via unix.CmsgSpace.
+	space := unix.CmsgSpace(unix.SizeofInet4Pktinfo)
+	buf := make([]byte, space)
+	hdrLen := len(buf) - unix.CmsgLen(0)
+	_ = hdrLen
+	// Populate cmsghdr fields portably via CmsgLen:
+	cmsgLen := unix.CmsgLen(unix.SizeofInet4Pktinfo)
+	// Write header using unix helper layout: cmsg_len (uintptr/size_t), level (int32), type (int32)
+	ptrSize := len(buf) - unix.CmsgLen(unix.SizeofInet4Pktinfo)
+	_ = ptrSize
+	// On Linux 64-bit: cmsg_len=8B, cmsg_level=4B, cmsg_type=4B; 32-bit: 4B+4B+4B.
+	hdrSize := unix.CmsgLen(0)
+	if hdrSize == 16 {
+		buf[0] = byte(cmsgLen)
+		buf[1] = byte(cmsgLen >> 8)
+		buf[8] = byte(unix.IPPROTO_IP)
+		buf[12] = byte(unix.IP_PKTINFO)
+	} else {
+		buf[0] = byte(cmsgLen)
+		buf[1] = byte(cmsgLen >> 8)
+		buf[4] = byte(unix.IPPROTO_IP)
+		buf[8] = byte(unix.IP_PKTINFO)
+	}
+	data := buf[hdrSize : hdrSize+unix.SizeofInet4Pktinfo]
+	data[0] = byte(ifindex)
+	data[1] = byte(ifindex >> 8)
+	data[2] = byte(ifindex >> 16)
+	data[3] = byte(ifindex >> 24)
+	copy(data[4:8], v4)
+	return buf[:cmsgLen]
+}
+
+func (d *discoveryResponder) handlePacket(conn *net.UDPConn, pkt []byte, ifindex int, raddr *net.UDPAddr) {
+	if raddr == nil || raddr.IP == nil {
+		return
+	}
+	srcV4 := raddr.IP.To4()
+	if srcV4 == nil {
+		return
+	}
+
+	d.mu.Lock()
+	srcInfo, ok := d.sources[ifindex]
+	d.mu.Unlock()
+	if !ok || srcInfo.Subnet == nil || !srcInfo.Subnet.Contains(srcV4) {
+		return
+	}
+
+	now := time.Now()
+	if !d.limiter.allow(srcV4.String(), now) {
+		return
+	}
+	if _, ok := parseMSearch(pkt); !ok {
+		return
+	}
+
+	devs := d.matchingDevices(srcInfo.Name)
+	if len(devs) == 0 {
+		return
+	}
+	oobOut := pktInfoOutOOB(srcInfo.Ifindex, srcInfo.Router)
+	for _, dev := range devs {
+		cached := d.getOrProbeReply(dev, now)
+		resp := buildRokuSSDPResponse(dev, cached)
+		if _, _, err := conn.WriteMsgUDP(resp, oobOut, raddr); err != nil {
+			log.Printf("[DISCOVERY] failed replying to %s for %s: %v", raddr, dev.MAC, err)
+		}
+	}
+}
+
+func (d *discoveryResponder) listenAndServe(ctx context.Context) error {
+	lc := net.ListenConfig{
+		Control: func(network, address string, c syscall.RawConn) error {
+			var sockErr error
+			_ = c.Control(func(fd uintptr) {
+				if err := unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_REUSEADDR, 1); err != nil {
+					sockErr = err
+					return
+				}
+				if err := unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_PKTINFO, 1); err != nil {
+					sockErr = err
+				}
+			})
+			return sockErr
+		},
+	}
+	pc, err := lc.ListenPacket(ctx, "udp4", fmt.Sprintf("0.0.0.0:%d", d.listenPort))
+	if err != nil {
+		return err
+	}
+	conn := pc.(*net.UDPConn)
+	defer conn.Close()
+
+	d.reloadConfig(conn, true)
+
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				_ = conn.Close()
+				return
+			case <-done:
+				return
+			case <-ticker.C:
+				d.reloadConfig(conn, false)
+			}
+		}
+	}()
+
+	buf := make([]byte, ssdpMaxPacketSize+1)
+	oob := make([]byte, 256)
+	for {
+		n, oobn, _, raddr, err := conn.ReadMsgUDP(buf, oob)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		if n > ssdpMaxPacketSize {
+			continue
+		}
+		ifidx, ok := pktInfoFromOOB(oob[:oobn])
+		if !ok {
+			continue
+		}
+		pktCopy := append([]byte(nil), buf[:n]...)
+		d.handlePacket(conn, pktCopy, ifidx, raddr)
+	}
+}
+
+func runDiscoveryService() {
+	log.Println("[DISCOVERY] Starting SoftRouter SSDP discovery responder...")
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+
+	resp := newDiscoveryResponder(deviceAccessPath, ssdpDefaultPort, ssdpDefaultPort)
+	if err := resp.listenAndServe(ctx); err != nil {
+		log.Fatalf("[DISCOVERY] Discovery service exited with error: %v", err)
+	}
+}

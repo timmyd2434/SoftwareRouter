@@ -774,9 +774,16 @@ func maskPassword(password string) string {
 
 func main() {
 	// "softrouter-backend privhelper" runs the root-only helper (softrouter-privhelper.service).
-	if len(os.Args) > 1 && os.Args[1] == "privhelper" {
-		runPrivHelper()
-		return
+	// "softrouter-backend discovery" runs the unprivileged SSDP responder (softrouter-discovery.service).
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "privhelper":
+			runPrivHelper()
+			return
+		case "discovery":
+			runDiscoveryService()
+			return
+		}
 	}
 	loadSystemConfig()
 	loadTokenSecret()
@@ -1441,6 +1448,7 @@ func main() {
 	mux.HandleFunc("GET /api/device-access/candidates", authRead(listDeviceCandidates))
 	mux.HandleFunc("POST /api/device-access", authWrite(createDeviceAccess))
 	mux.HandleFunc("PUT /api/device-access", authWrite(renameDeviceAccess))
+	mux.HandleFunc("PUT /api/device-access/rules", authWrite(configureDeviceAccessHandler))
 	mux.HandleFunc("DELETE /api/device-access", authWrite(deleteDeviceAccess))
 
 	// Routes (Static)

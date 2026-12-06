@@ -144,6 +144,7 @@ export const API_ENDPOINTS = {
     GUEST_ACCESS: `${API_BASE_URL}/api/guest-access`,
     GUEST_ACCESS_SETTINGS: `${API_BASE_URL}/api/guest-access/settings`,
     DEVICE_ACCESS: `${API_BASE_URL}/api/device-access`,
+    DEVICE_ACCESS_RULES: `${API_BASE_URL}/api/device-access/rules`,
     DEVICE_ACCESS_CANDIDATES: `${API_BASE_URL}/api/device-access/candidates`,
     SETTINGS: `${API_BASE_URL}/api/settings`,
     NETWORK_CLIENTS: `${API_BASE_URL}/api/network/clients`,

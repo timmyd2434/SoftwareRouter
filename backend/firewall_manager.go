@@ -58,12 +58,6 @@ func (fm *FirewallManager) ApplyFirewallRules(skipWatchdog bool) error {
 	fmt.Println("Regenerating NFTables Ruleset (Atomic Mode)...")
 
 	// 1. Load Context
-	metaStore, err := loadInterfaceMetadata()
-	if err != nil {
-		fmt.Printf("Warning: Failed to load interface metadata: %v\n", err)
-		metaStore = &InterfaceMetadataStore{Metadata: make(map[string]InterfaceMetadata)}
-	}
-
 	configLock.RLock()
 	cfg := config
 	configLock.RUnlock()
@@ -71,86 +65,9 @@ func (fm *FirewallManager) ApplyFirewallRules(skipWatchdog bool) error {
 	pfRules := GetPortForwardingRules()
 
 	// 2. Determine Interface Groups (with robust auto-discovery fallbacks)
-	inList := func(list []string, item string) bool {
-		for _, v := range list {
-			if v == item {
-				return true
-			}
-		}
-		return false
-	}
-
-	wanInterfaces := []string{}
-	lanInterfaces := []string{}
-	guestInterfaces := []string{} // isolated Guest/IoT interfaces (never LAN-trusted)
-
-	// Step A: Explicit metadata labels
-	for iface, meta := range metaStore.Metadata {
-		if strings.EqualFold(meta.Label, "WAN") || strings.EqualFold(meta.Label, "Internet") {
-			if !inList(wanInterfaces, iface) {
-				wanInterfaces = append(wanInterfaces, iface)
-			}
-		} else if isGuestLabel(meta.Label) {
-			// A label left over from a deleted VLAN must not produce rules.
-			if interfaceExists(iface) && !inList(guestInterfaces, iface) {
-				guestInterfaces = append(guestInterfaces, iface)
-			}
-		} else if strings.EqualFold(meta.Label, "LAN") || strings.EqualFold(meta.Label, "Bridge") {
-			// A label left over from a deleted bridge or VLAN must not produce rules.
-			if interfaceExists(iface) && !inList(lanInterfaces, iface) {
-				lanInterfaces = append(lanInterfaces, iface)
-			}
-		}
-	}
-
-	// Step B: Multi-WAN configured interfaces
-	wanLock.RLock()
-	for _, wIface := range wanStore.Interfaces {
-		if wIface.Interface != "" && !inList(wanInterfaces, wIface.Interface) {
-			wanInterfaces = append(wanInterfaces, wIface.Interface)
-		}
-	}
-	wanLock.RUnlock()
-
-	// Step C: Auto-detect default gateway interface
-	defWan, err := getDefaultGatewayInterface()
-	if err == nil && defWan != "" && !inList(wanInterfaces, defWan) {
-		fmt.Printf("Auto-detected default gateway WAN interface: %s\n", defWan)
-		wanInterfaces = append(wanInterfaces, defWan)
-	}
-
-	// Step D: Fallback WAN detection if still empty
-	sysIfaces, _ := net.Interfaces()
-	if len(wanInterfaces) == 0 {
-		for _, sysIface := range sysIfaces {
-			name := sysIface.Name
-			if name == "lo" || strings.HasPrefix(name, "veth") || strings.HasPrefix(name, "docker") {
-				continue
-			}
-			if name == "eth0" || strings.HasPrefix(name, "wan") || strings.HasPrefix(name, "enp") {
-				wanInterfaces = append(wanInterfaces, name)
-				break
-			}
-		}
-	}
-
-	// Step E: Auto-detect LAN interfaces for all non-WAN physical/bridge interfaces
-	for _, sysIface := range sysIfaces {
-		name := sysIface.Name
-		if name == "lo" || strings.HasPrefix(name, "veth") || strings.HasPrefix(name, "docker") || strings.HasPrefix(name, "br-") {
-			continue
-		}
-		if inList(wanInterfaces, name) || inList(guestInterfaces, name) {
-			continue
-		}
-		if !inList(lanInterfaces, name) {
-			lanInterfaces = append(lanInterfaces, name)
-		}
-	}
-
-	// Self-Check: Ensure at least 1 WAN interface is assigned
-	if len(wanInterfaces) == 0 {
-		return fmt.Errorf("CRITICAL: No WAN interfaces detected or defined. Refusing to apply firewall rules")
+	wanInterfaces, lanInterfaces, guestInterfaces, err := classifyFirewallInterfaces()
+	if err != nil {
+		return err
 	}
 
 	fmt.Printf("[FIREWALL] Active WAN Interfaces: %v | Active LAN Interfaces: %v | Guest Interfaces: %v\n", wanInterfaces, lanInterfaces, guestInterfaces)
@@ -275,10 +192,86 @@ func (fm *FirewallManager) generateFullRuleset(wanInterfaces, lanInterfaces []st
 	return fm.generateFullRulesetGuest(wanInterfaces, lanInterfaces, nil, nil, cfg, pfRules)
 }
 
+// classifyFirewallInterfaces groups live system interfaces into WAN, LAN, and Guest/IoT lists.
+func classifyFirewallInterfaces() (wanInterfaces, lanInterfaces, guestInterfaces []string, err error) {
+	metaStore, mErr := loadInterfaceMetadata()
+	if mErr != nil {
+		fmt.Printf("Warning: Failed to load interface metadata: %v\n", mErr)
+		metaStore = &InterfaceMetadataStore{Metadata: make(map[string]InterfaceMetadata)}
+	}
+	inList := func(list []string, item string) bool {
+		for _, v := range list {
+			if v == item {
+				return true
+			}
+		}
+		return false
+	}
+	for iface, meta := range metaStore.Metadata {
+		if strings.EqualFold(meta.Label, "WAN") || strings.EqualFold(meta.Label, "Internet") {
+			if !inList(wanInterfaces, iface) {
+				wanInterfaces = append(wanInterfaces, iface)
+			}
+		} else if isGuestLabel(meta.Label) {
+			if interfaceExists(iface) && !inList(guestInterfaces, iface) {
+				guestInterfaces = append(guestInterfaces, iface)
+			}
+		} else if strings.EqualFold(meta.Label, "LAN") || strings.EqualFold(meta.Label, "Bridge") {
+			if interfaceExists(iface) && !inList(lanInterfaces, iface) {
+				lanInterfaces = append(lanInterfaces, iface)
+			}
+		}
+	}
+	wanLock.RLock()
+	for _, wIface := range wanStore.Interfaces {
+		if wIface.Interface != "" && !inList(wanInterfaces, wIface.Interface) {
+			wanInterfaces = append(wanInterfaces, wIface.Interface)
+		}
+	}
+	wanLock.RUnlock()
+	if defWan, gErr := getDefaultGatewayInterface(); gErr == nil && defWan != "" && !inList(wanInterfaces, defWan) {
+		fmt.Printf("Auto-detected default gateway WAN interface: %s\n", defWan)
+		wanInterfaces = append(wanInterfaces, defWan)
+	}
+	sysIfaces, _ := net.Interfaces()
+	if len(wanInterfaces) == 0 {
+		for _, sysIface := range sysIfaces {
+			name := sysIface.Name
+			if name == "lo" || strings.HasPrefix(name, "veth") || strings.HasPrefix(name, "docker") {
+				continue
+			}
+			if name == "eth0" || strings.HasPrefix(name, "wan") || strings.HasPrefix(name, "enp") {
+				wanInterfaces = append(wanInterfaces, name)
+				break
+			}
+		}
+	}
+	for _, sysIface := range sysIfaces {
+		name := sysIface.Name
+		if name == "lo" || strings.HasPrefix(name, "veth") || strings.HasPrefix(name, "docker") || strings.HasPrefix(name, "br-") {
+			continue
+		}
+		if inList(wanInterfaces, name) || inList(guestInterfaces, name) {
+			continue
+		}
+		if !inList(lanInterfaces, name) {
+			lanInterfaces = append(lanInterfaces, name)
+		}
+	}
+	if len(wanInterfaces) == 0 {
+		return nil, nil, nil, fmt.Errorf("CRITICAL: No WAN interfaces detected or defined. Refusing to apply firewall rules")
+	}
+	return wanInterfaces, lanInterfaces, guestInterfaces, nil
+}
+
 // generateFullRulesetGuest creates a complete nftables configuration as text.
 // guestInterfaces are isolated (Guest/IoT): DHCP+DNS to the router, internet
 // access, and the explicit guestAllow exceptions, nothing else.
 func (fm *FirewallManager) generateFullRulesetGuest(wanInterfaces, lanInterfaces, guestInterfaces []string, guestAllow []GuestAllowRule, cfg Config, pfRules []PortForwardingRule) (string, error) {
+	return fm.generateFullRulesetWithDevices(wanInterfaces, lanInterfaces, guestInterfaces, guestAllow, getAccessDevicesSnapshot(), collectSourceCIDRs(lanInterfaces), cfg, pfRules)
+}
+
+func (fm *FirewallManager) generateFullRulesetWithDevices(wanInterfaces, lanInterfaces, guestInterfaces []string, guestAllow []GuestAllowRule, accessDevices []AccessDevice, sourceCIDRs map[string]string, cfg Config, pfRules []PortForwardingRule) (string, error) {
 	var b strings.Builder
 
 	// Flush all existing kernel rulesets first to guarantee zero stale rules or tables
@@ -382,7 +375,8 @@ func (fm *FirewallManager) generateFullRulesetGuest(wanInterfaces, lanInterfaces
 		}
 	}
 
-	// Guest/IoT interfaces: DHCP + DNS only, no trust
+	// Guest/IoT interfaces: DHCP + DNS only, plus scoped device discovery replies (no trust)
+	writeDeviceAccessInputRules(&b, lanInterfaces, guestInterfaces, sourceCIDRs, accessDevices, liveDeviceEnv{}.Label)
 	writeGuestInputRules(&b, guestInterfaces)
 
 	// Accept all from LAN interfaces
@@ -444,8 +438,10 @@ func (fm *FirewallManager) generateFullRulesetGuest(wanInterfaces, lanInterfaces
 		}
 	}
 
-	// Guest/IoT -> explicit exceptions, then WAN. Never guest -> LAN or LAN -> guest.
+	// Guest/IoT -> explicit exceptions, then WAN. Never guest -> LAN or LAN -> guest
+	// except scoped per-device access rules (e.g. Roku control TCP 8060).
 	writeGuestDNSBlocks(&b, guestInterfaces, cfg.GuestSettings)
+	writeDeviceAccessForwardRules(&b, lanInterfaces, guestInterfaces, sourceCIDRs, accessDevices, liveDeviceEnv{}.Label)
 	writeGuestForwardRules(&b, guestInterfaces, wanInterfaces, guestAllow)
 
 	// Allow LAN -> LAN (Inter-LAN and Inter-Bridge routing)

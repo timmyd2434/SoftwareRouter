@@ -361,11 +361,13 @@ echo "⚙️  Configuring systemd service..."
 if [ -f "$SCRIPT_DIR/softrouter.service" ]; then
     cp "$SCRIPT_DIR/softrouter.service" /etc/systemd/system/
     [ -f "$SCRIPT_DIR/softrouter-privhelper.service" ] && cp "$SCRIPT_DIR/softrouter-privhelper.service" /etc/systemd/system/
+    [ -f "$SCRIPT_DIR/softrouter-discovery.service" ] && cp "$SCRIPT_DIR/softrouter-discovery.service" /etc/systemd/system/
     if nonroot_applied && [ -f "$SCRIPT_DIR/systemd/softrouter-nonroot.conf" ]; then
         install -m 0644 "$SCRIPT_DIR/systemd/softrouter-nonroot.conf" /etc/systemd/system/softrouter.service.d/10-nonroot.conf
     fi
     systemctl daemon-reload 2>/dev/null || true
     systemctl enable softrouter 2>/dev/null || true
+    [ -f /etc/systemd/system/softrouter-discovery.service ] && systemctl enable softrouter-discovery 2>/dev/null || true
     echo "  ✓ Installed softrouter.service"
 fi
 
@@ -389,6 +391,9 @@ echo "🚀 Starting SoftRouter backend service..."
 systemctl daemon-reload 2>/dev/null || true
 if systemctl is-enabled --quiet softrouter-privhelper 2>/dev/null; then
     systemctl restart softrouter-privhelper 2>/dev/null || true
+fi
+if [ -f /etc/systemd/system/softrouter-discovery.service ]; then
+    systemctl restart softrouter-discovery 2>/dev/null || systemctl start softrouter-discovery 2>/dev/null || true
 fi
 fix_state_ownership
 if systemctl list-unit-files 2>/dev/null | grep -q "softrouter.service"; then

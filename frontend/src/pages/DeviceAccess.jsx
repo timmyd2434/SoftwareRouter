@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Trash2, Plus, Save, X, Edit2, ShieldAlert } from 'lucide-react';
+import { Trash2, Plus, Save, X, Edit2, ShieldAlert, Sliders } from 'lucide-react';
 import { API_ENDPOINTS, authFetch } from '../apiConfig';
 import './PortForwarding.css';
 import './GuestAccess.css';
@@ -20,22 +20,38 @@ const readError = async (response, fallback) => {
     }
 };
 
+const isLocallyAdministeredMAC = (mac) => {
+    const hex = (mac || '').trim().replace(/[:-]/g, '');
+    if (!/^[0-9a-fA-F]{12}$/.test(hex)) return false;
+    const firstByte = parseInt(hex.slice(0, 2), 16);
+    return (firstByte & 0x02) !== 0 && (firstByte & 0x01) === 0;
+};
+
 const STATUS = {
     ready: { text: 'Ready', hint: 'Using its fixed address.' },
     reconnect: { text: 'Reconnect it', hint: 'Still using an older address. Turn the device off for a minute, or switch its Wi-Fi off and on. Some devices keep their address until it expires.' },
     offline: { text: 'Not seen right now', hint: 'It has not been on the network recently.' }
 };
 
-const emptyForm = { mac: '', label: '', interface: '', manual: false };
+const emptyForm = {
+    mac: '',
+    label: '',
+    interface: '',
+    manual: false,
+    enabled: false,
+    features: [],
+    source_networks: []
+};
 
 const DeviceAccess = () => {
     const [devices, setDevices] = useState([]);
     const [networks, setNetworks] = useState([]);
+    const [sourceNetworks, setSourceNetworks] = useState([]);
     const [candidates, setCandidates] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
-    const [modal, setModal] = useState(null); // null | 'add' | 'rename'
+    const [modal, setModal] = useState(null); // null | 'add' | 'rename' | 'access'
     const [form, setForm] = useState(emptyForm);
     const [formError, setFormError] = useState(null);
 
@@ -54,6 +70,7 @@ const DeviceAccess = () => {
             const data = await devRes.json();
             setDevices(data.devices || []);
             setNetworks(data.isolated_networks || []);
+            setSourceNetworks(data.source_networks || []);
             setCandidates(candRes.ok ? await candRes.json() : []);
             setError(null);
         } catch (err) {
@@ -81,6 +98,38 @@ const DeviceAccess = () => {
         setModal('rename');
     };
 
+    const openAccess = (device) => {
+        setForm({
+            ...emptyForm,
+            mac: device.mac,
+            label: device.label,
+            enabled: Boolean(device.enabled),
+            features: Array.isArray(device.features) ? [...device.features] : [],
+            source_networks: Array.isArray(device.source_networks) ? [...device.source_networks] : []
+        });
+        setFormError(null);
+        setModal('access');
+    };
+
+    const toggleRokuFeature = (checked) => {
+        const nextFeatures = checked
+            ? Array.from(new Set([...form.features, 'roku']))
+            : form.features.filter((f) => f !== 'roku');
+        setForm({
+            ...form,
+            enabled: checked && nextFeatures.length > 0,
+            features: nextFeatures
+        });
+    };
+
+    const toggleSourceNetwork = (iface) => {
+        const has = form.source_networks.includes(iface);
+        const next = has
+            ? form.source_networks.filter((x) => x !== iface)
+            : [...form.source_networks, iface];
+        setForm({ ...form, source_networks: next });
+    };
+
     const pickCandidate = (mac) => {
         const c = candidates.find((x) => x.mac === mac);
         setForm({
@@ -101,6 +150,16 @@ const DeviceAccess = () => {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ label: form.label })
+                });
+            } else if (modal === 'access') {
+                response = await authFetch(`${API_ENDPOINTS.DEVICE_ACCESS_RULES}?mac=${encodeURIComponent(form.mac)}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        enabled: form.enabled,
+                        features: form.features,
+                        source_networks: form.source_networks
+                    })
                 });
             } else {
                 const body = { mac: form.mac, label: form.label };
@@ -140,6 +199,11 @@ const DeviceAccess = () => {
     };
 
     const noNetworks = !loading && networks.length === 0;
+    const selectedCandidate = candidates.find((c) => c.mac === form.mac);
+    const showRandomizedWarning = modal === 'add' && (
+        (selectedCandidate && selectedCandidate.randomized_mac) ||
+        (form.manual && isLocallyAdministeredMAC(form.mac))
+    );
 
     return (
         <div className="port-forwarding-page guest-access-page">
@@ -147,8 +211,8 @@ const DeviceAccess = () => {
                 <div>
                     <h1>Device Access</h1>
                     <p className="subtitle">
-                        Register the devices on your Guest / IoT networks that you want your phone or apps to reach.
-                        Each one gets a fixed address. Choosing what a device can be used for comes in a later update.
+                        Register devices on your Guest / IoT networks and choose which LAN networks may discover and
+                        control them (starting with Roku remote control). Everything stays isolated unless enabled.
                     </p>
                 </div>
                 <button className="btn-primary" onClick={openAdd} disabled={busy || noNetworks}>
@@ -189,6 +253,7 @@ const DeviceAccess = () => {
                                 <tr>
                                     <th>Device</th>
                                     <th>Network</th>
+                                    <th>Access</th>
                                     <th>Status</th>
                                     <th>Actions</th>
                                 </tr>
@@ -196,11 +261,17 @@ const DeviceAccess = () => {
                             <tbody>
                                 {devices.map((d) => {
                                     const status = STATUS[d.state] || STATUS.offline;
+                                    const activeRoku = d.enabled && (d.features || []).includes('roku') && (d.source_networks || []).length > 0;
                                     return (
                                         <tr key={d.mac}>
                                             <td>
                                                 <strong>{d.label}</strong>
                                                 {d.vendor && <span className="guest-hint">{d.vendor}</span>}
+                                                {d.randomized_mac && (
+                                                    <span className="guest-hint">
+                                                        Note: Uses a randomized MAC address — disable Private Wi-Fi Address on this device so its fixed address stays attached.
+                                                    </span>
+                                                )}
                                                 <details>
                                                     <summary className="guest-hint">Details</summary>
                                                     <div className="guest-hint">MAC address: {d.mac}</div>
@@ -215,10 +286,28 @@ const DeviceAccess = () => {
                                             </td>
                                             <td><span className="guest-chip">{d.interface}</span></td>
                                             <td>
+                                                {activeRoku ? (
+                                                    <>
+                                                        <div>Roku remote</div>
+                                                        <div className="guest-hint">
+                                                            From:{' '}
+                                                            {(d.source_networks || []).map((n) => (
+                                                                <span key={n} className="guest-chip">{n}</span>
+                                                            ))}
+                                                        </div>
+                                                    </>
+                                                ) : (
+                                                    <span className="guest-hint">Off (isolated)</span>
+                                                )}
+                                            </td>
+                                            <td>
                                                 {status.text}
                                                 <span className="guest-hint">{status.hint}</span>
                                             </td>
                                             <td>
+                                                <button className="btn-icon" onClick={() => openAccess(d)} disabled={busy} title="Configure access">
+                                                    <Sliders size={16} />
+                                                </button>
                                                 <button className="btn-icon" onClick={() => openRename(d)} disabled={busy} title="Rename device">
                                                     <Edit2 size={16} />
                                                 </button>
@@ -239,12 +328,53 @@ const DeviceAccess = () => {
                 <div className="modal-overlay">
                     <div className="modal">
                         <div className="modal-header">
-                            <h2>{modal === 'rename' ? 'Rename device' : 'Add device'}</h2>
+                            <h2>{modal === 'rename' ? 'Rename device' : modal === 'access' ? `Access for ${form.label}` : 'Add device'}</h2>
                             <button className="btn-icon" onClick={closeModal} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
                         <form onSubmit={submit}>
+                            {modal === 'access' && (
+                                <>
+                                    <div className="form-group">
+                                        <label>Features</label>
+                                        <label className="guest-check">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.enabled && form.features.includes('roku')}
+                                                onChange={(e) => toggleRokuFeature(e.target.checked)}
+                                            />
+                                            Roku remote control (discovery + port 8060)
+                                        </label>
+                                        <span className="guest-hint">
+                                            Allows Roku apps on selected LAN networks to discover and control this TV. Audio/private listening is not included yet.
+                                        </span>
+                                    </div>
+                                    <div className="form-group">
+                                        <label>Allow from networks</label>
+                                        {sourceNetworks.length === 0 ? (
+                                            <span className="guest-hint">No eligible LAN networks found.</span>
+                                        ) : (
+                                            <div className="guest-checks">
+                                                {sourceNetworks.map((n) => (
+                                                    <label key={n.interface} className="guest-check">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={form.source_networks.includes(n.interface)}
+                                                            onChange={() => toggleSourceNetwork(n.interface)}
+                                                        />
+                                                        {n.interface} ({n.network})
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        )}
+                                        <span className="guest-hint">
+                                            None are selected by default. Only ticked networks can see or reach this device.
+                                        </span>
+                                    </div>
+                                </>
+                            )}
+
                             {modal === 'add' && !form.manual && (
                                 <div className="form-group">
                                     <label>Device</label>
@@ -288,18 +418,26 @@ const DeviceAccess = () => {
                                 </>
                             )}
 
-                            <div className="form-group">
-                                <label>Label</label>
-                                <input
-                                    type="text"
-                                    required
-                                    maxLength={64}
-                                    placeholder="e.g. Living room TV"
-                                    value={form.label}
-                                    onChange={(e) => setForm({ ...form, label: e.target.value })}
-                                />
-                                <span className="guest-hint">The name you will see everywhere in the dashboard.</span>
-                            </div>
+                            {modal !== 'access' && (
+                                <div className="form-group">
+                                    <label>Label</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        maxLength={64}
+                                        placeholder="e.g. Living room TV"
+                                        value={form.label}
+                                        onChange={(e) => setForm({ ...form, label: e.target.value })}
+                                    />
+                                    <span className="guest-hint">The name you will see everywhere in the dashboard.</span>
+                                </div>
+                            )}
+
+                            {showRandomizedWarning && (
+                                <div className="guest-hint">
+                                    Note: This looks like a randomized MAC address. Disable Private Wi-Fi Address for this network on the device so its fixed address does not change.
+                                </div>
+                            )}
 
                             {formError && <div className="guest-error" role="alert">{formError}</div>}
 
@@ -310,7 +448,7 @@ const DeviceAccess = () => {
                                 </button>
                                 <button type="submit" className="btn-primary" disabled={busy}>
                                     <Save size={18} />
-                                    {busy ? 'Saving...' : modal === 'rename' ? 'Save' : 'Add'}
+                                    {busy ? 'Saving...' : modal === 'rename' || modal === 'access' ? 'Save' : 'Add'}
                                 </button>
                             </div>
                         </form>

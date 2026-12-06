@@ -15,6 +15,7 @@ import (
 
 type fakeEnv struct {
 	nets      []isolatedNetwork
+	sources   []SourceNetwork
 	clients   []ARPEntry
 	live      map[string]string // mac -> live address (active)
 	leases    []StaticLease
@@ -38,13 +39,15 @@ func mustNet(t *testing.T, cidr, router, poolStart, poolEnd string) isolatedNetw
 
 func newFakeEnv(t *testing.T) *fakeEnv {
 	return &fakeEnv{
-		nets:   []isolatedNetwork{mustNet(t, "192.168.20.0/24", "192.168.20.1", "192.168.20.2", "192.168.20.90")},
-		live:   map[string]string{},
-		labels: map[string]string{},
+		nets:    []isolatedNetwork{mustNet(t, "192.168.20.0/24", "192.168.20.1", "192.168.20.2", "192.168.20.90")},
+		sources: []SourceNetwork{{Interface: "br0", Network: "192.168.1.0/24"}},
+		live:    map[string]string{},
+		labels:  map[string]string{},
 	}
 }
 
-func (f *fakeEnv) Isolated() []isolatedNetwork { return f.nets }
+func (f *fakeEnv) Isolated() []isolatedNetwork     { return f.nets }
+func (f *fakeEnv) SourceNetworks() []SourceNetwork { return f.sources }
 func (f *fakeEnv) Clients() []ARPEntry         { return f.clients }
 func (f *fakeEnv) LiveAddress(mac string) (string, bool) {
 	ip, ok := f.live[mac]
@@ -319,7 +322,7 @@ func TestExistingHandMadeReservationIsReusedAndNeverDeleted(t *testing.T) {
 	if env.saveCalls != 0 {
 		t.Error("reusing a reservation must not rewrite the DHCP config")
 	}
-	if err := removeAccessDevice(env, tvMAC); err != nil {
+	if _, err := removeAccessDevice(env, tvMAC); err != nil {
 		t.Fatal(err)
 	}
 	if len(env.leases) != 1 || env.leases[0].Hostname != "mine" {
@@ -350,7 +353,7 @@ func TestRemoveDeletesOnlyTheReservationItCreated(t *testing.T) {
 	if len(env.leases) != 2 {
 		t.Fatalf("expected two reservations, got %+v", env.leases)
 	}
-	if err := removeAccessDevice(env, tvMAC); err != nil {
+	if _, err := removeAccessDevice(env, tvMAC); err != nil {
 		t.Fatal(err)
 	}
 	if len(env.leases) != 1 || env.leases[0].Hostname != "other" {
@@ -359,7 +362,7 @@ func TestRemoveDeletesOnlyTheReservationItCreated(t *testing.T) {
 	if v := accessDeviceViews(env); len(v) != 0 {
 		t.Errorf("device still registered: %+v", v)
 	}
-	if err := removeAccessDevice(env, tvMAC); statusOf(err) != 404 {
+	if _, err := removeAccessDevice(env, tvMAC); statusOf(err) != 404 {
 		t.Errorf("removing twice must be a 404, got %v", err)
 	}
 }
@@ -372,7 +375,7 @@ func TestRemoveLeavesAReservationTheUserChangedSinceRegistering(t *testing.T) {
 		t.Fatal(err)
 	}
 	env.leases[0].IP = "192.168.20.200" // the user edited it on the DHCP page
-	if err := removeAccessDevice(env, tvMAC); err != nil {
+	if _, err := removeAccessDevice(env, tvMAC); err != nil {
 		t.Fatal(err)
 	}
 	if len(env.leases) != 1 || env.leases[0].IP != "192.168.20.200" {
@@ -554,7 +557,7 @@ func TestRegisterKeepsAnAddressTheDeviceAlreadyUsesAboveThePool(t *testing.T) {
 	}
 
 	// Remove and register again: the same address, every time.
-	if err := removeAccessDevice(env, tvMAC); err != nil {
+	if _, err := removeAccessDevice(env, tvMAC); err != nil {
 		t.Fatal(err)
 	}
 	if len(env.leases) != 0 {
@@ -625,4 +628,65 @@ func TestAdoptionRefusesAnythingUnsafe(t *testing.T) {
 			t.Errorf("an address outside the network must not be adopted: %+v %v", dev, err)
 		}
 	})
+}
+
+func TestIsRandomizedMAC(t *testing.T) {
+	if !isRandomizedMAC("02:11:22:33:44:55") || !isRandomizedMAC("da:a1:19:00:00:01") {
+		t.Error("locally administered unicast MACs must be detected as randomized")
+	}
+	if isRandomizedMAC("b8:27:eb:00:00:01") || isRandomizedMAC("00:11:22:33:44:55") {
+		t.Error("globally unique unicast MACs (bit 1 == 0) must not be flagged as randomized")
+	}
+	if isRandomizedMAC("03:11:22:33:44:55") {
+		t.Error("multicast MACs must not be flagged as randomized")
+	}
+}
+
+func TestConfigureAccessDeviceValidationAndRollback(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.91")
+	if _, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "Roku TV"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Default registration has access off and no source networks.
+	if views := accessDeviceViews(env); views[0].Enabled || len(views[0].SourceNetworks) != 0 {
+		t.Fatalf("new device must start disabled with no source networks: %+v", views[0])
+	}
+
+	// Reject unsupported features, unavailable source networks, and missing feature/network when enabled.
+	if _, _, err := configureAccessDevice(env, tvMAC, true, []string{"alexa"}, []string{"br0"}); statusOf(err) != 400 {
+		t.Errorf("expected 400 for unsupported feature, got %v", err)
+	}
+	if _, _, err := configureAccessDevice(env, tvMAC, true, []string{"roku"}, []string{"eth0"}); statusOf(err) != 400 {
+		t.Errorf("expected 400 for unavailable/WAN source network, got %v", err)
+	}
+	if _, _, err := configureAccessDevice(env, tvMAC, true, []string{"roku"}, nil); statusOf(err) != 400 {
+		t.Errorf("expected 400 when enabling without source networks, got %v", err)
+	}
+	if _, _, err := configureAccessDevice(env, tvMAC, true, nil, []string{"br0"}); statusOf(err) != 400 {
+		t.Errorf("expected 400 when enabling without features, got %v", err)
+	}
+
+	// Enable Roku from br0.
+	updated, prev, err := configureAccessDevice(env, tvMAC, true, []string{"roku", "roku"}, []string{"br0", "br0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !updated.Enabled || len(updated.Features) != 1 || updated.Features[0] != "roku" ||
+		len(updated.SourceNetworks) != 1 || updated.SourceNetworks[0] != "br0" {
+		t.Fatalf("unexpected updated device: %+v", updated)
+	}
+	if prev.Enabled {
+		t.Fatalf("previous state should have Enabled=false: %+v", prev)
+	}
+
+	// Roll back to previous state.
+	if err := restoreAccessDeviceConfig(prev); err != nil {
+		t.Fatal(err)
+	}
+	if views := accessDeviceViews(env); views[0].Enabled || len(views[0].SourceNetworks) != 0 {
+		t.Fatalf("expected rolled-back disabled state, got %+v", views[0])
+	}
 }

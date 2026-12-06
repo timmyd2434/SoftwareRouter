@@ -1,0 +1,208 @@
+package main
+
+import (
+	"fmt"
+	"net"
+	"sort"
+	"strings"
+)
+
+// SourceNetwork describes a non-WAN, non-isolated interface that may be allowed to reach a
+// registered isolated device.
+type SourceNetwork struct {
+	Interface string `json:"interface"`
+	Network   string `json:"network"`
+}
+
+func interfaceIPv4Subnet(ifc net.Interface) (net.IP, *net.IPNet, bool) {
+	addrs, err := ifc.Addrs()
+	if err != nil {
+		return nil, nil, false
+	}
+	for _, a := range addrs {
+		ipn, ok := a.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		v4 := ipn.IP.To4()
+		if v4 == nil {
+			continue
+		}
+		mask := ipn.Mask
+		if len(mask) == net.IPv6len {
+			mask = mask[12:]
+		}
+		if len(mask) != net.IPv4len {
+			continue
+		}
+		subnet := &net.IPNet{IP: v4.Mask(mask), Mask: mask}
+		return v4, subnet, true
+	}
+	return nil, nil, false
+}
+
+// collectSourceCIDRs maps each LAN interface name to its canonical IPv4 subnet CIDR.
+func collectSourceCIDRs(lanInterfaces []string) map[string]string {
+	out := make(map[string]string, len(lanInterfaces))
+	for _, name := range lanInterfaces {
+		if name == "wg0" {
+			continue
+		}
+		ifc, err := net.InterfaceByName(name)
+		if err != nil {
+			continue
+		}
+		if ifc.Flags&net.FlagLoopback != 0 || ifc.Flags&net.FlagMulticast == 0 {
+			continue
+		}
+		if _, subnet, ok := interfaceIPv4Subnet(*ifc); ok {
+			out[name] = subnet.String()
+		}
+	}
+	return out
+}
+
+// availableSourceNetworks lists all non-WAN, non-isolated multicast-capable interfaces with IPv4
+// subnets that can host phone/client apps (SSDP/control).
+func availableSourceNetworks() []SourceNetwork {
+	_, lanIfaces, guestIfaces, _ := classifyFirewallInterfaces()
+	guestSet := make(map[string]bool, len(guestIfaces))
+	for _, g := range guestIfaces {
+		guestSet[g] = true
+	}
+	var out []SourceNetwork
+	for _, name := range lanIfaces {
+		if guestSet[name] || name == "wg0" {
+			continue
+		}
+		ifc, err := net.InterfaceByName(name)
+		if err != nil {
+			continue
+		}
+		if ifc.Flags&net.FlagLoopback != 0 || ifc.Flags&net.FlagMulticast == 0 {
+			continue
+		}
+		if _, subnet, ok := interfaceIPv4Subnet(*ifc); ok {
+			out = append(out, SourceNetwork{Interface: name, Network: subnet.String()})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Interface < out[j].Interface })
+	return out
+}
+
+func safeDeviceAccessComment(label, fallback string) string {
+	s := strings.TrimSpace(label)
+	if s == "" {
+		s = fallback
+	}
+	var b strings.Builder
+	count := 0
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f || strings.ContainsRune(`"\;${}`, r) {
+			continue
+		}
+		b.WriteRune(r)
+		count++
+		if count >= 48 {
+			break
+		}
+	}
+	out := strings.TrimSpace(b.String())
+	if out == "" {
+		return fallback
+	}
+	return out
+}
+
+func validDeviceAccessTarget(d AccessDevice, guestSet map[string]bool) bool {
+	if !d.Enabled || !hasAccessFeature(d, "roku") || len(d.SourceNetworks) == 0 {
+		return false
+	}
+	if !isValidInterfaceName(d.Interface) || !guestSet[d.Interface] {
+		return false
+	}
+	ip := net.ParseIP(d.ReservedIP)
+	return ip != nil && ip.To4() != nil
+}
+
+func deviceHasActiveSource(d AccessDevice, lanSet, guestSet map[string]bool, sourceCIDRs map[string]string) bool {
+	for _, src := range d.SourceNetworks {
+		if !isValidInterfaceName(src) || !lanSet[src] || guestSet[src] {
+			continue
+		}
+		if cidr := sourceCIDRs[src]; cidr != "" {
+			if _, _, err := net.ParseCIDR(cidr); err == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// writeDeviceAccessInputRules opens UDP sport 1900 from registered Roku devices on isolated
+// networks so the router's discovery responder can receive replies to its own SSDP queries.
+func writeDeviceAccessInputRules(b *strings.Builder, lanInterfaces, guestInterfaces []string, sourceCIDRs map[string]string, devices []AccessDevice, labelOf func(string) string) {
+	if len(devices) == 0 || len(guestInterfaces) == 0 {
+		return
+	}
+	lanSet := make(map[string]bool, len(lanInterfaces))
+	for _, l := range lanInterfaces {
+		lanSet[l] = true
+	}
+	guestSet := make(map[string]bool, len(guestInterfaces))
+	for _, g := range guestInterfaces {
+		guestSet[g] = true
+	}
+	for _, d := range devices {
+		if !validDeviceAccessTarget(d, guestSet) || !deviceHasActiveSource(d, lanSet, guestSet, sourceCIDRs) {
+			continue
+		}
+		lbl := d.MAC
+		if labelOf != nil {
+			lbl = labelOf(d.MAC)
+		}
+		comment := safeDeviceAccessComment(lbl, d.MAC)
+		b.WriteString(fmt.Sprintf("    iifname \"%s\" ip saddr %s udp sport 1900 counter accept comment \"Device Access discovery: %s\"\n",
+			d.Interface, d.ReservedIP, comment))
+	}
+}
+
+// writeDeviceAccessForwardRules allows chosen LAN subnets to connect to a registered Roku device's
+// ECP port (TCP 8060). Everything else between LAN and isolated networks remains dropped.
+func writeDeviceAccessForwardRules(b *strings.Builder, lanInterfaces, guestInterfaces []string, sourceCIDRs map[string]string, devices []AccessDevice, labelOf func(string) string) {
+	if len(devices) == 0 || len(guestInterfaces) == 0 {
+		return
+	}
+	lanSet := make(map[string]bool, len(lanInterfaces))
+	for _, l := range lanInterfaces {
+		lanSet[l] = true
+	}
+	guestSet := make(map[string]bool, len(guestInterfaces))
+	for _, g := range guestInterfaces {
+		guestSet[g] = true
+	}
+	for _, d := range devices {
+		if !validDeviceAccessTarget(d, guestSet) {
+			continue
+		}
+		lbl := d.MAC
+		if labelOf != nil {
+			lbl = labelOf(d.MAC)
+		}
+		comment := safeDeviceAccessComment(lbl, d.MAC)
+		seenSrc := map[string]bool{}
+		for _, src := range d.SourceNetworks {
+			if seenSrc[src] || !isValidInterfaceName(src) || !lanSet[src] || guestSet[src] {
+				continue
+			}
+			seenSrc[src] = true
+			cidr := sourceCIDRs[src]
+			ip, ipn, err := net.ParseCIDR(cidr)
+			if err != nil || ip.To4() == nil || ipn == nil {
+				continue
+			}
+			b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s tcp dport 8060 counter accept comment \"Device Access: %s (roku)\"\n",
+				src, d.Interface, ipn.String(), d.ReservedIP, comment))
+		}
+	}
+}

@@ -33,8 +33,35 @@ type AccessDevice struct {
 	ReservedIP string `json:"reserved_ip"` // its fixed IPv4 address
 	// ReservationManaged is true when this feature created the DHCP reservation, and so removes it
 	// again. A reservation the user made by hand is never deleted by this feature.
-	ReservationManaged bool   `json:"reservation_managed"`
-	AddedAt            string `json:"added_at"`
+	ReservationManaged bool     `json:"reservation_managed"`
+	AddedAt            string   `json:"added_at"`
+	Enabled            bool     `json:"enabled,omitempty"`
+	Features           []string `json:"features,omitempty"`
+	SourceNetworks     []string `json:"source_networks,omitempty"`
+}
+
+var allowedAccessFeatures = map[string]bool{
+	"roku": true,
+}
+
+func hasAccessFeature(d AccessDevice, feature string) bool {
+	for _, f := range d.Features {
+		if f == feature {
+			return true
+		}
+	}
+	return false
+}
+
+// isRandomizedMAC reports whether a canonical MAC has the locally administered unicast bit set.
+func isRandomizedMAC(mac string) bool {
+	clean := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(mac)), ":", "")
+	clean = strings.ReplaceAll(clean, "-", "")
+	b, err := hex.DecodeString(clean)
+	if err != nil || len(b) == 0 {
+		return false
+	}
+	return b[0]&0x02 != 0 && b[0]&0x01 == 0
 }
 
 type deviceAccessStore struct {
@@ -341,6 +368,7 @@ type isolatedNetwork struct {
 // tested without dnsmasq, real interfaces or the network.
 type deviceEnv interface {
 	Isolated() []isolatedNetwork
+	SourceNetworks() []SourceNetwork
 	Clients() []ARPEntry
 	LiveAddress(mac string) (ip string, active bool)
 	StaticLeases() ([]StaticLease, error)
@@ -501,10 +529,10 @@ func registerAccessDevice(env deviceEnv, req registerRequest) (AccessDevice, err
 
 // removeAccessDevice unregisters a device. A reservation this feature created is removed with it;
 // one the user made by hand, or changed since, is left alone.
-func removeAccessDevice(env deviceEnv, macIn string) error {
+func removeAccessDevice(env deviceEnv, macIn string) (AccessDevice, error) {
 	mac, err := normalizeMAC(macIn)
 	if err != nil {
-		return err
+		return AccessDevice{}, err
 	}
 	deviceAccessMu.Lock()
 	defer deviceAccessMu.Unlock()
@@ -512,7 +540,7 @@ func removeAccessDevice(env deviceEnv, macIn string) error {
 
 	idx := findAccessDeviceLocked(mac)
 	if idx < 0 {
-		return notFound("this device is not registered")
+		return AccessDevice{}, notFound("this device is not registered")
 	}
 	dev := deviceAccess.Devices[idx]
 
@@ -521,7 +549,7 @@ func removeAccessDevice(env deviceEnv, macIn string) error {
 	if dev.ReservationManaged {
 		original, err = env.StaticLeases()
 		if err != nil {
-			return internalErr("could not read the DHCP reservations")
+			return AccessDevice{}, internalErr("could not read the DHCP reservations")
 		}
 		kept := make([]StaticLease, 0, len(original))
 		for _, l := range original {
@@ -533,7 +561,7 @@ func removeAccessDevice(env deviceEnv, macIn string) error {
 		}
 		if removedLease {
 			if err := env.SaveStaticLeases(kept); err != nil {
-				return internalErr("could not remove the DHCP reservation")
+				return AccessDevice{}, internalErr("could not remove the DHCP reservation")
 			}
 		}
 	}
@@ -545,9 +573,104 @@ func removeAccessDevice(env deviceEnv, macIn string) error {
 		if removedLease {
 			_ = env.SaveStaticLeases(original)
 		}
-		return internalErr("could not save the device registry")
+		return AccessDevice{}, internalErr("could not save the device registry")
 	}
-	return nil
+	return dev, nil
+}
+
+// configureAccessDevice updates a registered device's allowed features and source networks.
+// Returns the previous state so callers can roll back if applying firewall rules fails.
+func configureAccessDevice(env deviceEnv, macIn string, enabled bool, featuresIn, sourceNetsIn []string) (updated, previous AccessDevice, err error) {
+	mac, err := normalizeMAC(macIn)
+	if err != nil {
+		return AccessDevice{}, AccessDevice{}, err
+	}
+	avail := map[string]bool{}
+	for _, sn := range env.SourceNetworks() {
+		avail[sn.Interface] = true
+	}
+
+	seenFeat := map[string]bool{}
+	features := make([]string, 0, len(featuresIn))
+	for _, f := range featuresIn {
+		f = strings.ToLower(strings.TrimSpace(f))
+		if !allowedAccessFeatures[f] {
+			return AccessDevice{}, AccessDevice{}, badRequest("unsupported device feature %q", f)
+		}
+		if !seenFeat[f] {
+			seenFeat[f] = true
+			features = append(features, f)
+		}
+	}
+
+	seenNet := map[string]bool{}
+	sourceNets := make([]string, 0, len(sourceNetsIn))
+	for _, n := range sourceNetsIn {
+		n = strings.TrimSpace(n)
+		if !isValidInterfaceName(n) || !avail[n] {
+			return AccessDevice{}, AccessDevice{}, badRequest("%s is not an available source network", n)
+		}
+		if !seenNet[n] {
+			seenNet[n] = true
+			sourceNets = append(sourceNets, n)
+		}
+	}
+
+	if enabled {
+		if len(features) == 0 {
+			return AccessDevice{}, AccessDevice{}, badRequest("choose at least one feature to enable")
+		}
+		if len(sourceNets) == 0 {
+			return AccessDevice{}, AccessDevice{}, badRequest("choose at least one source network")
+		}
+	}
+
+	deviceAccessMu.Lock()
+	defer deviceAccessMu.Unlock()
+	ensureDeviceAccessLoadedLocked()
+	idx := findAccessDeviceLocked(mac)
+	if idx < 0 {
+		return AccessDevice{}, AccessDevice{}, notFound("this device is not registered")
+	}
+	previous = deviceAccess.Devices[idx]
+	previous.Features = append([]string(nil), previous.Features...)
+	previous.SourceNetworks = append([]string(nil), previous.SourceNetworks...)
+
+	next := previous
+	next.Enabled = enabled
+	next.Features = features
+	next.SourceNetworks = sourceNets
+	deviceAccess.Devices[idx] = next
+	if err := saveDeviceAccessLocked(); err != nil {
+		deviceAccess.Devices[idx] = previous
+		return AccessDevice{}, AccessDevice{}, internalErr("could not save the device registry")
+	}
+	return next, previous, nil
+}
+
+func restoreAccessDeviceConfig(prev AccessDevice) error {
+	deviceAccessMu.Lock()
+	defer deviceAccessMu.Unlock()
+	ensureDeviceAccessLoadedLocked()
+	idx := findAccessDeviceLocked(prev.MAC)
+	if idx < 0 {
+		return nil
+	}
+	deviceAccess.Devices[idx] = prev
+	return saveDeviceAccessLocked()
+}
+
+func getAccessDevicesSnapshot() []AccessDevice {
+	deviceAccessMu.Lock()
+	defer deviceAccessMu.Unlock()
+	ensureDeviceAccessLoadedLocked()
+	out := make([]AccessDevice, len(deviceAccess.Devices))
+	for i, d := range deviceAccess.Devices {
+		out[i] = d
+		out[i].Features = append([]string(nil), d.Features...)
+		out[i].SourceNetworks = append([]string(nil), d.SourceNetworks...)
+	}
+	return out
 }
 
 // renameAccessDevice changes a device's label.
@@ -582,8 +705,12 @@ type DeviceView struct {
 	CurrentIP  string `json:"current_ip"`
 	// State is "ready" (using its reserved address), "reconnect" (still using another address
 	// until it reconnects) or "offline" (not seen right now).
-	State   string `json:"state"`
-	Managed bool   `json:"reservation_managed"`
+	State          string   `json:"state"`
+	Managed        bool     `json:"reservation_managed"`
+	RandomizedMAC  bool     `json:"randomized_mac"`
+	Enabled        bool     `json:"enabled"`
+	Features       []string `json:"features"`
+	SourceNetworks []string `json:"source_networks"`
 }
 
 func accessDeviceViews(env deviceEnv) []DeviceView {
@@ -594,9 +721,13 @@ func accessDeviceViews(env deviceEnv) []DeviceView {
 
 	views := make([]DeviceView, 0, len(devs))
 	for _, d := range devs {
+		features := append([]string{}, d.Features...)
+		sourceNets := append([]string{}, d.SourceNetworks...)
 		v := DeviceView{
 			MAC: d.MAC, Label: env.Label(d.MAC), Interface: d.Interface,
 			ReservedIP: d.ReservedIP, Managed: d.ReservationManaged, State: "offline",
+			RandomizedMAC: isRandomizedMAC(d.MAC), Enabled: d.Enabled,
+			Features: features, SourceNetworks: sourceNets,
 		}
 		vendor, _, _ := GetDeviceFingerprint(d.MAC)
 		v.Vendor = vendor
@@ -624,14 +755,15 @@ func accessDeviceViews(env deviceEnv) []DeviceView {
 
 // Candidate is a device seen on an isolated network that could be registered.
 type Candidate struct {
-	MAC       string `json:"mac"`
-	IP        string `json:"ip"`
-	Hostname  string `json:"hostname"`
-	Vendor    string `json:"vendor"`
-	Name      string `json:"name"`
-	Type      string `json:"type"`
-	Interface string `json:"interface"`
-	Active    bool   `json:"active"`
+	MAC           string `json:"mac"`
+	IP            string `json:"ip"`
+	Hostname      string `json:"hostname"`
+	Vendor        string `json:"vendor"`
+	Name          string `json:"name"`
+	Type          string `json:"type"`
+	Interface     string `json:"interface"`
+	Active        bool   `json:"active"`
+	RandomizedMAC bool   `json:"randomized_mac"`
 }
 
 func accessCandidates(env deviceEnv) []Candidate {
@@ -661,6 +793,7 @@ func accessCandidates(env deviceEnv) []Candidate {
 		out = append(out, Candidate{
 			MAC: mac, IP: c.IP, Hostname: c.Hostname, Vendor: c.Vendor, Name: c.DeviceName,
 			Type: c.DeviceType, Interface: n.Interface, Active: c.IsActive,
+			RandomizedMAC: isRandomizedMAC(mac),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
