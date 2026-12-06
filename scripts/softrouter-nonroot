@@ -7,8 +7,8 @@
 #
 # apply checks the privileged helper first, hands the service's own state directories to the
 # softrouter user, installs a systemd drop-in, restarts the service and verifies it. If the
-# verification fails it rolls back by itself. rollback removes the drop-in and restarts the
-# service as root again; file ownership is left as it is (root can still read everything).
+# verification fails it rolls back by itself. rollback removes the drop-in, hands the state
+# directories back to root (softrouter.service drops CAP_DAC_OVERRIDE), and restarts the service.
 set -euo pipefail
 
 SERVICE=softrouter
@@ -100,10 +100,10 @@ verify() {
     sleep 8
     pid2="$(systemctl show -p MainPID --value "$SERVICE")"
     [ "$pid1" = "$pid2" ] && systemctl is-active --quiet "$SERVICE" || { fail "service restarted by itself (crash loop)"; return 1; }
-    if journalctl -u "$SERVICE" --since '-30s' --no-pager 2>/dev/null | grep -q 'privileged helper .* is not running'; then
+    if [ "$(journalctl -u "$SERVICE" --since '-30s' --no-pager 2>/dev/null | grep -c 'privileged helper .* is not running' || true)" -gt 0 ]; then
         fail "the backend cannot reach the helper"; return 1
     fi
-    if ! journalctl -u "$HELPER" --since '-30s' --no-pager 2>/dev/null | grep -q 'PRIVHELPER'; then
+    if [ "$(journalctl -u "$HELPER" --since '-30s' --no-pager 2>/dev/null | grep -c 'PRIVHELPER' || true)" -eq 0 ]; then
         fail "no privileged commands reached the helper in 30 s"; return 1
     fi
     say "running as softrouter, stable, and talking to the helper"
@@ -144,6 +144,10 @@ rollback() {
     else
         say "drop-in not installed"
     fi
+    # softrouter.service drops CAP_DAC_OVERRIDE, so root cannot read 0700/0600 files owned by softrouter.
+    for d in "${APP_DIRS[@]}"; do
+        [ -d "$d" ] && run chown -R root:root "$d"
+    done
     run systemctl daemon-reload
     run systemctl restart "$SERVICE"
     [ "$DRY" = 1 ] && exit 0

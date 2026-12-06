@@ -56,7 +56,14 @@ esac`)
 args="$*"
 case "$args" in
   *"3 days ago"*) cat "$SHIM_STATE/shadow" 2>/dev/null;;
-  *"-u softrouter-privhelper"*) [ -f "$SHIM_STATE/nohelperlog" ] || echo "[PRIVHELPER] systemctl is-active x -> exit 0";;
+  *"-u softrouter-privhelper"*)
+    if [ -f "$SHIM_STATE/nohelperlog" ]; then
+      :
+    elif [ -f "$SHIM_STATE/helperlog" ]; then
+      cat "$SHIM_STATE/helperlog"
+    else
+      echo "[PRIVHELPER] systemctl is-active x -> exit 0"
+    fi;;
   *"-u softrouter --since -30s"*) cat "$SHIM_STATE/svclog" 2>/dev/null;;
 esac
 exit 0`)
@@ -174,6 +181,20 @@ func TestNonrootApplyAndRollbackHappyPath(t *testing.T) {
 	}
 	if out, code := e.run("rollback"); code != 0 || e.dropinExists() {
 		t.Fatalf("rollback failed: code=%d\n%s", code, out)
+	}
+	calls, _ = os.ReadFile(filepath.Join(e.state, "calls"))
+	if !strings.Contains(string(calls), "chown -R root:root") {
+		t.Errorf("rollback must restore root ownership of state dirs (softrouter.service drops CAP_DAC_OVERRIDE); calls:\n%s", calls)
+	}
+}
+
+func TestNonrootVerifyHandlesLargeHelperJournalOutput(t *testing.T) {
+	e := newNonrootEnv(t)
+	// Exceed a 64 KiB pipe buffer so grep -q under pipefail would trigger SIGPIPE if ever reintroduced.
+	e.set("helperlog", strings.Repeat("[PRIVHELPER] nft -f /tmp/softrouter-rules.nft -> exit 0\n", 2000))
+	out, code := e.run("apply")
+	if code != 0 || !strings.Contains(out, "running as softrouter") || !e.dropinExists() {
+		t.Fatalf("apply with large helper journal failed (SIGPIPE regression?): code=%d\n%s", code, out)
 	}
 }
 

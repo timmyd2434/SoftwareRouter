@@ -40,7 +40,7 @@ func loadTokenSecret() {
 	if err != nil {
 		// SECURITY FIX (MEDIUM-2): Fail-safe approach - refuse to start without secret
 		// Authentication security is non-negotiable
-		log.Fatal("CRITICAL: token_secret.key not found. Refusing to start without cryptographic secret.")
+		log.Fatalf("CRITICAL: cannot read %s (%v). Refusing to start without cryptographic secret.", secretFilePath, err)
 		// System will exit - no fallback
 	}
 	tokenSecret = data
