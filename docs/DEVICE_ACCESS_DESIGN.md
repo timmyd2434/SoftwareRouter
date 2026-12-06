@@ -54,9 +54,8 @@ Home Assistant (the owner will put Home Assistant on the IoT VLAN directly).
   the TV initiates an unprivileged UDP audio stream (`1024-65535 -> 1024-65535`) back to the phone.
 - **Roku wake from standby:** When the TV is powered off with Fast TV Start disabled (or relies on Wake-on-LAN
   broadcast), the phone cannot turn the TV on across L3/VLAN boundaries; once awake, discovery + control work.
-- **Google Cast ports.** Community reports (not Google's documentation, and they disagree in details):
-  mDNS plus sometimes SSDP for discovery; TCP 8008, 8009 and 8443 to the device; UDP 32768-61000 for
-  streaming from the phone.
+- **Google Cast (verified 2026-12-06 on Google Nest Hub):** Cross-network mDNS discovery (`224.0.0.251:5353`) +
+  TCP `8008, 8009, 8443` + UDP `32768-61000` confirmed functional across `eno1` <-> `eno1.20`.
 - **Alexa's local behavior**, and whether Matter devices work across networks at all. Not researched.
 
 ## 5. Architecture (M2+)
@@ -131,8 +130,7 @@ just as guest exceptions already are.
    connection allowed, and the owner's real phone finds and controls the TV.
 3. **Learn mode + measured flows for private listening:** **Built** — auto-expiring 5-minute `[DA-LEARN]` capture
    via `journalctl -k` plus opt-in `roku_private_listening` (`TV -> selected LAN` UDP `1024-65535` forward rule).
-4. **Presets as data + Google Cast (Unverified):** **Built** — declarative preset catalog in
-   `device_access_presets.go`, unified Roku preset (`Verified: true`), `google_cast` preset
-   (`Verified: false` until tested on real Lenovo Smart Clock / Nest Hub hardware), and scoped mDNS
-   responder (`224.0.0.251:5353`) in `softrouter-discovery`.
+4. **Presets as data + Google Cast:** **Built & verified** — declarative preset catalog in
+   `device_access_presets.go`, unified Roku preset (`Verified: true` on Roku TV), `google_cast` preset
+   (`Verified: true` on Google Nest Hub), and scoped mDNS responder (`224.0.0.251:5353`) in `softrouter-discovery`.
 5. Research Alexa; revisit the Home Assistant "controller" entry and IPv6/Matter.

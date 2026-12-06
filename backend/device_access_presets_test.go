@@ -13,8 +13,8 @@ func TestDevicePresetCatalogAndDeduplication(t *testing.T) {
 		t.Fatalf("unexpected roku preset: %+v ok=%v", roku, ok)
 	}
 	cast, ok := presetByID("google_cast")
-	if !ok || cast.Verified || cast.Discovery != "mdns_googlecast" {
-		t.Fatalf("google_cast preset must exist and stay unverified until hardware-tested: %+v ok=%v", cast, ok)
+	if !ok || !cast.Verified || cast.Discovery != "mdns_googlecast" {
+		t.Fatalf("google_cast preset must exist and be verified: %+v ok=%v", cast, ok)
 	}
 	if !isKnownDeviceFeature("roku_private_listening") || isKnownDeviceFeature("unknown_proto") {
 		t.Fatal("unexpected isKnownDeviceFeature behavior")

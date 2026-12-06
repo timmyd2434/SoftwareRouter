@@ -49,9 +49,10 @@ var devicePresetCatalog = []DevicePreset{
 		ID:          "google_cast",
 		Name:        "Google Cast (Smart Clocks / Nest Hub)",
 		ShortName:   "Google Cast",
-		Description: "Allows casting from phones on selected LAN networks (mDNS discovery + TCP 8008, 8009, 8443 + UDP 32768-61000). Unverified until tested on your hardware.",
+		Description: "Allows phones on selected LAN networks to discover and cast to this device (mDNS + TCP 8008, 8009, 8443 + UDP 32768-61000).",
 		Discovery:   "mdns_googlecast",
-		Verified:    false,
+		Verified:    true,
+		VerifiedOn:  "Google Nest Hub (2026-12-06)",
 		Input: []PresetPortRule{
 			{Direction: "device_to_router", Proto: "udp", SrcPorts: "5353", Label: "mdns"},
 		},
