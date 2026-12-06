@@ -273,6 +273,10 @@ func (fm *FirewallManager) generateFullRulesetGuest(wanInterfaces, lanInterfaces
 }
 
 func (fm *FirewallManager) generateFullRulesetWithDevices(wanInterfaces, lanInterfaces, guestInterfaces []string, guestAllow []GuestAllowRule, accessDevices []AccessDevice, sourceCIDRs map[string]string, cfg Config, pfRules []PortForwardingRule) (string, error) {
+	return fm.generateFullRulesetWithDevicesV6(wanInterfaces, lanInterfaces, guestInterfaces, guestAllow, accessDevices, sourceCIDRs, collectInterfaceIPv6CIDRs(lanInterfaces), collectInterfaceIPv6CIDRs(guestInterfaces), cfg, pfRules)
+}
+
+func (fm *FirewallManager) generateFullRulesetWithDevicesV6(wanInterfaces, lanInterfaces, guestInterfaces []string, guestAllow []GuestAllowRule, accessDevices []AccessDevice, sourceCIDRs, sourceV6CIDRs, guestV6CIDRs map[string]string, cfg Config, pfRules []PortForwardingRule) (string, error) {
 	var b strings.Builder
 
 	// Flush all existing kernel rulesets first to guarantee zero stale rules or tables
@@ -442,7 +446,7 @@ func (fm *FirewallManager) generateFullRulesetWithDevices(wanInterfaces, lanInte
 	// Guest/IoT -> explicit exceptions, then WAN. Never guest -> LAN or LAN -> guest
 	// except scoped per-device access rules (e.g. Roku control TCP 8060).
 	writeGuestDNSBlocks(&b, guestInterfaces, cfg.GuestSettings)
-	writeDeviceAccessForwardRules(&b, lanInterfaces, guestInterfaces, sourceCIDRs, accessDevices, liveDeviceEnv{}.Label)
+	writeDeviceAccessForwardRulesWithV6(&b, lanInterfaces, guestInterfaces, sourceCIDRs, sourceV6CIDRs, guestV6CIDRs, accessDevices, liveDeviceEnv{}.Label)
 	writeGuestForwardRules(&b, guestInterfaces, wanInterfaces, guestAllow)
 
 	// Allow LAN -> LAN (Inter-LAN and Inter-Bridge routing)

@@ -736,3 +736,55 @@ func TestSyncAccessDeviceStaticLease(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCustomRulesSourceIPFilterAndReservedIPv6Validation(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.24")
+	if _, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "Matter / HA Device"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reject out-of-range span, >8 rules, source IP outside br0, and invalid IPv6.
+	if _, _, err := configureAccessDeviceFull(env, tvMAC, accessConfigUpdate{
+		Enabled:        true,
+		SourceNetworks: []string{"br0"},
+		CustomRules:    []CustomPortRule{{Direction: "source_to_device", Proto: "tcp", Port: 1000, PortEnd: 3000}},
+	}); statusOf(err) != 400 {
+		t.Errorf("expected 400 for >1000 port span, got %v", err)
+	}
+	if _, _, err := configureAccessDeviceFull(env, tvMAC, accessConfigUpdate{
+		Enabled:          true,
+		Features:         []string{"matter"},
+		SourceNetworks:   []string{"br0"},
+		AllowedSourceIPs: []string{"10.99.0.5"}, // not inside br0 192.168.1.0/24
+	}); statusOf(err) != 400 {
+		t.Errorf("expected 400 for allowed_source_ip outside selected subnet, got %v", err)
+	}
+	if _, _, err := configureAccessDeviceFull(env, tvMAC, accessConfigUpdate{
+		Enabled:        true,
+		Features:       []string{"matter"},
+		SourceNetworks: []string{"br0"},
+		ReservedIPv6:   "192.168.20.24",
+	}); statusOf(err) != 400 {
+		t.Errorf("expected 400 for IPv4 passed as reserved_ipv6, got %v", err)
+	}
+
+	// Custom-rule-only device (no preset) with Home Assistant source IP filter + valid IPv6 succeeds.
+	updated, _, err := configureAccessDeviceFull(env, tvMAC, accessConfigUpdate{
+		Enabled:          true,
+		SourceNetworks:   []string{"br0"},
+		AllowedSourceIPs: []string{"192.168.1.50", "192.168.1.50"},
+		ReservedIPv6:     "fd00:20::24",
+		CustomRules: []CustomPortRule{
+			{Direction: "source_to_device", Proto: "tcp", Port: 6668},
+			{Direction: "device_to_source", Proto: "udp", Port: 6666, PortEnd: 6667},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updated.CustomRules) != 2 || len(updated.AllowedSourceIPs) != 1 || updated.ReservedIPv6 != "fd00:20::24" {
+		t.Fatalf("unexpected updated M5 config: %+v", updated)
+	}
+}

@@ -55,10 +55,18 @@ const emptyForm = {
     enabled: false,
     features: [],
     source_networks: [],
+    allowed_source_ips_text: '',
+    reserved_ipv6: '',
+    custom_rules: [],
+    show_advanced: false,
+    new_rule: { direction: 'source_to_device', proto: 'tcp', port: '', port_end: '' },
     original_label: '',
     original_enabled: false,
     original_features: [],
-    original_source_networks: []
+    original_source_networks: [],
+    original_allowed_source_ips: [],
+    original_reserved_ipv6: '',
+    original_custom_rules: []
 };
 
 const DeviceAccess = () => {
@@ -146,6 +154,9 @@ const DeviceAccess = () => {
     const openAccess = (device) => {
         const features = Array.isArray(device.features) ? [...device.features] : [];
         const sourceNetworks = Array.isArray(device.source_networks) ? [...device.source_networks] : [];
+        const allowedIPs = Array.isArray(device.allowed_source_ips) ? [...device.allowed_source_ips] : [];
+        const customRules = Array.isArray(device.custom_rules) ? device.custom_rules.map((r) => ({ ...r })) : [];
+        const reservedIPv6 = device.reserved_ipv6 || '';
         const enabled = Boolean(device.enabled);
         setForm({
             ...emptyForm,
@@ -154,10 +165,18 @@ const DeviceAccess = () => {
             enabled,
             features,
             source_networks: sourceNetworks,
+            allowed_source_ips_text: allowedIPs.join(', '),
+            reserved_ipv6: reservedIPv6,
+            custom_rules: customRules,
+            show_advanced: allowedIPs.length > 0 || reservedIPv6 !== '' || customRules.length > 0,
+            new_rule: { direction: 'source_to_device', proto: 'tcp', port: '', port_end: '' },
             original_label: device.label,
             original_enabled: enabled,
             original_features: [...features],
-            original_source_networks: [...sourceNetworks]
+            original_source_networks: [...sourceNetworks],
+            original_allowed_source_ips: [...allowedIPs],
+            original_reserved_ipv6: reservedIPv6,
+            original_custom_rules: customRules.map((r) => ({ ...r }))
         });
         setFormError(null);
         setModal('access');
@@ -260,9 +279,96 @@ const DeviceAccess = () => {
         }
         setForm({
             ...form,
-            enabled: nextFeatures.length > 0,
+            enabled: nextFeatures.length > 0 || form.custom_rules.length > 0,
             features: nextFeatures
         });
+    };
+
+    const addCustomRule = () => {
+        const p1 = Number(form.new_rule.port);
+        const p2 = form.new_rule.port_end ? Number(form.new_rule.port_end) : 0;
+        if (!Number.isInteger(p1) || p1 < 1 || p1 > 65535) {
+            setFormError('Custom port must be between 1 and 65535.');
+            return;
+        }
+        if (p2 !== 0 && (!Number.isInteger(p2) || p2 < p1 || p2 > 65535 || p2 - p1 > 1000)) {
+            setFormError('Custom end port must be >= start port with span <= 1000.');
+            return;
+        }
+        if (form.custom_rules.length >= 8) {
+            setFormError('Maximum 8 custom port rules per device.');
+            return;
+        }
+        const nextRule = {
+            direction: form.new_rule.direction,
+            proto: form.new_rule.proto,
+            port: p1,
+            ...(p2 > p1 ? { port_end: p2 } : {})
+        };
+        const dup = form.custom_rules.some((r) =>
+            r.direction === nextRule.direction &&
+            r.proto === nextRule.proto &&
+            r.port === nextRule.port &&
+            (r.port_end || 0) === (nextRule.port_end || 0)
+        );
+        if (dup) return;
+        setFormError(null);
+        setForm({
+            ...form,
+            enabled: true,
+            custom_rules: [...form.custom_rules, nextRule],
+            new_rule: { ...form.new_rule, port: '', port_end: '' }
+        });
+    };
+
+    const removeCustomRule = (idx) => {
+        const nextRules = form.custom_rules.filter((_, i) => i !== idx);
+        setForm({
+            ...form,
+            enabled: form.features.length > 0 || nextRules.length > 0,
+            custom_rules: nextRules
+        });
+    };
+
+    const isLearnFlowAllowed = (f) => {
+        if (!learnDevice) return false;
+        const proto = (f.proto || '').toLowerCase();
+        return (learnDevice.custom_rules || []).some((r) =>
+            r.direction === f.direction && r.proto === proto && r.port === f.dst_port && !r.port_end
+        );
+    };
+
+    const promoteLearnFlow = async (f) => {
+        if (!learnDevice || !f.dst_port) return;
+        const proto = (f.proto || '').toLowerCase();
+        if (proto !== 'tcp' && proto !== 'udp') return;
+        const existing = Array.isArray(learnDevice.custom_rules) ? learnDevice.custom_rules : [];
+        if (isLearnFlowAllowed(f)) return;
+        const nextRules = [...existing, { direction: f.direction, proto, port: f.dst_port }];
+        try {
+            setLearnBusy(true);
+            setLearnError(null);
+            const res = await authFetch(`${API_ENDPOINTS.DEVICE_ACCESS_RULES}?mac=${encodeURIComponent(learnDevice.mac)}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    enabled: true,
+                    features: learnDevice.features || [],
+                    source_networks: learnDevice.source_networks || [],
+                    allowed_source_ips: learnDevice.allowed_source_ips || [],
+                    reserved_ipv6: learnDevice.reserved_ipv6 || '',
+                    custom_rules: nextRules
+                })
+            });
+            if (!res.ok) throw new Error(await readError(res, 'Could not add custom port rule'));
+            const updated = await res.json();
+            setLearnDevice({ ...learnDevice, ...updated });
+            fetchAll();
+        } catch (err) {
+            setLearnError(err.message);
+        } finally {
+            setLearnBusy(false);
+        }
     };
 
     const rowPresets = (d) => {
@@ -326,9 +432,17 @@ const DeviceAccess = () => {
                     });
                     if (!renameRes.ok) throw new Error(await readError(renameRes, 'Failed to rename device'));
                 }
+                const parsedSourceIPs = (form.allowed_source_ips_text || '')
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                const reservedV6 = (form.reserved_ipv6 || '').trim();
                 const rulesChanged = form.enabled !== form.original_enabled ||
                     !sameStringSet(form.features, form.original_features) ||
-                    !sameStringSet(form.source_networks, form.original_source_networks);
+                    !sameStringSet(form.source_networks, form.original_source_networks) ||
+                    !sameStringSet(parsedSourceIPs, form.original_allowed_source_ips) ||
+                    reservedV6 !== (form.original_reserved_ipv6 || '') ||
+                    JSON.stringify(form.custom_rules) !== JSON.stringify(form.original_custom_rules);
                 if (rulesChanged) {
                     const rulesRes = await authFetch(`${API_ENDPOINTS.DEVICE_ACCESS_RULES}?mac=${encodeURIComponent(form.mac)}`, {
                         method: 'PUT',
@@ -336,7 +450,10 @@ const DeviceAccess = () => {
                         body: JSON.stringify({
                             enabled: form.enabled,
                             features: form.features,
-                            source_networks: form.source_networks
+                            source_networks: form.source_networks,
+                            allowed_source_ips: parsedSourceIPs,
+                            reserved_ipv6: reservedV6,
+                            custom_rules: form.custom_rules
                         })
                     });
                     if (!rulesRes.ok) throw new Error(await readError(rulesRes, 'The change was not applied'));
@@ -443,7 +560,8 @@ const DeviceAccess = () => {
                                 {devices.map((d) => {
                                     const status = STATUS[d.state] || STATUS.offline;
                                     const activeList = rowPresets(d);
-                                    const activeAccess = activeList.length > 0;
+                                    const customCount = d.enabled && (d.source_networks || []).length > 0 ? (d.custom_rules || []).length : 0;
+                                    const activeAccess = activeList.length > 0 || customCount > 0;
                                     return (
                                         <tr key={d.mac}>
                                             <td>
@@ -472,8 +590,12 @@ const DeviceAccess = () => {
                                                     <>
                                                         <div>
                                                             {activeList.map((p) => p.short_name || p.name).join(' + ')}
+                                                            {customCount > 0 && `${activeList.length > 0 ? ' + ' : ''}${customCount} custom`}
                                                             {activeList.some((p) => !p.verified) && (
                                                                 <> <span className="guest-chip">Unverified</span></>
+                                                            )}
+                                                            {(d.allowed_source_ips || []).length > 0 && (
+                                                                <> <span className="guest-chip">IP filtered</span></>
                                                             )}
                                                             {d.learning && <> <span className="guest-chip">Learning</span></>}
                                                         </div>
@@ -585,6 +707,105 @@ const DeviceAccess = () => {
                                                         {n.interface} ({n.network})
                                                     </label>
                                                 ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div className="form-group">
+                                        <button
+                                            type="button"
+                                            className="btn-secondary"
+                                            style={{ width: '100%', justifyContent: 'space-between' }}
+                                            onClick={() => setForm({ ...form, show_advanced: !form.show_advanced })}
+                                        >
+                                            <span>Advanced (Custom ports & Controller filter)</span>
+                                            <span>{form.show_advanced ? 'Hide' : 'Show'}</span>
+                                        </button>
+                                        {form.show_advanced && (
+                                            <div style={{ marginTop: '0.85rem', paddingLeft: '0.6rem', borderLeft: '2px solid var(--border-color)' }}>
+                                                <div className="form-group">
+                                                    <div className="info-tip-label">
+                                                        <label>Restrict to Controller / Source IPs (optional)</label>
+                                                        <InfoTip
+                                                            text="Leave blank to allow all hosts on selected networks, or enter comma-separated IPv4 addresses (e.g. your Home Assistant IP)."
+                                                            label="Controller IP filter info"
+                                                        />
+                                                    </div>
+                                                    <input
+                                                        type="text"
+                                                        placeholder="e.g. 192.168.1.50"
+                                                        value={form.allowed_source_ips_text}
+                                                        onChange={(e) => setForm({ ...form, allowed_source_ips_text: e.target.value })}
+                                                    />
+                                                </div>
+                                                <div className="form-group">
+                                                    <div className="info-tip-label">
+                                                        <label>IPv6 Address (optional, Matter)</label>
+                                                        <InfoTip
+                                                            text="Optional fixed unicast IPv6 address for Matter mDNS and port 5540 rules when IPv6 prefixes exist on both LAN and IoT."
+                                                            label="IPv6 address info"
+                                                        />
+                                                    </div>
+                                                    <input
+                                                        type="text"
+                                                        placeholder="e.g. fd00:20::24"
+                                                        value={form.reserved_ipv6}
+                                                        onChange={(e) => setForm({ ...form, reserved_ipv6: e.target.value })}
+                                                    />
+                                                </div>
+                                                <div className="form-group" style={{ marginBottom: 0 }}>
+                                                    <div className="info-tip-label">
+                                                        <label>Custom Port Rules ({form.custom_rules.length}/8)</label>
+                                                        <InfoTip
+                                                            text="Narrow exceptions (single port or range up to 1000 ports) logged to the audit log."
+                                                            label="Custom ports info"
+                                                        />
+                                                    </div>
+                                                    {form.custom_rules.map((cr, idx) => (
+                                                        <div key={`${cr.direction}-${cr.proto}-${cr.port}-${idx}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                                                            <span className="guest-hint" style={{ margin: 0 }}>
+                                                                {cr.direction === 'device_to_source' ? 'Device -> LAN' : 'LAN -> Device'} | {cr.proto.toUpperCase()} {cr.port}{cr.port_end > cr.port ? `-${cr.port_end}` : ''}
+                                                            </span>
+                                                            <button type="button" className="btn-icon danger" onClick={() => removeCustomRule(idx)} title="Remove custom rule">
+                                                                <Trash2 size={14} />
+                                                            </button>
+                                                        </div>
+                                                    ))}
+                                                    <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 0.8fr 0.8fr 0.8fr auto', gap: '0.35rem', alignItems: 'center', marginTop: '0.4rem' }}>
+                                                        <select
+                                                            value={form.new_rule.direction}
+                                                            onChange={(e) => setForm({ ...form, new_rule: { ...form.new_rule, direction: e.target.value } })}
+                                                        >
+                                                            <option value="source_to_device">LAN -&gt; Dev</option>
+                                                            <option value="device_to_source">Dev -&gt; LAN</option>
+                                                        </select>
+                                                        <select
+                                                            value={form.new_rule.proto}
+                                                            onChange={(e) => setForm({ ...form, new_rule: { ...form.new_rule, proto: e.target.value } })}
+                                                        >
+                                                            <option value="tcp">TCP</option>
+                                                            <option value="udp">UDP</option>
+                                                        </select>
+                                                        <input
+                                                            type="number"
+                                                            min={1}
+                                                            max={65535}
+                                                            placeholder="Port"
+                                                            value={form.new_rule.port}
+                                                            onChange={(e) => setForm({ ...form, new_rule: { ...form.new_rule, port: e.target.value } })}
+                                                        />
+                                                        <input
+                                                            type="number"
+                                                            min={1}
+                                                            max={65535}
+                                                            placeholder="End"
+                                                            value={form.new_rule.port_end}
+                                                            onChange={(e) => setForm({ ...form, new_rule: { ...form.new_rule, port_end: e.target.value } })}
+                                                        />
+                                                        <button type="button" className="btn-secondary" onClick={addCustomRule} style={{ padding: '0.5rem 0.65rem' }}>
+                                                            Add
+                                                        </button>
+                                                    </div>
+                                                </div>
                                             </div>
                                         )}
                                     </div>
@@ -742,18 +963,40 @@ const DeviceAccess = () => {
                                                     <th>Dest Port</th>
                                                     <th>Flow Sample</th>
                                                     <th>Packets</th>
+                                                    <th>Action</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                {learnData.flows.map((f, idx) => (
-                                                    <tr key={`${f.direction}-${f.proto}-${f.dst_port}-${idx}`}>
-                                                        <td>{f.direction === 'device_to_source' ? 'Device -> LAN' : 'LAN -> Device'}</td>
-                                                        <td><span className="guest-chip">{f.proto}</span></td>
-                                                        <td>{f.dst_port || '-'}</td>
-                                                        <td className="guest-hint">{f.src_ip}:{f.src_port} {'->'} {f.dst_ip}:{f.dst_port}</td>
-                                                        <td>{f.packets}</td>
-                                                    </tr>
-                                                ))}
+                                                {learnData.flows.map((f, idx) => {
+                                                    const canPromote = f.dst_port > 0 && (f.proto === 'TCP' || f.proto === 'UDP');
+                                                    const allowed = isLearnFlowAllowed(f);
+                                                    return (
+                                                        <tr key={`${f.direction}-${f.proto}-${f.dst_port}-${idx}`}>
+                                                            <td>{f.direction === 'device_to_source' ? 'Device -> LAN' : 'LAN -> Device'}</td>
+                                                            <td><span className="guest-chip">{f.proto}</span></td>
+                                                            <td>{f.dst_port || '-'}</td>
+                                                            <td className="guest-hint">{f.src_ip}:{f.src_port} {'->'} {f.dst_ip}:{f.dst_port}</td>
+                                                            <td>{f.packets}</td>
+                                                            <td>
+                                                                {canPromote && (
+                                                                    allowed ? (
+                                                                        <span className="guest-chip">Allowed</span>
+                                                                    ) : (
+                                                                        <button
+                                                                            type="button"
+                                                                            className="btn-secondary"
+                                                                            style={{ padding: '0.25rem 0.6rem', fontSize: '0.8rem' }}
+                                                                            disabled={learnBusy}
+                                                                            onClick={() => promoteLearnFlow(f)}
+                                                                        >
+                                                                            Allow
+                                                                        </button>
+                                                                    )
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
                                             </tbody>
                                         </table>
                                     </div>

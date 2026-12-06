@@ -41,6 +41,50 @@ func interfaceIPv4Subnet(ifc net.Interface) (net.IP, *net.IPNet, bool) {
 	return nil, nil, false
 }
 
+// interfaceIPv6Subnet returns the first non-link-local IPv6 address and subnet prefix on ifc.
+func interfaceIPv6Subnet(ifc net.Interface) (net.IP, *net.IPNet, bool) {
+	addrs, err := ifc.Addrs()
+	if err != nil {
+		return nil, nil, false
+	}
+	for _, a := range addrs {
+		ipn, ok := a.(*net.IPNet)
+		if !ok || ipn.IP == nil || ipn.IP.To4() != nil {
+			continue
+		}
+		v6 := ipn.IP.To16()
+		if v6 == nil || v6.IsLinkLocalUnicast() || v6.IsLoopback() || v6.IsMulticast() || v6.IsUnspecified() {
+			continue
+		}
+		if len(ipn.Mask) != net.IPv6len {
+			continue
+		}
+		subnet := &net.IPNet{IP: v6.Mask(ipn.Mask), Mask: ipn.Mask}
+		return v6, subnet, true
+	}
+	return nil, nil, false
+}
+
+func collectInterfaceIPv6CIDRs(interfaces []string) map[string]string {
+	out := make(map[string]string, len(interfaces))
+	for _, name := range interfaces {
+		if name == "wg0" {
+			continue
+		}
+		ifc, err := net.InterfaceByName(name)
+		if err != nil {
+			continue
+		}
+		if ifc.Flags&net.FlagLoopback != 0 || ifc.Flags&net.FlagMulticast == 0 {
+			continue
+		}
+		if _, subnet, ok := interfaceIPv6Subnet(*ifc); ok {
+			out[name] = subnet.String()
+		}
+	}
+	return out
+}
+
 // collectSourceCIDRs maps each LAN interface name to its canonical IPv4 subnet CIDR.
 func collectSourceCIDRs(lanInterfaces []string) map[string]string {
 	out := make(map[string]string, len(lanInterfaces))
@@ -115,7 +159,7 @@ func safeDeviceAccessComment(label, fallback string) string {
 }
 
 func validDeviceAccessTarget(d AccessDevice, guestSet map[string]bool) bool {
-	if !d.Enabled || len(activePresetsForDevice(d)) == 0 || len(d.SourceNetworks) == 0 {
+	if !d.Enabled || (len(activePresetsForDevice(d)) == 0 && len(d.CustomRules) == 0) || len(d.SourceNetworks) == 0 {
 		return false
 	}
 	if !isValidInterfaceName(d.Interface) || !guestSet[d.Interface] {
@@ -123,6 +167,33 @@ func validDeviceAccessTarget(d AccessDevice, guestSet map[string]bool) bool {
 	}
 	ip := net.ParseIP(d.ReservedIP)
 	return ip != nil && ip.To4() != nil
+}
+
+func scopedSourceAddrs(ipn *net.IPNet, allowedSourceIPs []string) []string {
+	if len(allowedSourceIPs) == 0 {
+		return []string{ipn.String()}
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, raw := range allowedSourceIPs {
+		v4 := net.ParseIP(strings.TrimSpace(raw)).To4()
+		if v4 == nil || !ipn.Contains(v4) {
+			continue
+		}
+		canon := v4.String()
+		if !seen[canon] {
+			seen[canon] = true
+			out = append(out, canon)
+		}
+	}
+	return out
+}
+
+func formatCustomPortExpr(r CustomPortRule) string {
+	if r.PortEnd > r.Port {
+		return fmt.Sprintf("%s dport %d-%d", r.Proto, r.Port, r.PortEnd)
+	}
+	return fmt.Sprintf("%s dport %d", r.Proto, r.Port)
 }
 
 func deviceHasActiveSource(d AccessDevice, lanSet, guestSet map[string]bool, sourceCIDRs map[string]string) bool {
@@ -170,14 +241,26 @@ func writeDeviceAccessInputRules(b *strings.Builder, lanInterfaces, guestInterfa
 				}
 				b.WriteString(fmt.Sprintf("    iifname \"%s\" ip saddr %s %s counter accept comment \"Device Access %s: %s\"\n",
 					d.Interface, d.ReservedIP, formatPresetPortRuleExpr(rule), safeDeviceAccessComment(rule.Label, preset.ID), comment))
+				if rule.IPv6 {
+					b.WriteString(fmt.Sprintf("    iifname \"%s\" ip6 daddr ff02::fb %s counter accept comment \"Device Access %s v6: %s\"\n",
+						d.Interface, formatPresetPortRuleExpr(rule), safeDeviceAccessComment(rule.Label, preset.ID), comment))
+					if v6 := net.ParseIP(d.ReservedIPv6); v6 != nil && v6.To4() == nil {
+						b.WriteString(fmt.Sprintf("    iifname \"%s\" ip6 saddr %s %s counter accept comment \"Device Access %s v6: %s\"\n",
+							d.Interface, v6.String(), formatPresetPortRuleExpr(rule), safeDeviceAccessComment(rule.Label, preset.ID), comment))
+					}
+				}
 			}
 		}
 	}
 }
 
-// writeDeviceAccessForwardRules allows chosen LAN subnets to exchange traffic defined by the
-// registered device's active presets. Everything else between LAN and isolated networks stays dropped.
+// writeDeviceAccessForwardRules allows chosen LAN subnets (or controller IPs) to exchange traffic
+// defined by the registered device's active presets and custom port rules.
 func writeDeviceAccessForwardRules(b *strings.Builder, lanInterfaces, guestInterfaces []string, sourceCIDRs map[string]string, devices []AccessDevice, labelOf func(string) string) {
+	writeDeviceAccessForwardRulesWithV6(b, lanInterfaces, guestInterfaces, sourceCIDRs, nil, nil, devices, labelOf)
+}
+
+func writeDeviceAccessForwardRulesWithV6(b *strings.Builder, lanInterfaces, guestInterfaces []string, sourceCIDRs, sourceV6CIDRs, guestV6CIDRs map[string]string, devices []AccessDevice, labelOf func(string) string) {
 	if len(devices) == 0 || len(guestInterfaces) == 0 {
 		return
 	}
@@ -194,7 +277,11 @@ func writeDeviceAccessForwardRules(b *strings.Builder, lanInterfaces, guestInter
 			continue
 		}
 		presets := activePresetsForDevice(d)
-		if len(presets) == 0 {
+		customRules, cerr := validateAndNormalizeCustomRules(d.CustomRules)
+		if cerr != nil {
+			customRules = nil
+		}
+		if len(presets) == 0 && len(customRules) == 0 {
 			continue
 		}
 		lbl := d.MAC
@@ -213,17 +300,61 @@ func writeDeviceAccessForwardRules(b *strings.Builder, lanInterfaces, guestInter
 			if err != nil || ip.To4() == nil || ipn == nil {
 				continue
 			}
-			for _, preset := range presets {
-				for _, rule := range preset.Forward {
-					expr := formatPresetPortRuleExpr(rule)
-					ruleComment := safeDeviceAccessComment(rule.Label, preset.ID)
-					switch rule.Direction {
+			saddrs := scopedSourceAddrs(ipn, d.AllowedSourceIPs)
+			for _, saddr := range saddrs {
+				for _, preset := range presets {
+					for _, rule := range preset.Forward {
+						expr := formatPresetPortRuleExpr(rule)
+						ruleComment := safeDeviceAccessComment(rule.Label, preset.ID)
+						switch rule.Direction {
+						case "source_to_device":
+							b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s %s counter accept comment \"Device Access: %s (%s)\"\n",
+								src, d.Interface, saddr, d.ReservedIP, expr, comment, ruleComment))
+						case "device_to_source":
+							b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s %s counter accept comment \"Device Access: %s (%s)\"\n",
+								d.Interface, src, d.ReservedIP, saddr, expr, comment, ruleComment))
+						}
+					}
+				}
+				for _, cr := range customRules {
+					expr := formatCustomPortExpr(cr)
+					switch cr.Direction {
 					case "source_to_device":
-						b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s %s counter accept comment \"Device Access: %s (%s)\"\n",
-							src, d.Interface, ipn.String(), d.ReservedIP, expr, comment, ruleComment))
+						b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s %s counter accept comment \"Device Access: %s (custom)\"\n",
+							src, d.Interface, saddr, d.ReservedIP, expr, comment))
 					case "device_to_source":
-						b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s %s counter accept comment \"Device Access: %s (%s)\"\n",
-							d.Interface, src, d.ReservedIP, ipn.String(), expr, comment, ruleComment))
+						b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s %s counter accept comment \"Device Access: %s (custom)\"\n",
+							d.Interface, src, d.ReservedIP, saddr, expr, comment))
+					}
+				}
+			}
+
+			// Emit scoped IPv6 forward rules for IPv6-enabled presets (e.g. Matter) when both LAN and IoT have non-link-local IPv6 prefixes.
+			if srcV6 := sourceV6CIDRs[src]; srcV6 != "" {
+				_, srcV6Net, v6err := net.ParseCIDR(srcV6)
+				dstV6 := ""
+				if v6 := net.ParseIP(d.ReservedIPv6); v6 != nil && v6.To4() == nil {
+					dstV6 = v6.String()
+				} else if gv6 := guestV6CIDRs[d.Interface]; gv6 != "" {
+					dstV6 = gv6
+				}
+				if v6err == nil && srcV6Net != nil && dstV6 != "" {
+					for _, preset := range presets {
+						for _, rule := range preset.Forward {
+							if !rule.IPv6 {
+								continue
+							}
+							expr := formatPresetPortRuleExpr(rule)
+							ruleComment := safeDeviceAccessComment(rule.Label, preset.ID)
+							switch rule.Direction {
+							case "source_to_device":
+								b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip6 saddr %s ip6 daddr %s %s counter accept comment \"Device Access: %s (%s v6)\"\n",
+									src, d.Interface, srcV6Net.String(), dstV6, expr, comment, ruleComment))
+							case "device_to_source":
+								b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip6 saddr %s ip6 daddr %s %s counter accept comment \"Device Access: %s (%s v6)\"\n",
+									d.Interface, src, dstV6, srcV6Net.String(), expr, comment, ruleComment))
+							}
+						}
 					}
 				}
 			}

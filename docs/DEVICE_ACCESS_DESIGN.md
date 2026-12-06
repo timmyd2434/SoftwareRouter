@@ -133,4 +133,7 @@ just as guest exceptions already are.
 4. **Presets as data + Google Cast:** **Built & verified** — declarative preset catalog in
    `device_access_presets.go`, unified Roku preset (`Verified: true` on Roku TV), `google_cast` preset
    (`Verified: true` on Google Nest Hub), and scoped mDNS responder (`224.0.0.251:5353`) in `softrouter-discovery`.
-5. Research Alexa; revisit the Home Assistant "controller" entry and IPv6/Matter.
+5. **Custom ports, Home Assistant, Tuya/Merkury local, and Matter/IPv6:** **Built** — audit-logged bounded
+   custom port rules (`max 8`, learn-flow promotion), optional `allowed_source_ips` controller filter +
+   `home_assistant` preset (`TCP 8123`), `tuya_local` (`TCP 6668`, `UDP 6666-6667`), and `matter` (`TCP/UDP 5540`
+   + IPv4/IPv6 mDNS `ff02::fb:5353`), with new presets marked unverified until tested on hardware.

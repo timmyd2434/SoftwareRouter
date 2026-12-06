@@ -31,4 +31,15 @@ func TestDevicePresetCatalogAndDeduplication(t *testing.T) {
 	if !deviceHasDiscovery(dev, "ssdp_roku") || !deviceHasDiscovery(dev, "mdns_googlecast") {
 		t.Fatal("deviceHasDiscovery failed for multi-preset device")
 	}
+
+	for _, id := range []string{"tuya_local", "home_assistant", "matter"} {
+		p, ok := presetByID(id)
+		if !ok || p.Verified {
+			t.Fatalf("preset %s must exist and stay unverified until hardware-tested: %+v ok=%v", id, p, ok)
+		}
+	}
+	matterDev := AccessDevice{Enabled: true, Features: []string{"matter"}}
+	if svcs := deviceMDNSServices(matterDev); len(svcs) != 3 {
+		t.Fatalf("expected 3 Matter mDNS services, got %v", svcs)
+	}
 }

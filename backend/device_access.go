@@ -26,6 +26,20 @@ import (
 // metadata (the same name the DHCP page shows), so there is one source of truth for names. Its
 // reservation goes into the existing static-lease store, so it also appears on the DHCP page.
 
+const (
+	maxCustomRulesPerDevice = 8
+	maxCustomPortRangeSpan  = 1000
+	maxAllowedSourceIPs     = 8
+)
+
+// CustomPortRule describes an opt-in, bounded custom port forward rule for an isolated device.
+type CustomPortRule struct {
+	Direction string `json:"direction"`          // "source_to_device" | "device_to_source"
+	Proto     string `json:"proto"`              // "tcp" | "udp"
+	Port      int    `json:"port"`               // 1..65535
+	PortEnd   int    `json:"port_end,omitempty"` // optional inclusive upper bound (span <= 1000)
+}
+
 // AccessDevice is one registered device.
 type AccessDevice struct {
 	MAC        string `json:"mac"`         // lower-case, the device's identity
@@ -33,11 +47,14 @@ type AccessDevice struct {
 	ReservedIP string `json:"reserved_ip"` // its fixed IPv4 address
 	// ReservationManaged is true when this feature created the DHCP reservation, and so removes it
 	// again. A reservation the user made by hand is never deleted by this feature.
-	ReservationManaged bool     `json:"reservation_managed"`
-	AddedAt            string   `json:"added_at"`
-	Enabled            bool     `json:"enabled,omitempty"`
-	Features           []string `json:"features,omitempty"`
-	SourceNetworks     []string `json:"source_networks,omitempty"`
+	ReservationManaged bool             `json:"reservation_managed"`
+	AddedAt            string           `json:"added_at"`
+	Enabled            bool             `json:"enabled,omitempty"`
+	Features           []string         `json:"features,omitempty"`
+	SourceNetworks     []string         `json:"source_networks,omitempty"`
+	AllowedSourceIPs   []string         `json:"allowed_source_ips,omitempty"`
+	ReservedIPv6       string           `json:"reserved_ipv6,omitempty"`
+	CustomRules        []CustomPortRule `json:"custom_rules,omitempty"`
 }
 
 func hasAccessFeature(d AccessDevice, feature string) bool {
@@ -570,21 +587,136 @@ func removeAccessDevice(env deviceEnv, macIn string) (AccessDevice, error) {
 	return dev, nil
 }
 
+type accessConfigUpdate struct {
+	Enabled          bool
+	Features         []string
+	SourceNetworks   []string
+	AllowedSourceIPs []string
+	ReservedIPv6     string
+	CustomRules      []CustomPortRule
+	PreserveAdvanced bool // used by 5-arg configureAccessDevice helper
+}
+
+func validateAndNormalizeCustomRules(in []CustomPortRule) ([]CustomPortRule, error) {
+	if len(in) > maxCustomRulesPerDevice {
+		return nil, badRequest("too many custom port rules (max %d)", maxCustomRulesPerDevice)
+	}
+	type ruleKey struct {
+		dir, proto string
+		p1, p2     int
+	}
+	seen := map[ruleKey]bool{}
+	out := make([]CustomPortRule, 0, len(in))
+	for _, r := range in {
+		dir := strings.ToLower(strings.TrimSpace(r.Direction))
+		if dir != "source_to_device" && dir != "device_to_source" {
+			return nil, badRequest("invalid custom rule direction %q", r.Direction)
+		}
+		proto := strings.ToLower(strings.TrimSpace(r.Proto))
+		if proto != "tcp" && proto != "udp" {
+			return nil, badRequest("invalid custom rule protocol %q", r.Proto)
+		}
+		if r.Port < 1 || r.Port > 65535 {
+			return nil, badRequest("custom port %d must be between 1 and 65535", r.Port)
+		}
+		pEnd := r.PortEnd
+		if pEnd != 0 {
+			if pEnd < r.Port || pEnd > 65535 {
+				return nil, badRequest("custom port range %d-%d is invalid", r.Port, pEnd)
+			}
+			if pEnd-r.Port > maxCustomPortRangeSpan {
+				return nil, badRequest("custom port range %d-%d exceeds max span %d", r.Port, pEnd, maxCustomPortRangeSpan)
+			}
+			if pEnd == r.Port {
+				pEnd = 0
+			}
+		}
+		k := ruleKey{dir, proto, r.Port, pEnd}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, CustomPortRule{Direction: dir, Proto: proto, Port: r.Port, PortEnd: pEnd})
+	}
+	return out, nil
+}
+
+func validateAndNormalizeSourceIPs(in []string, sourceNets []string, avail map[string]*net.IPNet) ([]string, error) {
+	if len(in) > maxAllowedSourceIPs {
+		return nil, badRequest("too many allowed source IPs (max %d)", maxAllowedSourceIPs)
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(in))
+	for _, raw := range in {
+		s := strings.TrimSpace(raw)
+		if s == "" {
+			continue
+		}
+		ip := net.ParseIP(s)
+		v4 := ip.To4()
+		if v4 == nil || v4.IsUnspecified() || v4.IsLoopback() || v4.IsMulticast() {
+			return nil, badRequest("invalid IPv4 source filter address %q", s)
+		}
+		canon := v4.String()
+		if len(sourceNets) == 0 {
+			return nil, badRequest("choose at least one source network matching %s", canon)
+		}
+		inSelected := false
+		for _, sn := range sourceNets {
+			if sub := avail[sn]; sub != nil && sub.Contains(v4) {
+				inSelected = true
+				break
+			}
+		}
+		if !inSelected {
+			return nil, badRequest("source filter IP %s is not inside any selected source network", canon)
+		}
+		if !seen[canon] {
+			seen[canon] = true
+			out = append(out, canon)
+		}
+	}
+	return out, nil
+}
+
+func validateOptionalReservedIPv6(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", nil
+	}
+	ip := net.ParseIP(s)
+	if ip == nil || ip.To4() != nil || ip.IsUnspecified() || ip.IsLoopback() || ip.IsMulticast() {
+		return "", badRequest("invalid IPv6 address %q", s)
+	}
+	return ip.String(), nil
+}
+
 // configureAccessDevice updates a registered device's allowed features and source networks.
 // Returns the previous state so callers can roll back if applying firewall rules fails.
 func configureAccessDevice(env deviceEnv, macIn string, enabled bool, featuresIn, sourceNetsIn []string) (updated, previous AccessDevice, err error) {
+	return configureAccessDeviceFull(env, macIn, accessConfigUpdate{
+		Enabled:          enabled,
+		Features:         featuresIn,
+		SourceNetworks:   sourceNetsIn,
+		PreserveAdvanced: true,
+	})
+}
+
+func configureAccessDeviceFull(env deviceEnv, macIn string, req accessConfigUpdate) (updated, previous AccessDevice, err error) {
 	mac, err := normalizeMAC(macIn)
 	if err != nil {
 		return AccessDevice{}, AccessDevice{}, err
 	}
-	avail := map[string]bool{}
+	avail := map[string]*net.IPNet{}
 	for _, sn := range env.SourceNetworks() {
-		avail[sn.Interface] = true
+		_, ipn, perr := net.ParseCIDR(sn.Network)
+		avail[sn.Interface] = ipn
+		_ = perr
 	}
 
 	seenFeat := map[string]bool{}
-	features := make([]string, 0, len(featuresIn))
-	for _, f := range featuresIn {
+	features := make([]string, 0, len(req.Features))
+	for _, f := range req.Features {
 		f = strings.ToLower(strings.TrimSpace(f))
 		if !isKnownDeviceFeature(f) {
 			return AccessDevice{}, AccessDevice{}, badRequest("unsupported device feature %q", f)
@@ -596,10 +728,10 @@ func configureAccessDevice(env deviceEnv, macIn string, enabled bool, featuresIn
 	}
 
 	seenNet := map[string]bool{}
-	sourceNets := make([]string, 0, len(sourceNetsIn))
-	for _, n := range sourceNetsIn {
+	sourceNets := make([]string, 0, len(req.SourceNetworks))
+	for _, n := range req.SourceNetworks {
 		n = strings.TrimSpace(n)
-		if !isValidInterfaceName(n) || !avail[n] {
+		if _, ok := avail[n]; !isValidInterfaceName(n) || !ok {
 			return AccessDevice{}, AccessDevice{}, badRequest("%s is not an available source network", n)
 		}
 		if !seenNet[n] {
@@ -608,14 +740,6 @@ func configureAccessDevice(env deviceEnv, macIn string, enabled bool, featuresIn
 		}
 	}
 
-	if enabled {
-		if len(features) == 0 {
-			return AccessDevice{}, AccessDevice{}, badRequest("choose at least one feature to enable")
-		}
-		if len(sourceNets) == 0 {
-			return AccessDevice{}, AccessDevice{}, badRequest("choose at least one source network")
-		}
-	}
 	hasRoku, hasPrivateListening := false, false
 	for _, f := range features {
 		if f == "roku" {
@@ -628,6 +752,21 @@ func configureAccessDevice(env deviceEnv, macIn string, enabled bool, featuresIn
 		return AccessDevice{}, AccessDevice{}, badRequest("Roku remote control must be enabled alongside private listening")
 	}
 
+	var customRules []CustomPortRule
+	var allowedIPs []string
+	var reservedV6 string
+	if !req.PreserveAdvanced {
+		if customRules, err = validateAndNormalizeCustomRules(req.CustomRules); err != nil {
+			return AccessDevice{}, AccessDevice{}, err
+		}
+		if allowedIPs, err = validateAndNormalizeSourceIPs(req.AllowedSourceIPs, sourceNets, avail); err != nil {
+			return AccessDevice{}, AccessDevice{}, err
+		}
+		if reservedV6, err = validateOptionalReservedIPv6(req.ReservedIPv6); err != nil {
+			return AccessDevice{}, AccessDevice{}, err
+		}
+	}
+
 	deviceAccessMu.Lock()
 	defer deviceAccessMu.Unlock()
 	ensureDeviceAccessLoadedLocked()
@@ -638,11 +777,31 @@ func configureAccessDevice(env deviceEnv, macIn string, enabled bool, featuresIn
 	previous = deviceAccess.Devices[idx]
 	previous.Features = append([]string(nil), previous.Features...)
 	previous.SourceNetworks = append([]string(nil), previous.SourceNetworks...)
+	previous.AllowedSourceIPs = append([]string(nil), previous.AllowedSourceIPs...)
+	previous.CustomRules = append([]CustomPortRule(nil), previous.CustomRules...)
+
+	if req.PreserveAdvanced {
+		customRules = append([]CustomPortRule(nil), previous.CustomRules...)
+		allowedIPs = append([]string(nil), previous.AllowedSourceIPs...)
+		reservedV6 = previous.ReservedIPv6
+	}
+
+	if req.Enabled {
+		if len(features) == 0 && len(customRules) == 0 {
+			return AccessDevice{}, AccessDevice{}, badRequest("choose at least one feature or custom rule to enable")
+		}
+		if len(sourceNets) == 0 {
+			return AccessDevice{}, AccessDevice{}, badRequest("choose at least one source network")
+		}
+	}
 
 	next := previous
-	next.Enabled = enabled
+	next.Enabled = req.Enabled
 	next.Features = features
 	next.SourceNetworks = sourceNets
+	next.AllowedSourceIPs = allowedIPs
+	next.ReservedIPv6 = reservedV6
+	next.CustomRules = customRules
 	deviceAccess.Devices[idx] = next
 	if err := saveDeviceAccessLocked(); err != nil {
 		deviceAccess.Devices[idx] = previous
@@ -755,6 +914,8 @@ func getAccessDevicesSnapshot() []AccessDevice {
 		out[i] = d
 		out[i].Features = append([]string(nil), d.Features...)
 		out[i].SourceNetworks = append([]string(nil), d.SourceNetworks...)
+		out[i].AllowedSourceIPs = append([]string(nil), d.AllowedSourceIPs...)
+		out[i].CustomRules = append([]CustomPortRule(nil), d.CustomRules...)
 	}
 	return out
 }
@@ -791,13 +952,16 @@ type DeviceView struct {
 	CurrentIP  string `json:"current_ip"`
 	// State is "ready" (using its reserved address), "reconnect" (still using another address
 	// until it reconnects) or "offline" (not seen right now).
-	State          string   `json:"state"`
-	Managed        bool     `json:"reservation_managed"`
-	RandomizedMAC  bool     `json:"randomized_mac"`
-	Enabled        bool     `json:"enabled"`
-	Features       []string `json:"features"`
-	SourceNetworks []string `json:"source_networks"`
-	Learning       bool     `json:"learning"`
+	State            string           `json:"state"`
+	Managed          bool             `json:"reservation_managed"`
+	RandomizedMAC    bool             `json:"randomized_mac"`
+	Enabled          bool             `json:"enabled"`
+	Features         []string         `json:"features"`
+	SourceNetworks   []string         `json:"source_networks"`
+	AllowedSourceIPs []string         `json:"allowed_source_ips"`
+	ReservedIPv6     string           `json:"reserved_ipv6,omitempty"`
+	CustomRules      []CustomPortRule `json:"custom_rules"`
+	Learning         bool             `json:"learning"`
 }
 
 func accessDeviceViews(env deviceEnv) []DeviceView {
@@ -811,11 +975,15 @@ func accessDeviceViews(env deviceEnv) []DeviceView {
 	for _, d := range devs {
 		features := append([]string{}, d.Features...)
 		sourceNets := append([]string{}, d.SourceNetworks...)
+		allowedIPs := append([]string{}, d.AllowedSourceIPs...)
+		customRules := append([]CustomPortRule{}, d.CustomRules...)
 		v := DeviceView{
 			MAC: d.MAC, Label: env.Label(d.MAC), Interface: d.Interface,
 			ReservedIP: d.ReservedIP, Managed: d.ReservationManaged, State: "offline",
 			RandomizedMAC: isRandomizedMAC(d.MAC), Enabled: d.Enabled,
-			Features: features, SourceNetworks: sourceNets, Learning: learningSet[d.MAC],
+			Features: features, SourceNetworks: sourceNets,
+			AllowedSourceIPs: allowedIPs, ReservedIPv6: d.ReservedIPv6,
+			CustomRules: customRules, Learning: learningSet[d.MAC],
 		}
 		vendor, _, _ := GetDeviceFingerprint(d.MAC)
 		v.Vendor = vendor

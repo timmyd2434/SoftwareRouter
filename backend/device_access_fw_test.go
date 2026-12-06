@@ -143,10 +143,63 @@ func TestDiscoveryUnitHardening(t *testing.T) {
 		"InaccessiblePaths=-/run/softrouter-priv",
 		"CapabilityBoundingSet=CAP_NET_BIND_SERVICE",
 		"MemoryDenyWriteExecute=yes",
+		"AF_INET6",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("softrouter-discovery.service missing %s", want)
 		}
+	}
+}
+
+func TestDeviceAccessCustomRulesControllerFilterAndMatterIPv6(t *testing.T) {
+	fm := &FirewallManager{}
+	devices := []AccessDevice{
+		{
+			MAC:              "aa:bb:cc:00:00:55",
+			Interface:        "eno1.20",
+			ReservedIP:       "192.168.20.55",
+			ReservedIPv6:     "fd00:20::55",
+			Enabled:          true,
+			Features:         []string{"matter", "tuya_local"},
+			SourceNetworks:   []string{"br0"},
+			AllowedSourceIPs: []string{"192.168.1.50"},
+			CustomRules: []CustomPortRule{
+				{Direction: "source_to_device", Proto: "tcp", Port: 9100},
+				{Direction: "device_to_source", Proto: "udp", Port: 9200, PortEnd: 9205},
+			},
+		},
+	}
+	rs, err := fm.generateFullRulesetWithDevicesV6(
+		[]string{"eth0"}, []string{"br0"}, []string{"eno1.20"}, nil,
+		devices,
+		map[string]string{"br0": "192.168.1.0/24"},
+		map[string]string{"br0": "fd00:1::/64"},
+		map[string]string{"eno1.20": "fd00:20::/64"},
+		testCfg(nil), nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{
+		// Controller IP filter narrows source IPv4 to 192.168.1.50 instead of 192.168.1.0/24.
+		`iifname "br0" oifname "eno1.20" ip saddr 192.168.1.50 ip daddr 192.168.20.55 tcp dport 6668 counter accept`,
+		`iifname "br0" oifname "eno1.20" ip saddr 192.168.1.50 ip daddr 192.168.20.55 tcp dport 9100 counter accept`,
+		`iifname "eno1.20" oifname "br0" ip saddr 192.168.20.55 ip daddr 192.168.1.50 udp dport 9200-9205 counter accept`,
+		// Matter IPv4 + IPv6 rules + IPv6 mDNS input rules.
+		`iifname "eno1.20" ip6 saddr fd00:20::55 udp sport 5353 counter accept`,
+		`iifname "br0" oifname "eno1.20" ip6 saddr fd00:1::/64 ip6 daddr fd00:20::55 tcp dport 5540 counter accept`,
+		`iifname "eno1.20" oifname "br0" ip6 saddr fd00:20::55 ip6 daddr fd00:1::/64 udp dport 5540 counter accept`,
+	} {
+		if !strings.Contains(rs, want) {
+			t.Errorf("ruleset missing %q:\n%s", want, rs)
+		}
+	}
+	if strings.Contains(rs, `ip saddr 192.168.1.0/24 ip daddr 192.168.20.55`) {
+		t.Errorf("controller IP filter must replace subnet-wide saddr with 192.168.1.50:\n%s", rs)
+	}
+	if err := validateNftablesConf(rs); err != nil {
+		t.Errorf("helper would reject ruleset: %v", err)
 	}
 }
 

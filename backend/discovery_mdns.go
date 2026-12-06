@@ -10,18 +10,20 @@ import (
 )
 
 const (
-	mdnsMulticastAddr = "224.0.0.251"
-	mdnsDefaultPort   = 5353
-	mdnsMaxPacketSize = 4096
-	mdnsCastService   = "_googlecast._tcp.local"
-	mdnsMetaService   = "_services._dns-sd._udp.local"
+	mdnsMulticastAddr  = "224.0.0.251"
+	mdns6MulticastAddr = "ff02::fb"
+	mdnsDefaultPort    = 5353
+	mdnsMaxPacketSize  = 4096
+	mdnsCastService    = "_googlecast._tcp.local"
+	mdnsMetaService    = "_services._dns-sd._udp.local"
 
-	dnsTypeA   uint16 = 1
-	dnsTypePTR uint16 = 12
-	dnsTypeTXT uint16 = 16
-	dnsTypeSRV uint16 = 33
-	dnsTypeANY uint16 = 255
-	dnsClassIN uint16 = 1
+	dnsTypeA    uint16 = 1
+	dnsTypePTR  uint16 = 12
+	dnsTypeTXT  uint16 = 16
+	dnsTypeAAAA uint16 = 28
+	dnsTypeSRV  uint16 = 33
+	dnsTypeANY  uint16 = 255
+	dnsClassIN  uint16 = 1
 )
 
 type mdnsQuestion struct {
@@ -240,39 +242,66 @@ func sanitizeDNSLabel(s, fallback string) string {
 	return out
 }
 
+func defaultMDNSServicePort(serviceName string) uint16 {
+	switch serviceName {
+	case mdnsCastService:
+		return 8009
+	case "_home-assistant._tcp.local":
+		return 8123
+	case "_matter._tcp.local", "_matterc._udp.local", "_matterd._udp.local":
+		return 5540
+	default:
+		return 8009
+	}
+}
+
 func defaultCastRecord(dev AccessDevice) cachedCastRecord {
+	return defaultMDNSServiceRecord(dev, mdnsCastService)
+}
+
+func defaultMDNSServiceRecord(dev AccessDevice, serviceName string) cachedCastRecord {
 	macHex := strings.ReplaceAll(strings.ToLower(dev.MAC), ":", "")
 	suffix := macHex
 	if len(suffix) > 6 {
 		suffix = suffix[len(suffix)-6:]
 	}
-	slug := sanitizeDNSLabel("google-cast-"+suffix, "cast-"+suffix)
+	prefix := "google-cast-"
+	txts := []string{
+		"id=" + macHex,
+		"md=Google Cast",
+		"fn=Cast-" + suffix,
+		"ca=4101",
+		"st=0",
+	}
+	if serviceName != mdnsCastService {
+		prefix = sanitizeDNSLabel(strings.Split(serviceName, ".")[0], "iot") + "-"
+		txts = []string{"mac=" + macHex}
+	}
+	slug := sanitizeDNSLabel(prefix+suffix, "iot-"+suffix)
 	return cachedCastRecord{
-		InstanceName: fmt.Sprintf("%s.%s", slug, mdnsCastService),
+		InstanceName: fmt.Sprintf("%s.%s", slug, serviceName),
 		HostName:     fmt.Sprintf("%s.local", slug),
-		Port:         8009,
-		TXTStrings: []string{
-			"id=" + macHex,
-			"md=Google Cast",
-			"fn=Cast-" + suffix,
-			"ca=4101",
-			"st=0",
-		},
+		Port:         defaultMDNSServicePort(serviceName),
+		TXTStrings:   txts,
 	}
 }
 
 func extractCachedCastRecord(dev AccessDevice, msg *mdnsMessage, now time.Time) *cachedCastRecord {
+	return extractCachedServiceRecord(dev, mdnsCastService, msg, now)
+}
+
+func extractCachedServiceRecord(dev AccessDevice, serviceName string, msg *mdnsMessage, now time.Time) *cachedCastRecord {
 	if msg == nil || len(msg.Records) == 0 {
 		return nil
 	}
-	rec := defaultCastRecord(dev)
+	rec := defaultMDNSServiceRecord(dev, serviceName)
 	found := false
 
 	for _, rr := range msg.Records {
-		if rr.Type == dnsTypePTR && rr.Name == mdnsCastService && strings.HasSuffix(rr.Target, "."+mdnsCastService) {
-			inst := sanitizeDNSLabel(strings.TrimSuffix(rr.Target, "."+mdnsCastService), "")
+		if rr.Type == dnsTypePTR && rr.Name == serviceName && strings.HasSuffix(rr.Target, "."+serviceName) {
+			inst := sanitizeDNSLabel(strings.TrimSuffix(rr.Target, "."+serviceName), "")
 			if inst != "" {
-				rec.InstanceName = inst + "." + mdnsCastService
+				rec.InstanceName = inst + "." + serviceName
 				found = true
 			}
 		}
@@ -280,7 +309,7 @@ func extractCachedCastRecord(dev AccessDevice, msg *mdnsMessage, now time.Time) 
 	for _, rr := range msg.Records {
 		switch rr.Type {
 		case dnsTypeSRV:
-			if rr.Name == rec.InstanceName || strings.HasSuffix(rr.Name, "."+mdnsCastService) {
+			if rr.Name == rec.InstanceName || strings.HasSuffix(rr.Name, "."+serviceName) {
 				if rr.Port > 0 {
 					rec.Port = rr.Port
 				}
@@ -293,7 +322,7 @@ func extractCachedCastRecord(dev AccessDevice, msg *mdnsMessage, now time.Time) 
 				found = true
 			}
 		case dnsTypeTXT:
-			if (rr.Name == rec.InstanceName || strings.HasSuffix(rr.Name, "."+mdnsCastService)) && len(rr.TXTs) > 0 {
+			if (rr.Name == rec.InstanceName || strings.HasSuffix(rr.Name, "."+serviceName)) && len(rr.TXTs) > 0 {
 				rec.TXTStrings = append([]string(nil), rr.TXTs...)
 				found = true
 			}
@@ -363,18 +392,29 @@ func encodeTXTRData(entries []string) []byte {
 	return b.Bytes()
 }
 
-// buildMDNSCastResponse constructs a scoped mDNS response for an authorized Google Cast query,
-// rewriting the A record strictly to the registered device's ReservedIP.
+// buildMDNSCastResponse constructs a scoped mDNS response for an authorized Google Cast query.
 func buildMDNSCastResponse(queryID uint16, q mdnsQuestion, dev AccessDevice, rec cachedCastRecord) []byte {
+	return buildMDNSServiceResponse(queryID, q, dev, mdnsCastService, rec)
+}
+
+// buildMDNSServiceResponse constructs a scoped mDNS response for a registered device's service,
+// rewriting the A record strictly to ReservedIP and AAAA to ReservedIPv6 (if configured).
+func buildMDNSServiceResponse(queryID uint16, q mdnsQuestion, dev AccessDevice, serviceName string, rec cachedCastRecord) []byte {
 	v4 := net.ParseIP(dev.ReservedIP).To4()
-	if v4 == nil {
+	var v6 net.IP
+	if dev.ReservedIPv6 != "" {
+		if parsed := net.ParseIP(dev.ReservedIPv6); parsed != nil && parsed.To4() == nil {
+			v6 = parsed.To16()
+		}
+	}
+	if v4 == nil && v6 == nil {
 		return nil
 	}
 	if rec.InstanceName == "" {
-		rec = defaultCastRecord(dev)
+		rec = defaultMDNSServiceRecord(dev, serviceName)
 	}
 	if rec.Port == 0 {
-		rec.Port = 8009
+		rec.Port = defaultMDNSServicePort(serviceName)
 	}
 
 	var anCount uint16
@@ -383,30 +423,45 @@ func buildMDNSCastResponse(queryID uint16, q mdnsQuestion, dev AccessDevice, rec
 		appendMDNSRRHeader(&records, name, dnsTypePTR, dnsClassIN, 120, encodePTRRData(target))
 		anCount++
 	}
+	addAddrs := func() {
+		if v4 != nil {
+			appendMDNSRRHeader(&records, rec.HostName, dnsTypeA, dnsClassIN|0x8000, 120, v4)
+			anCount++
+		}
+		if v6 != nil {
+			appendMDNSRRHeader(&records, rec.HostName, dnsTypeAAAA, dnsClassIN|0x8000, 120, v6)
+			anCount++
+		}
+	}
 	addBundle := func() {
 		appendMDNSRRHeader(&records, rec.InstanceName, dnsTypeSRV, dnsClassIN|0x8000, 120, encodeSRVRData(rec.Port, rec.HostName))
 		anCount++
 		appendMDNSRRHeader(&records, rec.InstanceName, dnsTypeTXT, dnsClassIN|0x8000, 120, encodeTXTRData(rec.TXTStrings))
 		anCount++
-		appendMDNSRRHeader(&records, rec.HostName, dnsTypeA, dnsClassIN|0x8000, 120, v4)
-		anCount++
+		addAddrs()
 	}
 
 	switch {
 	case q.Name == mdnsMetaService && (q.QType == dnsTypePTR || q.QType == dnsTypeANY):
-		addPTR(mdnsMetaService, mdnsCastService)
-		addPTR(mdnsCastService, rec.InstanceName)
+		addPTR(mdnsMetaService, serviceName)
+		addPTR(serviceName, rec.InstanceName)
 		addBundle()
-	case q.Name == mdnsCastService && (q.QType == dnsTypePTR || q.QType == dnsTypeANY):
-		addPTR(mdnsCastService, rec.InstanceName)
+	case q.Name == serviceName && (q.QType == dnsTypePTR || q.QType == dnsTypeANY):
+		addPTR(serviceName, rec.InstanceName)
 		addBundle()
 	case q.Name == rec.InstanceName:
 		if q.QType == dnsTypeSRV || q.QType == dnsTypeTXT || q.QType == dnsTypeANY {
 			addBundle()
 		}
-	case q.Name == rec.HostName && (q.QType == dnsTypeA || q.QType == dnsTypeANY):
-		appendMDNSRRHeader(&records, rec.HostName, dnsTypeA, dnsClassIN|0x8000, 120, v4)
-		anCount++
+	case q.Name == rec.HostName:
+		if v4 != nil && (q.QType == dnsTypeA || q.QType == dnsTypeANY) {
+			appendMDNSRRHeader(&records, rec.HostName, dnsTypeA, dnsClassIN|0x8000, 120, v4)
+			anCount++
+		}
+		if v6 != nil && (q.QType == dnsTypeAAAA || q.QType == dnsTypeANY) {
+			appendMDNSRRHeader(&records, rec.HostName, dnsTypeAAAA, dnsClassIN|0x8000, 120, v6)
+			anCount++
+		}
 	}
 
 	if anCount == 0 {

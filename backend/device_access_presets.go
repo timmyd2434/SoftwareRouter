@@ -11,20 +11,22 @@ type PresetPortRule struct {
 	Proto     string `json:"proto"`               // "tcp" | "udp"
 	SrcPorts  string `json:"src_ports,omitempty"` // optional nft port/set/range expression
 	DstPorts  string `json:"dst_ports,omitempty"` // optional nft port/set/range expression
+	IPv6      bool   `json:"ipv6,omitempty"`      // also emit scoped ip6 forward rules when both sides have global/ULA IPv6
 	Label     string `json:"label"`
 }
 
 // DevicePreset defines a data-driven integration profile (discovery method + firewall holes).
 type DevicePreset struct {
-	ID          string           `json:"id"`
-	Name        string           `json:"name"`
-	ShortName   string           `json:"short_name"`
-	Description string           `json:"description"`
-	Discovery   string           `json:"discovery"` // "ssdp_roku" | "mdns_googlecast"
-	Verified    bool             `json:"verified"`
-	VerifiedOn  string           `json:"verified_on,omitempty"`
-	Input       []PresetPortRule `json:"-"`
-	Forward     []PresetPortRule `json:"-"`
+	ID           string           `json:"id"`
+	Name         string           `json:"name"`
+	ShortName    string           `json:"short_name"`
+	Description  string           `json:"description"`
+	Discovery    string           `json:"discovery"` // "ssdp_roku" | "mdns_googlecast" | "mdns_home_assistant" | "mdns_matter"
+	MDNSServices []string         `json:"-"`
+	Verified     bool             `json:"verified"`
+	VerifiedOn   string           `json:"verified_on,omitempty"`
+	Input        []PresetPortRule `json:"-"`
+	Forward      []PresetPortRule `json:"-"`
 }
 
 var devicePresetCatalog = []DevicePreset{
@@ -46,19 +48,64 @@ var devicePresetCatalog = []DevicePreset{
 		},
 	},
 	{
-		ID:          "google_cast",
-		Name:        "Google Cast (Smart Clocks / Nest Hub)",
-		ShortName:   "Google Cast",
-		Description: "Allows phones on selected LAN networks to discover and cast to this device (mDNS + TCP 8008, 8009, 8443 + UDP 32768-61000).",
-		Discovery:   "mdns_googlecast",
-		Verified:    true,
-		VerifiedOn:  "Google Nest Hub (2026-12-06)",
+		ID:           "google_cast",
+		Name:         "Google Cast (Smart Clocks / Nest Hub)",
+		ShortName:    "Google Cast",
+		Description:  "Allows phones on selected LAN networks to discover and cast to this device (mDNS + TCP 8008, 8009, 8443 + UDP 32768-61000).",
+		Discovery:    "mdns_googlecast",
+		MDNSServices: []string{mdnsCastService},
+		Verified:     true,
+		VerifiedOn:   "Google Nest Hub (2026-12-06)",
 		Input: []PresetPortRule{
 			{Direction: "device_to_router", Proto: "udp", SrcPorts: "5353", Label: "mdns"},
 		},
 		Forward: []PresetPortRule{
 			{Direction: "source_to_device", Proto: "tcp", DstPorts: "{ 8008, 8009, 8443 }", Label: "google cast"},
 			{Direction: "source_to_device", Proto: "udp", DstPorts: "32768-61000", Label: "google cast media"},
+		},
+	},
+	{
+		ID:          "tuya_local",
+		Name:        "Merkury / Tuya Local Control",
+		ShortName:   "Tuya local",
+		Description: "Allows local control of Merkury / Tuya smart bulbs and plugs from selected LAN networks (TCP 6668 + UDP 6666-6667). Cloud-only devices work over Guest/IoT internet without this.",
+		Verified:    false,
+		Forward: []PresetPortRule{
+			{Direction: "source_to_device", Proto: "tcp", DstPorts: "6668", Label: "tuya local"},
+			{Direction: "source_to_device", Proto: "udp", DstPorts: "{ 6666, 6667 }", Label: "tuya discovery"},
+			{Direction: "device_to_source", Proto: "udp", DstPorts: "{ 6666, 6667 }", Label: "tuya status"},
+		},
+	},
+	{
+		ID:           "home_assistant",
+		Name:         "Home Assistant Web / Companion",
+		ShortName:    "Home Assistant",
+		Description:  "Allows phones or computers on selected LAN networks to discover and open Home Assistant hosted on an isolated network (mDNS + TCP 8123).",
+		Discovery:    "mdns_home_assistant",
+		MDNSServices: []string{"_home-assistant._tcp.local"},
+		Verified:     false,
+		Input: []PresetPortRule{
+			{Direction: "device_to_router", Proto: "udp", SrcPorts: "5353", Label: "mdns"},
+		},
+		Forward: []PresetPortRule{
+			{Direction: "source_to_device", Proto: "tcp", DstPorts: "8123", Label: "home assistant"},
+		},
+	},
+	{
+		ID:           "matter",
+		Name:         "Matter / Thread Device",
+		ShortName:    "Matter",
+		Description:  "Allows Matter commissioning and control across selected LAN networks (IPv4 & IPv6 mDNS + TCP/UDP 5540).",
+		Discovery:    "mdns_matter",
+		MDNSServices: []string{"_matter._tcp.local", "_matterc._udp.local", "_matterd._udp.local"},
+		Verified:     false,
+		Input: []PresetPortRule{
+			{Direction: "device_to_router", Proto: "udp", SrcPorts: "5353", IPv6: true, Label: "mdns"},
+		},
+		Forward: []PresetPortRule{
+			{Direction: "source_to_device", Proto: "tcp", DstPorts: "5540", IPv6: true, Label: "matter"},
+			{Direction: "source_to_device", Proto: "udp", DstPorts: "5540", IPv6: true, Label: "matter"},
+			{Direction: "device_to_source", Proto: "udp", DstPorts: "5540", IPv6: true, Label: "matter notify"},
 		},
 	},
 }
@@ -118,6 +165,24 @@ func deviceHasDiscovery(d AccessDevice, discoveryKind string) bool {
 		}
 	}
 	return false
+}
+
+func deviceMDNSServices(d AccessDevice) []string {
+	var services []string
+	seen := map[string]bool{}
+	for _, p := range activePresetsForDevice(d) {
+		for _, svc := range p.MDNSServices {
+			if !seen[svc] {
+				seen[svc] = true
+				services = append(services, svc)
+			}
+		}
+	}
+	return services
+}
+
+func deviceHasMDNS(d AccessDevice) bool {
+	return len(deviceMDNSServices(d)) > 0
 }
 
 func formatPresetPortRuleExpr(r PresetPortRule) string {

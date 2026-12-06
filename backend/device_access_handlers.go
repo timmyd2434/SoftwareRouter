@@ -188,20 +188,30 @@ func renameDeviceAccess(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
 }
 
-// PUT /api/device-access/rules?mac=...   body: {"enabled": true, "features": ["roku"], "source_networks": ["br0"]}
+// PUT /api/device-access/rules?mac=...   body: {"enabled": true, "features": ["roku"], "source_networks": ["br0"], ...}
 func configureDeviceAccessHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Enabled        bool     `json:"enabled"`
-		Features       []string `json:"features"`
-		SourceNetworks []string `json:"source_networks"`
+		Enabled          bool             `json:"enabled"`
+		Features         []string         `json:"features"`
+		SourceNetworks   []string         `json:"source_networks"`
+		AllowedSourceIPs []string         `json:"allowed_source_ips"`
+		ReservedIPv6     string           `json:"reserved_ipv6"`
+		CustomRules      []CustomPortRule `json:"custom_rules"`
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 	mac := r.URL.Query().Get("mac")
-	updated, previous, err := configureAccessDevice(liveDeviceEnv{}, mac, req.Enabled, req.Features, req.SourceNetworks)
+	updated, previous, err := configureAccessDeviceFull(liveDeviceEnv{}, mac, accessConfigUpdate{
+		Enabled:          req.Enabled,
+		Features:         req.Features,
+		SourceNetworks:   req.SourceNetworks,
+		AllowedSourceIPs: req.AllowedSourceIPs,
+		ReservedIPv6:     req.ReservedIPv6,
+		CustomRules:      req.CustomRules,
+	})
 	if err != nil {
 		auditDevice(r, "configure", mac, false)
 		writeAccessError(w, err)
@@ -220,6 +230,10 @@ func configureDeviceAccessHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	auditDevice(r, "configure", updated.MAC, true)
+	if len(updated.CustomRules) > 0 || len(previous.CustomRules) > 0 ||
+		len(updated.AllowedSourceIPs) > 0 || len(previous.AllowedSourceIPs) > 0 {
+		auditDevice(r, "custom_rules", updated.MAC, true)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(updated)
 }

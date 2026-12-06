@@ -134,3 +134,39 @@ func TestDiscoveryHandleMDNSFiltersBySourceNetwork(t *testing.T) {
 		t.Fatalf("Cast-only device must not match ssdp_roku: %+v", devs)
 	}
 }
+
+func TestBuildMDNSServiceResponseIncludesAAAAForMatterAndHomeAssistant(t *testing.T) {
+	dev := AccessDevice{
+		MAC:            "aa:bb:cc:00:00:77",
+		Interface:      "eno1.20",
+		ReservedIP:     "192.168.20.77",
+		ReservedIPv6:   "fd00:20::77",
+		Enabled:        true,
+		Features:       []string{"matter", "home_assistant"},
+		SourceNetworks: []string{"br0"},
+	}
+
+	qBytes := buildMDNSCastQuery("_matter._tcp.local")
+	qMsg, err := parseMDNSMessage(qBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := defaultMDNSServiceRecord(dev, "_matter._tcp.local")
+	respBytes := buildMDNSServiceResponse(qMsg.ID, qMsg.Questions[0], dev, "_matter._tcp.local", rec)
+	resp, err := parseMDNSMessage(respBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sawA, sawAAAA bool
+	for _, rr := range resp.Records {
+		if rr.Type == dnsTypeA && net.IP(rr.RData).Equal(net.ParseIP("192.168.20.77").To4()) {
+			sawA = true
+		}
+		if rr.Type == dnsTypeAAAA && net.IP(rr.RData).Equal(net.ParseIP("fd00:20::77").To16()) {
+			sawAAAA = true
+		}
+	}
+	if !sawA || !sawAAAA {
+		t.Fatalf("expected both pinned A and AAAA records in Matter response: %+v", resp.Records)
+	}
+}
