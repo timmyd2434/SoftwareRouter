@@ -203,6 +203,8 @@ func writeDeviceAccessForwardRules(b *strings.Builder, lanInterfaces, guestInter
 			}
 			b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s tcp dport 8060 counter accept comment \"Device Access: %s (roku)\"\n",
 				src, d.Interface, ipn.String(), d.ReservedIP, comment))
+			b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s udp dport { 7, 9 } counter accept comment \"Device Access: %s (wol)\"\n",
+				src, d.Interface, ipn.String(), d.ReservedIP, comment))
 			if hasAccessFeature(d, "roku_private_listening") {
 				// Verified against live capture: Roku TV initiates unprivileged UDP RTP audio back to the phone.
 				b.WriteString(fmt.Sprintf("    iifname \"%s\" oifname \"%s\" ip saddr %s ip daddr %s udp sport 1024-65535 udp dport 1024-65535 counter accept comment \"Device Access: %s (roku private listening)\"\n",

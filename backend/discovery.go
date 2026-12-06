@@ -28,6 +28,7 @@ const (
 type cachedRokuReply struct {
 	USN       string
 	Server    string
+	Wakeup    string
 	FetchedAt time.Time
 }
 
@@ -183,12 +184,34 @@ func parseSSDPHeaders(pkt []byte) (st, usn, server, location string, ok bool) {
 	return st, usn, server, location, st != "" || usn != "" || location != ""
 }
 
+// parseSSDPWakeup returns a sanitized WAKEUP header value from an SSDP reply, if present.
+func parseSSDPWakeup(pkt []byte) string {
+	if len(pkt) == 0 || len(pkt) > ssdpMaxPacketSize {
+		return ""
+	}
+	text := strings.ReplaceAll(string(pkt), "\r\n", "\n")
+	for _, raw := range strings.Split(text, "\n")[1:] {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			break
+		}
+		k, v, found := strings.Cut(line, ":")
+		if found && strings.EqualFold(strings.TrimSpace(k), "WAKEUP") {
+			return sanitizeSSDPHeaderValue(v)
+		}
+	}
+	return ""
+}
+
 // buildRokuSSDPResponse formats the unicast SSDP reply sent to an authorized LAN client.
-// LOCATION is always rewritten to the registered reserved IPv4 address and ECP port 8060.
+// LOCATION is always rewritten to the registered reserved IPv4 address and ECP port 8060, and
+// WAKEUP advertises the device's MAC so the mobile app can send Wake-on-LAN across standby.
 func buildRokuSSDPResponse(dev AccessDevice, cached *cachedRokuReply) []byte {
-	macHex := strings.ReplaceAll(strings.ToLower(dev.MAC), ":", "")
+	macLower := strings.ToLower(dev.MAC)
+	macHex := strings.ReplaceAll(macLower, ":", "")
 	usn := "uuid:roku:ecp:" + macHex
 	server := "Roku/12.0 UPnP/1.0 Roku/12.0"
+	wakeup := fmt.Sprintf("MAC=%s;Timeout=10", macLower)
 	if cached != nil {
 		if cached.USN != "" {
 			usn = sanitizeSSDPHeaderValue(cached.USN)
@@ -196,11 +219,14 @@ func buildRokuSSDPResponse(dev AccessDevice, cached *cachedRokuReply) []byte {
 		if cached.Server != "" {
 			server = sanitizeSSDPHeaderValue(cached.Server)
 		}
+		if cached.Wakeup != "" && strings.Contains(strings.ToLower(cached.Wakeup), macLower) {
+			wakeup = sanitizeSSDPHeaderValue(cached.Wakeup)
+		}
 	}
 	loc := fmt.Sprintf("http://%s:8060/", dev.ReservedIP)
 	return []byte(fmt.Sprintf(
-		"HTTP/1.1 200 OK\r\nCache-Control: max-age=3600\r\nExt:\r\nLocation: %s\r\nServer: %s\r\nST: roku:ecp\r\nUSN: %s\r\n\r\n",
-		loc, server, usn,
+		"HTTP/1.1 200 OK\r\nCache-Control: max-age=3600\r\nExt:\r\nLocation: %s\r\nServer: %s\r\nST: roku:ecp\r\nUSN: %s\r\nWakeup: %s\r\n\r\n",
+		loc, server, usn, wakeup,
 	))
 }
 
@@ -216,6 +242,8 @@ type discoveryResponder struct {
 	listenPort int
 	probePort  int
 	limiter    *ssdpRateLimiter
+	wolLimiter *ssdpRateLimiter
+	wolSender  func(mac, iface string) error
 
 	mu        sync.Mutex
 	lastMTime time.Time
@@ -241,6 +269,8 @@ func newDiscoveryResponder(configPath string, listenPort, probePort int) *discov
 		listenPort: listenPort,
 		probePort:  probePort,
 		limiter:    newSSDPRateLimiter(12, 2.0),
+		wolLimiter: newSSDPRateLimiter(6, 1.0),
+		wolSender:  SendWakeOnLANOnInterface,
 		sources:    make(map[int]activeSourceIface),
 		joined:     make(map[int]bool),
 		cache:      make(map[string]*cachedRokuReply),
@@ -443,6 +473,7 @@ func (d *discoveryResponder) probeDevice(dev AccessDevice) *cachedRokuReply {
 		return &cachedRokuReply{
 			USN:       usn,
 			Server:    server,
+			Wakeup:    parseSSDPWakeup(buf[:n]),
 			FetchedAt: time.Now(),
 		}
 	}
@@ -540,6 +571,112 @@ func (d *discoveryResponder) handlePacket(conn *net.UDPConn, pkt []byte, ifindex
 	}
 }
 
+func (d *discoveryResponder) matchingDeviceByMAC(sourceIface, targetMAC string) (AccessDevice, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, dev := range d.devices {
+		if !sameMAC(dev.MAC, targetMAC) {
+			continue
+		}
+		for _, s := range dev.SourceNetworks {
+			if s == sourceIface {
+				return dev, true
+			}
+		}
+	}
+	return AccessDevice{}, false
+}
+
+// handleWoLPacket relays valid Wake-on-LAN magic packets from authorized source networks onto the
+// matching registered device's isolated interface so cross-VLAN Roku apps can wake sleeping TVs.
+func (d *discoveryResponder) handleWoLPacket(pkt []byte, ifindex int, raddr *net.UDPAddr) {
+	if raddr == nil || raddr.IP == nil {
+		return
+	}
+	srcV4 := raddr.IP.To4()
+	if srcV4 == nil {
+		return
+	}
+	d.mu.Lock()
+	srcInfo, ok := d.sources[ifindex]
+	d.mu.Unlock()
+	if !ok || srcInfo.Subnet == nil || !srcInfo.Subnet.Contains(srcV4) {
+		return
+	}
+	if d.wolLimiter != nil && !d.wolLimiter.allow(srcV4.String(), time.Now()) {
+		return
+	}
+	targetMAC, ok := parseWakeOnLANMagicPacket(pkt)
+	if !ok {
+		return
+	}
+	dev, ok := d.matchingDeviceByMAC(srcInfo.Name, targetMAC)
+	if !ok {
+		return
+	}
+	sender := d.wolSender
+	if sender == nil {
+		sender = SendWakeOnLANOnInterface
+	}
+	if err := sender(dev.MAC, dev.Interface); err != nil {
+		log.Printf("[DISCOVERY] WoL relay from %s (%s) to %s on %s failed: %v", srcV4, srcInfo.Name, dev.MAC, dev.Interface, err)
+	}
+}
+
+func (d *discoveryResponder) listenAndServeWoL(ctx context.Context, port int) {
+	lc := net.ListenConfig{
+		Control: func(network, address string, c syscall.RawConn) error {
+			var sockErr error
+			_ = c.Control(func(fd uintptr) {
+				if err := unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_REUSEADDR, 1); err != nil {
+					sockErr = err
+					return
+				}
+				if err := unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_BROADCAST, 1); err != nil {
+					sockErr = err
+					return
+				}
+				if err := unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_PKTINFO, 1); err != nil {
+					sockErr = err
+				}
+			})
+			return sockErr
+		},
+	}
+	pc, err := lc.ListenPacket(ctx, "udp4", fmt.Sprintf("0.0.0.0:%d", port))
+	if err != nil {
+		log.Printf("[DISCOVERY] WoL relay listener on UDP %d unavailable: %v", port, err)
+		return
+	}
+	conn := pc.(*net.UDPConn)
+	defer conn.Close()
+
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-ctx.Done():
+			_ = conn.Close()
+		case <-done:
+		}
+	}()
+
+	buf := make([]byte, 256)
+	oob := make([]byte, 256)
+	for {
+		n, oobn, _, raddr, err := conn.ReadMsgUDP(buf, oob)
+		if err != nil {
+			return
+		}
+		ifidx, ok := pktInfoFromOOB(oob[:oobn])
+		if !ok {
+			continue
+		}
+		pktCopy := append([]byte(nil), buf[:n]...)
+		d.handleWoLPacket(pktCopy, ifidx, raddr)
+	}
+}
+
 func (d *discoveryResponder) listenAndServe(ctx context.Context) error {
 	lc := net.ListenConfig{
 		Control: func(network, address string, c syscall.RawConn) error {
@@ -611,6 +748,8 @@ func runDiscoveryService() {
 	defer stop()
 
 	resp := newDiscoveryResponder(deviceAccessPath, ssdpDefaultPort, ssdpDefaultPort)
+	go resp.listenAndServeWoL(ctx, 9)
+	go resp.listenAndServeWoL(ctx, 7)
 	if err := resp.listenAndServe(ctx); err != nil {
 		log.Fatalf("[DISCOVERY] Discovery service exited with error: %v", err)
 	}

@@ -54,8 +54,37 @@ func handleGetWoLDevices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	out := append([]WoLDevice(nil), store.Devices...)
+	for _, dev := range getAccessDevicesSnapshot() {
+		alreadySaved := false
+		for _, saved := range out {
+			if sameMAC(saved.MACAddress, dev.MAC) {
+				alreadySaved = true
+				break
+			}
+		}
+		if alreadySaved {
+			continue
+		}
+		formattedMAC, err := FormatMAC(dev.MAC)
+		if err != nil {
+			formattedMAC = strings.ToUpper(dev.MAC)
+		}
+		label := liveDeviceEnv{}.Label(dev.MAC)
+		if label == "" {
+			label = dev.ReservedIP
+		}
+		out = append(out, WoLDevice{
+			Name:       label,
+			MACAddress: formattedMAC,
+			IPAddress:  dev.ReservedIP,
+			Interface:  dev.Interface,
+			Source:     "device_access",
+		})
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(store.Devices)
+	json.NewEncoder(w).Encode(out)
 }
 
 // handleSaveWoLDevice saves a new device

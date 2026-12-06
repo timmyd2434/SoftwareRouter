@@ -280,3 +280,37 @@ func stopDeviceAccessLearnHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(view)
 }
+
+// POST /api/device-access/wake?mac=...
+func wakeDeviceAccessHandler(w http.ResponseWriter, r *http.Request) {
+	mac, err := normalizeMAC(r.URL.Query().Get("mac"))
+	if err != nil {
+		auditDevice(r, "wake", r.URL.Query().Get("mac"), false)
+		writeAccessError(w, err)
+		return
+	}
+	deviceAccessMu.Lock()
+	ensureDeviceAccessLoadedLocked()
+	idx := findAccessDeviceLocked(mac)
+	if idx < 0 {
+		deviceAccessMu.Unlock()
+		auditDevice(r, "wake", mac, false)
+		writeAccessError(w, notFound("this device is not registered"))
+		return
+	}
+	dev := deviceAccess.Devices[idx]
+	deviceAccessMu.Unlock()
+
+	if err := SendWakeOnLANOnInterface(dev.MAC, dev.Interface); err != nil {
+		auditDevice(r, "wake", dev.MAC, false)
+		respondSystemError(w, ErrGenericInternalError, "Failed to send Wake-on-LAN packet", err)
+		return
+	}
+	auditDevice(r, "wake", dev.MAC, true)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{
+		"status":    "success",
+		"mac":       dev.MAC,
+		"interface": dev.Interface,
+	})
+}

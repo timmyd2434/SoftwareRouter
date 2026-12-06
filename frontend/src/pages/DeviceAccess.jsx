@@ -59,6 +59,7 @@ const DeviceAccess = () => {
     const [learnError, setLearnError] = useState(null);
     const [learnBusy, setLearnBusy] = useState(false);
     const [learnCopied, setLearnCopied] = useState(false);
+    const [wakeNotice, setWakeNotice] = useState(null);
 
     useEffect(() => {
         fetchAll();
@@ -227,26 +228,33 @@ const DeviceAccess = () => {
     };
 
     const toggleRokuFeature = (checked) => {
+        const other = form.features.filter((f) => f !== 'roku' && f !== 'roku_private_listening');
         const nextFeatures = checked
-            ? Array.from(new Set([...form.features, 'roku']))
-            : form.features.filter((f) => f !== 'roku' && f !== 'roku_private_listening');
-        setForm({
-            ...form,
-            enabled: checked && nextFeatures.length > 0,
-            features: nextFeatures
-        });
-    };
-
-    const togglePrivateListeningFeature = (checked) => {
-        if (!form.features.includes('roku')) return;
-        const nextFeatures = checked
-            ? Array.from(new Set([...form.features, 'roku_private_listening']))
-            : form.features.filter((f) => f !== 'roku_private_listening');
+            ? Array.from(new Set([...other, 'roku', 'roku_private_listening']))
+            : other;
         setForm({
             ...form,
             enabled: nextFeatures.length > 0,
             features: nextFeatures
         });
+    };
+
+    const wakeDevice = async (device) => {
+        try {
+            setBusy(true);
+            setError(null);
+            setWakeNotice(null);
+            const res = await authFetch(`${API_ENDPOINTS.DEVICE_ACCESS_WAKE}?mac=${encodeURIComponent(device.mac)}`, {
+                method: 'POST'
+            });
+            if (!res.ok) throw new Error(await readError(res, 'Failed to send Wake-on-LAN packet'));
+            setWakeNotice(`Sent Wake-on-LAN packet to ${device.label} on ${device.interface}.`);
+            setTimeout(() => setWakeNotice(null), 5000);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setBusy(false);
+        }
     };
 
     const toggleSourceNetwork = (iface) => {
@@ -349,6 +357,7 @@ const DeviceAccess = () => {
             </div>
 
             {error && <div className="guest-error">{error}</div>}
+            {wakeNotice && <div className="guest-hint" style={{ marginBottom: '0.75rem' }}>{wakeNotice}</div>}
 
             {noNetworks && (
                 <div className="guest-status warn">
@@ -417,9 +426,6 @@ const DeviceAccess = () => {
                                                     <>
                                                         <div>
                                                             Roku remote
-                                                            {(d.features || []).includes('roku_private_listening') && (
-                                                                <> <span className="guest-chip">Private listening</span></>
-                                                            )}
                                                             {d.learning && <> <span className="guest-chip">Learning</span></>}
                                                         </div>
                                                         <div className="guest-hint">
@@ -438,6 +444,9 @@ const DeviceAccess = () => {
                                                 <span className="guest-hint">{status.hint}</span>
                                             </td>
                                             <td>
+                                                <button className="btn-icon" onClick={() => wakeDevice(d)} disabled={busy} title="Wake device (Wake-on-LAN)">
+                                                    <Power size={16} />
+                                                </button>
                                                 <button className="btn-icon" onClick={() => openAccess(d)} disabled={busy} title="Configure access">
                                                     <Sliders size={16} />
                                                 </button>
@@ -480,22 +489,10 @@ const DeviceAccess = () => {
                                                 checked={form.enabled && form.features.includes('roku')}
                                                 onChange={(e) => toggleRokuFeature(e.target.checked)}
                                             />
-                                            Roku remote control (discovery + port 8060)
+                                            Enable Roku Remote Control
                                         </label>
                                         <span className="guest-hint">
-                                            Allows Roku apps on selected LAN networks to discover and control this TV (port 8060).
-                                        </span>
-                                        <label className="guest-check" style={{ marginTop: '0.5rem' }}>
-                                            <input
-                                                type="checkbox"
-                                                disabled={!form.enabled || !form.features.includes('roku')}
-                                                checked={form.enabled && form.features.includes('roku_private_listening')}
-                                                onChange={(e) => togglePrivateListeningFeature(e.target.checked)}
-                                            />
-                                            Roku private listening (TV to LAN audio)
-                                        </label>
-                                        <span className="guest-hint">
-                                            Optional: allows this TV to send unprivileged UDP audio streams (1024-65535) back to your selected LAN networks when using Headphones.
+                                            Allows Roku apps on selected LAN networks to discover, wake, control (port 8060), and use private listening audio with this TV.
                                         </span>
                                     </div>
                                     <div className="form-group">

@@ -60,6 +60,42 @@ func TestBuildRokuSSDPResponseForcesReservedLocationAndSanitizes(t *testing.T) {
 	if !strings.Contains(resp, "ST: roku:ecp\r\n") {
 		t.Errorf("missing ST: roku:ecp:\n%s", resp)
 	}
+	if !strings.Contains(resp, "Wakeup: MAC=aa:bb:cc:00:00:01;Timeout=10\r\n") {
+		t.Errorf("missing Wakeup header:\n%s", resp)
+	}
+}
+
+func TestDiscoveryWoLRelayFiltersBySourceNetwork(t *testing.T) {
+	d := newDiscoveryResponder("", 0, 0)
+	_, sub0, _ := net.ParseCIDR("192.168.1.0/24")
+	d.sources[10] = activeSourceIface{
+		Name: "br0", Ifindex: 10, Router: net.ParseIP("192.168.1.1").To4(), Subnet: sub0,
+	}
+	d.devices = []AccessDevice{
+		{MAC: "f8:4f:ad:8e:3f:34", Interface: "eno1.20", ReservedIP: "192.168.20.24", Enabled: true, Features: []string{"roku"}, SourceNetworks: []string{"br0"}},
+		{MAC: "aa:bb:cc:00:00:09", Interface: "eno1.20", ReservedIP: "192.168.20.99", Enabled: true, Features: []string{"roku"}, SourceNetworks: []string{"br1"}},
+	}
+
+	var relayed []string
+	d.wolSender = func(mac, iface string) error {
+		relayed = append(relayed, mac+"@"+iface)
+		return nil
+	}
+
+	mac1, _ := parseMAC("f8:4f:ad:8e:3f:34")
+	pkt1, _ := buildWakeOnLANPacket(mac1)
+	// Valid magic packet from allowed br0 source -> relayed onto eno1.20.
+	d.handleWoLPacket(pkt1, 10, &net.UDPAddr{IP: net.ParseIP("192.168.1.29"), Port: 50000})
+	// Spoofed IP outside br0 subnet -> dropped.
+	d.handleWoLPacket(pkt1, 10, &net.UDPAddr{IP: net.ParseIP("10.0.0.5"), Port: 50000})
+	// Target device whose SourceNetworks exclude br0 -> dropped.
+	mac2, _ := parseMAC("aa:bb:cc:00:00:09")
+	pkt2, _ := buildWakeOnLANPacket(mac2)
+	d.handleWoLPacket(pkt2, 10, &net.UDPAddr{IP: net.ParseIP("192.168.1.29"), Port: 50000})
+
+	if len(relayed) != 1 || relayed[0] != "f8:4f:ad:8e:3f:34@eno1.20" {
+		t.Fatalf("unexpected relayed WoL packets: %v", relayed)
+	}
 }
 
 func TestSSDPRateLimiter(t *testing.T) {

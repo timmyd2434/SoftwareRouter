@@ -185,7 +185,10 @@ const WakeOnLAN = () => {
                                     <h4>{device.name}</h4>
                                     <div className="device-mac">{device.macAddress}</div>
                                     {device.ipAddress && (
-                                        <div className="device-ip">{device.ipAddress}</div>
+                                        <div className="device-ip">
+                                            {device.ipAddress}
+                                            {device.interface ? ` (${device.interface})` : ''}
+                                        </div>
                                     )}
                                 </div>
                                 <div className="device-actions">
@@ -197,13 +200,15 @@ const WakeOnLAN = () => {
                                         <Power size={16} />
                                         {waking === device.macAddress ? 'Waking...' : 'Wake'}
                                     </button>
-                                    <button
-                                        className="icon-btn-sm"
-                                        onClick={() => deleteDevice(device.name)}
-                                        title="Delete Device"
-                                    >
-                                        <Trash2 size={16} />
-                                    </button>
+                                    {device.source !== 'device_access' && (
+                                        <button
+                                            className="icon-btn-sm"
+                                            onClick={() => deleteDevice(device.name)}
+                                            title="Delete Device"
+                                        >
+                                            <Trash2 size={16} />
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         ))

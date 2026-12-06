@@ -147,6 +147,7 @@ export const API_ENDPOINTS = {
     DEVICE_ACCESS_RULES: `${API_BASE_URL}/api/device-access/rules`,
     DEVICE_ACCESS_CANDIDATES: `${API_BASE_URL}/api/device-access/candidates`,
     DEVICE_ACCESS_LEARN: `${API_BASE_URL}/api/device-access/learn`,
+    DEVICE_ACCESS_WAKE: `${API_BASE_URL}/api/device-access/wake`,
     SETTINGS: `${API_BASE_URL}/api/settings`,
     NETWORK_CLIENTS: `${API_BASE_URL}/api/network/clients`,
     DHCP_STATIC: `${API_BASE_URL}/api/dhcp/static`,

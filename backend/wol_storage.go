@@ -10,9 +10,11 @@ import (
 
 // WoLDevice represents a saved Wake-on-LAN device
 type WoLDevice struct {
-	Name       string `json:"name"`       // e.g., "Office Desktop"
-	MACAddress string `json:"macAddress"` // e.g., "AA:BB:CC:DD:EE:FF"
-	IPAddress  string `json:"ipAddress"`  // Optional, for reference only
+	Name       string `json:"name"`                // e.g., "Office Desktop"
+	MACAddress string `json:"macAddress"`          // e.g., "AA:BB:CC:DD:EE:FF"
+	IPAddress  string `json:"ipAddress"`           // Optional, for reference only
+	Interface  string `json:"interface,omitempty"` // Set for Device Access entries
+	Source     string `json:"source,omitempty"`    // "" (manual) or "device_access"
 }
 
 // WoLStore holds all saved WoL devices

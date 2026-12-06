@@ -62,6 +62,10 @@ func TestDeviceAccessFirewallRulesForRoku(t *testing.T) {
 	if !strings.Contains(rs, wantForward) {
 		t.Errorf("ruleset missing Roku forward rule %q\n%s", wantForward, rs)
 	}
+	wantWoL := `iifname "br0" oifname "eno1.20" ip saddr 192.168.1.0/24 ip daddr 192.168.20.91 udp dport { 7, 9 } counter accept`
+	if !strings.Contains(rs, wantWoL) {
+		t.Errorf("ruleset missing Roku WoL forward rule %q\n%s", wantWoL, rs)
+	}
 	wantInput := `iifname "eno1.20" ip saddr 192.168.20.91 udp sport 1900 counter accept`
 	if !strings.Contains(rs, wantInput) {
 		t.Errorf("ruleset missing Roku discovery input rule %q\n%s", wantInput, rs)
