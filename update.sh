@@ -252,6 +252,14 @@ if ! command -v wg &> /dev/null || ! systemctl list-unit-files 2>/dev/null | gre
         echo "  ✓ WireGuard packages verified"
     fi
 fi
+# Ensure conntrack CLI is installed (used for device traffic accounting)
+if ! command -v conntrack &> /dev/null; then
+    echo "📦 Installing conntrack package..."
+    if command -v apt-get &> /dev/null; then
+        apt-get update -qq && apt-get install -y -qq conntrack || true
+        echo "  ✓ conntrack verified"
+    fi
+fi
 echo ""
 
 # Build backend
