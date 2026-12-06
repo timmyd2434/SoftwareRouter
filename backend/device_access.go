@@ -272,6 +272,60 @@ func pickReservedIP(network *net.IPNet, router, poolStart, poolEnd net.IP, used 
 	return nil, fmt.Errorf("no free address on %s", network)
 }
 
+func hasLeaseFor(leases []StaticLease, mac string) bool {
+	for _, l := range leases {
+		if sameMAC(l.MAC, mac) {
+			return true
+		}
+	}
+	return false
+}
+
+// adoptableAddress returns the address a device is using right now when it can simply be made its
+// fixed address, or nil. It must be a live address (seen in the ARP table), inside the network,
+// outside the dynamic DHCP pool (a pool address belongs to dnsmasq's dynamic leases), not the
+// network, broadcast or router address, not reserved for another device, and not held by another
+// device according to the leases and ARP table.
+func adoptableAddress(env deviceEnv, mac string, n *isolatedNetwork, leases []StaticLease) net.IP {
+	liveStr, active := env.LiveAddress(mac)
+	if !active || liveStr == "" {
+		return nil
+	}
+	v4 := net.ParseIP(liveStr).To4()
+	if v4 == nil || !n.contains(v4) {
+		return nil
+	}
+	ones, bits := n.Network.Mask.Size()
+	base, ok := ipv4ToU32(n.Network.IP)
+	addr, _ := ipv4ToU32(v4)
+	if !ok || bits != 32 || ones > 30 {
+		return nil
+	}
+	mask := uint32(0xffffffff) << (32 - uint(ones))
+	if addr == base&mask || addr == (base&mask)|^mask {
+		return nil
+	}
+	if n.RouterIP != nil && v4.Equal(n.RouterIP) {
+		return nil
+	}
+	if ps, pok := ipv4ToU32(n.PoolStart); pok {
+		if pe, eok := ipv4ToU32(n.PoolEnd); eok && ps <= pe && addr >= ps && addr <= pe {
+			return nil
+		}
+	}
+	for _, l := range leases {
+		if l.IP == v4.String() && !sameMAC(l.MAC, mac) {
+			return nil
+		}
+	}
+	for _, c := range env.Clients() {
+		if c.IP == v4.String() && !sameMAC(c.MAC, mac) {
+			return nil
+		}
+	}
+	return v4
+}
+
 // ---------------------------------------------------------------- environment
 
 // isolatedNetwork describes one isolated (Guest/IoT) network.
@@ -394,6 +448,11 @@ func registerAccessDevice(env deviceEnv, req registerRequest) (AccessDevice, err
 		break
 	}
 	if reserved == nil {
+		// Best case: the device already uses a suitable address, so keep it. Nothing then has to
+		// change on the device and no reconnect is needed.
+		reserved = adoptableAddress(env, mac, net4, leases)
+	}
+	if reserved == nil {
 		used := map[string]bool{}
 		for _, l := range leases {
 			used[l.IP] = true
@@ -412,6 +471,8 @@ func registerAccessDevice(env deviceEnv, req registerRequest) (AccessDevice, err
 		if err != nil {
 			return AccessDevice{}, conflict("%v", err)
 		}
+	}
+	if !hasLeaseFor(leases, mac) {
 		leases = append(leases, StaticLease{MAC: mac, IP: reserved.String(), Hostname: uniqueHostname(deviceHostname(label, mac), leases)})
 		if err := env.SaveStaticLeases(leases); err != nil {
 			return AccessDevice{}, internalErr("could not save the DHCP reservation")

@@ -530,3 +530,99 @@ func TestAccessDeviceViewsHandlesShortMACWithoutPanic(t *testing.T) {
 		t.Fatalf("unexpected views: %+v", views)
 	}
 }
+
+// ---------------------------------------------------------------- keeping the address a device already uses
+
+func TestRegisterKeepsAnAddressTheDeviceAlreadyUsesAboveThePool(t *testing.T) {
+	// The real-world case: the device sits on .91 (above the pool, left over from an earlier reservation).
+	// Re-registering it must keep .91 and not move it to .92.
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.91")
+	dev, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dev.ReservedIP != "192.168.20.91" || !dev.ReservationManaged {
+		t.Errorf("must keep the device's own address and still own the reservation: %+v", dev)
+	}
+	if len(env.leases) != 1 || env.leases[0].IP != "192.168.20.91" {
+		t.Errorf("reservation: %+v", env.leases)
+	}
+	if v := accessDeviceViews(env); len(v) != 1 || v[0].State != "ready" {
+		t.Errorf("a device already on its fixed address is ready at once: %+v", v)
+	}
+
+	// Remove and register again: the same address, every time.
+	if err := removeAccessDevice(env, tvMAC); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.leases) != 0 {
+		t.Fatalf("reservation not released: %+v", env.leases)
+	}
+	again, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"})
+	if err != nil || again.ReservedIP != "192.168.20.91" {
+		t.Errorf("second registration: %+v %v", again, err)
+	}
+}
+
+func TestAddressesInsideThePoolAreNotAdopted(t *testing.T) {
+	resetDeviceAccess(t)
+	env := newFakeEnv(t)
+	seen(env, tvMAC, "192.168.20.45") // a dynamic lease inside .2-.90
+	dev, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"})
+	if err != nil || dev.ReservedIP != "192.168.20.91" {
+		t.Errorf("a pool address must not be adopted, got %+v %v", dev, err)
+	}
+}
+
+func TestAdoptionRefusesAnythingUnsafe(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(*fakeEnv)
+		want  string // the address the device must end up with
+	}{
+		{"reserved for another device", func(e *fakeEnv) {
+			e.leases = []StaticLease{{MAC: "de:ad:be:ef:00:01", IP: "192.168.20.91", Hostname: "other"}}
+		}, "192.168.20.92"},
+		{"held by another device in the ARP table", func(e *fakeEnv) {
+			e.clients = append(e.clients, ARPEntry{MAC: "de:ad:be:ef:00:02", IP: "192.168.20.91", IsActive: true})
+		}, "192.168.20.92"},
+		{"the router's own address above the pool", func(e *fakeEnv) {
+			e.nets[0].RouterIP = net.ParseIP("192.168.20.91").To4()
+		}, "192.168.20.92"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			resetDeviceAccess(t)
+			env := newFakeEnv(t)
+			seen(env, tvMAC, "192.168.20.91")
+			c.setup(env)
+			dev, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"})
+			if err != nil || dev.ReservedIP != c.want {
+				t.Errorf("got %+v %v, want %s", dev, err, c.want)
+			}
+		})
+	}
+
+	t.Run("only a stale lease, not a live address", func(t *testing.T) {
+		resetDeviceAccess(t)
+		env := newFakeEnv(t)
+		env.clients = []ARPEntry{{MAC: tvMAC, IP: "192.168.20.91", IsActive: false}}
+		dev, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV", Interface: "eno1.20"})
+		if err != nil || dev.ReservedIP != "192.168.20.92" {
+			t.Errorf("an address that is not live must not be adopted (and .91 is held by its own lease entry): %+v %v", dev, err)
+		}
+	})
+
+	t.Run("outside the network", func(t *testing.T) {
+		resetDeviceAccess(t)
+		env := newFakeEnv(t)
+		env.live[tvMAC] = "10.9.9.9"
+		env.clients = []ARPEntry{{MAC: tvMAC, IP: "192.168.20.45", IsActive: true}}
+		dev, err := registerAccessDevice(env, registerRequest{MAC: tvMAC, Label: "TV"})
+		if err != nil || dev.ReservedIP != "192.168.20.91" {
+			t.Errorf("an address outside the network must not be adopted: %+v %v", dev, err)
+		}
+	})
+}

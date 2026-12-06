@@ -22,7 +22,7 @@ const readError = async (response, fallback) => {
 
 const STATUS = {
     ready: { text: 'Ready', hint: 'Using its fixed address.' },
-    reconnect: { text: 'Reconnect it', hint: 'Still using an older address. Restart the device or reconnect it to Wi-Fi.' },
+    reconnect: { text: 'Reconnect it', hint: 'Still using an older address. Turn the device off for a minute, or switch its Wi-Fi off and on. Some devices keep their address until it expires.' },
     offline: { text: 'Not seen right now', hint: 'It has not been on the network recently.' }
 };
 
