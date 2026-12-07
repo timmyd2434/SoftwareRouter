@@ -225,7 +225,7 @@ func buildRokuSSDPResponse(dev AccessDevice, cached *cachedRokuReply) []byte {
 	}
 	loc := fmt.Sprintf("http://%s:8060/", dev.ReservedIP)
 	return []byte(fmt.Sprintf(
-		"HTTP/1.1 200 OK\r\nCache-Control: max-age=3600\r\nExt:\r\nLocation: %s\r\nServer: %s\r\nST: roku:ecp\r\nUSN: %s\r\nWakeup: %s\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nCache-Control: max-age=3600\r\nExt:\r\nLocation: %s\r\nServer: %s\r\nST: roku:ecp\r\nUSN: %s\r\nWAKEUP: %s\r\n\r\n",
 		loc, server, usn, wakeup,
 	))
 }
@@ -728,7 +728,14 @@ func (d *discoveryResponder) handleWoLPacket(pkt []byte, ifindex int, raddr *net
 		return
 	}
 	dev, ok := d.matchingDeviceByMAC(srcInfo.Name, targetMAC)
-	if !ok || !deviceAllowsSourceIPv4(dev, srcV4) {
+	if !ok {
+		log.Printf("[DISCOVERY] WoL magic packet for %s from %s (%s) ignored: no matching enabled device authorized for %s",
+			targetMAC, srcV4, srcInfo.Name, srcInfo.Name)
+		return
+	}
+	if !deviceAllowsSourceIPv4(dev, srcV4) {
+		log.Printf("[DISCOVERY] WoL magic packet for %s from %s (%s) ignored: source IP not in allowed controller list",
+			dev.MAC, srcV4, srcInfo.Name)
 		return
 	}
 	sender := d.wolSender
@@ -737,7 +744,9 @@ func (d *discoveryResponder) handleWoLPacket(pkt []byte, ifindex int, raddr *net
 	}
 	if err := sender(dev.MAC, dev.Interface); err != nil {
 		log.Printf("[DISCOVERY] WoL relay from %s (%s) to %s on %s failed: %v", srcV4, srcInfo.Name, dev.MAC, dev.Interface, err)
+		return
 	}
+	log.Printf("[DISCOVERY] Relayed WoL for %s from %s (%s) onto %s", dev.MAC, srcV4, srcInfo.Name, dev.Interface)
 }
 
 func (d *discoveryResponder) listenAndServeWoL(ctx context.Context, port int) {
@@ -765,6 +774,7 @@ func (d *discoveryResponder) listenAndServeWoL(ctx context.Context, port int) {
 		log.Printf("[DISCOVERY] WoL relay listener on UDP %d unavailable: %v", port, err)
 		return
 	}
+	log.Printf("[DISCOVERY] Listening for Wake-on-LAN magic packets on UDP port %d", port)
 	conn := pc.(*net.UDPConn)
 	defer conn.Close()
 

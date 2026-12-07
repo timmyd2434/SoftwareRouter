@@ -60,8 +60,8 @@ func TestBuildRokuSSDPResponseForcesReservedLocationAndSanitizes(t *testing.T) {
 	if !strings.Contains(resp, "ST: roku:ecp\r\n") {
 		t.Errorf("missing ST: roku:ecp:\n%s", resp)
 	}
-	if !strings.Contains(resp, "Wakeup: MAC=aa:bb:cc:00:00:01;Timeout=10\r\n") {
-		t.Errorf("missing Wakeup header:\n%s", resp)
+	if !strings.Contains(resp, "WAKEUP: MAC=aa:bb:cc:00:00:01;Timeout=10\r\n") {
+		t.Errorf("missing WAKEUP header:\n%s", resp)
 	}
 }
 

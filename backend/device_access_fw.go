@@ -210,6 +210,63 @@ func deviceHasActiveSource(d AccessDevice, lanSet, guestSet map[string]bool, sou
 	return false
 }
 
+// writeDeviceAccessWoLRedirect intercepts unicast Wake-on-LAN packets (UDP 7/9) directed from
+// authorized LAN controllers to a sleeping device's reserved IP and delivers them locally to
+// softrouter-discovery's WoL relay so they are emitted as L2 broadcasts on the IoT interface.
+func writeDeviceAccessWoLRedirect(b *strings.Builder, lanInterfaces, guestInterfaces []string, sourceCIDRs map[string]string, devices []AccessDevice, labelOf func(string) string) {
+	if len(devices) == 0 || len(guestInterfaces) == 0 {
+		return
+	}
+	lanSet := make(map[string]bool, len(lanInterfaces))
+	for _, l := range lanInterfaces {
+		lanSet[l] = true
+	}
+	guestSet := make(map[string]bool, len(guestInterfaces))
+	for _, g := range guestInterfaces {
+		guestSet[g] = true
+	}
+	for _, d := range devices {
+		if !validDeviceAccessTarget(d, guestSet) {
+			continue
+		}
+		hasWoL := false
+		for _, preset := range activePresetsForDevice(d) {
+			for _, rule := range preset.Forward {
+				if rule.Direction == "source_to_device" && rule.Proto == "udp" && strings.Contains(rule.DstPorts, "9") {
+					hasWoL = true
+					break
+				}
+			}
+			if hasWoL {
+				break
+			}
+		}
+		if !hasWoL {
+			continue
+		}
+		lbl := d.MAC
+		if labelOf != nil {
+			lbl = labelOf(d.MAC)
+		}
+		comment := safeDeviceAccessComment(lbl, d.MAC)
+		seenSrc := map[string]bool{}
+		for _, src := range d.SourceNetworks {
+			if seenSrc[src] || !isValidInterfaceName(src) || !lanSet[src] || guestSet[src] {
+				continue
+			}
+			seenSrc[src] = true
+			ip, ipn, err := net.ParseCIDR(sourceCIDRs[src])
+			if err != nil || ip.To4() == nil || ipn == nil {
+				continue
+			}
+			for _, saddr := range scopedSourceAddrs(ipn, d.AllowedSourceIPs) {
+				b.WriteString(fmt.Sprintf("    iifname \"%s\" ip saddr %s ip daddr %s udp dport { 7, 9 } counter redirect comment \"Device Access: %s (wol relay)\"\n",
+					src, saddr, d.ReservedIP, comment))
+			}
+		}
+	}
+}
+
 // writeDeviceAccessInputRules opens preset-defined discovery input ports (such as SSDP sport 1900
 // or mDNS sport 5353) from registered devices on isolated networks so the discovery responder can
 // receive replies to its own probes.

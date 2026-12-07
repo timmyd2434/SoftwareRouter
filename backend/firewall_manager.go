@@ -492,6 +492,9 @@ func (fm *FirewallManager) generateFullRulesetWithDevicesV6(wanInterfaces, lanIn
 	// Guest/IoT DNS enforcement (opt-in): send their DNS to the router.
 	writeGuestDNSRedirect(&b, guestInterfaces, cfg.GuestSettings)
 
+	// Device Access WoL relay: catch unicast UDP 7/9 aimed at sleeping IoT devices so discovery turns them into L2 broadcasts.
+	writeDeviceAccessWoLRedirect(&b, lanInterfaces, guestInterfaces, sourceCIDRs, accessDevices, liveDeviceEnv{}.Label)
+
 	// LAN Access to WebUI (DNAT to localhost)
 	// IMPORTANT: Use "fib daddr type local" to only match traffic destined for the
 	// router's own IP addresses. Without this, ALL port 80/443 traffic from LAN clients
