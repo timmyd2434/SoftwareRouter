@@ -130,3 +130,26 @@ func TestIpToUint32(t *testing.T) {
 		})
 	}
 }
+
+func TestSortNetworkClientsDeterministic(t *testing.T) {
+	clients := []ARPEntry{
+		{MAC: "aa:bb:cc:00:00:04", IP: "192.168.1.20", Hostname: "*"},
+		{MAC: "aa:bb:cc:00:00:03", IP: "192.168.1.5", Hostname: ""},
+		{MAC: "aa:bb:cc:00:00:02", IP: "192.168.1.10", Hostname: "esp_123", DeviceName: "Alpha Clock"},
+		{MAC: "aa:bb:cc:00:00:01", IP: "192.168.1.2", Hostname: "beta-nas"},
+	}
+
+	sortNetworkClients(clients)
+
+	wantMACs := []string{
+		"aa:bb:cc:00:00:02", // Alpha Clock (named)
+		"aa:bb:cc:00:00:01", // beta-nas (hostname)
+		"aa:bb:cc:00:00:03", // unnamed, 192.168.1.5
+		"aa:bb:cc:00:00:04", // unnamed ("*"), 192.168.1.20
+	}
+	for i, want := range wantMACs {
+		if clients[i].MAC != want {
+			t.Errorf("index %d: got MAC %s, want %s", i, clients[i].MAC, want)
+		}
+	}
+}

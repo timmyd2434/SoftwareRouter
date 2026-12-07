@@ -38,7 +38,7 @@ const Clients = () => {
 
     useEffect(() => {
         fetchClients(); // eslint-disable-line react-hooks/set-state-in-effect
-        const interval = setInterval(fetchClients, 10000); // Auto refresh every 10s
+        const interval = setInterval(fetchClients, 30000); // Auto refresh every 30s
         return () => clearInterval(interval);
     }, []);
 
@@ -136,10 +136,12 @@ const Clients = () => {
         }
     };
 
+    const q = searchQuery.toLowerCase();
     const filteredClients = clients.filter(c =>
-        (c.hostname || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (c.device_name || "").toLowerCase().includes(q) ||
+        (c.hostname || "").toLowerCase().includes(q) ||
         c.ip.includes(searchQuery) ||
-        c.mac.toLowerCase().includes(searchQuery.toLowerCase())
+        c.mac.toLowerCase().includes(q)
     );
 
     return (
@@ -184,7 +186,7 @@ const Clients = () => {
                     {filteredClients.map((client, idx) => {
                         const Icon = getDeviceIcon(client);
                         return (
-                            <div key={idx} className={`client-card glass-panel ${client.is_active ? 'active' : ''}`}>
+                            <div key={client.mac || client.ip || idx} className={`client-card glass-panel ${client.is_active ? 'active' : ''}`}>
                                 <div className="client-header">
                                     <div className="client-icon">
                                         <Icon size={24} />
@@ -246,7 +248,7 @@ const Clients = () => {
                                 {filteredClients.map((client, idx) => {
                                     const Icon = getDeviceIcon(client);
                                     return (
-                                    <tr key={idx}>
+                                    <tr key={client.mac || client.ip || idx}>
                                         <td>
                                             <div className={`status-dot ${client.is_active ? 'active' : ''}`}></div>
                                         </td>

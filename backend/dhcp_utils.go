@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -471,7 +473,43 @@ func collectNetworkClients() []ARPEntry {
 		c.DeviceType = dType
 		clients = append(clients, c)
 	}
+	sortNetworkClients(clients)
 	return clients
+}
+
+func clientDisplayName(c ARPEntry) string {
+	if name := strings.TrimSpace(c.DeviceName); name != "" {
+		return name
+	}
+	if host := strings.TrimSpace(c.Hostname); host != "" && host != "*" {
+		return host
+	}
+	return ""
+}
+
+// sortNetworkClients orders devices deterministically by display name (unnamed last), IP, then MAC
+// so polling updates do not shuffle cards/rows across Go map iterations.
+func sortNetworkClients(clients []ARPEntry) {
+	sort.Slice(clients, func(i, j int) bool {
+		nameI := strings.ToLower(clientDisplayName(clients[i]))
+		nameJ := strings.ToLower(clientDisplayName(clients[j]))
+		if (nameI == "") != (nameJ == "") {
+			return nameI != ""
+		}
+		if nameI != nameJ {
+			return nameI < nameJ
+		}
+		ipI := net.ParseIP(clients[i].IP)
+		ipJ := net.ParseIP(clients[j].IP)
+		if ipI != nil && ipJ != nil {
+			if cmp := bytes.Compare(ipI.To16(), ipJ.To16()); cmp != 0 {
+				return cmp < 0
+			}
+		} else if clients[i].IP != clients[j].IP {
+			return clients[i].IP < clients[j].IP
+		}
+		return strings.ToLower(clients[i].MAC) < strings.ToLower(clients[j].MAC)
+	})
 }
 
 func addStaticLease(w http.ResponseWriter, r *http.Request) {
