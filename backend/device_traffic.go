@@ -368,66 +368,32 @@ func isPrivateIP(ip string) bool {
 
 // --- API Handlers ---
 
-func getDeviceTraffic(w http.ResponseWriter, r *http.Request) {
-	// Get ARP table and DHCP leases for hostname resolution
-	arpEntries, _ := getARPTable()
-	dhcpLeases, _ := parseDHCPLeases()
+type trafficDevInfo struct {
+	MAC      string
+	Hostname string
+}
 
-	type devInfo struct {
-		MAC      string
-		Hostname string
+func mergeTrafficDevInfo(knownDevices map[string]trafficDevInfo, ip, mac, hostname string) {
+	if ip == "" {
+		return
 	}
-	knownDevices := make(map[string]devInfo)
-
-	for _, lease := range dhcpLeases {
-		if lease.IP == "" {
-			continue
-		}
-		knownDevices[lease.IP] = devInfo{
-			MAC:      lease.MAC,
-			Hostname: lease.Hostname,
-		}
+	dev := knownDevices[ip]
+	if mac != "" && mac != "00:00:00:00:00:00" {
+		dev.MAC = mac
 	}
-
-	for _, arp := range arpEntries {
-		if arp.IP == "" {
-			continue
-		}
-		dev := knownDevices[arp.IP]
-		if arp.MAC != "" {
-			dev.MAC = arp.MAC
-		}
-		if arp.Hostname != "" && (dev.Hostname == "" || dev.Hostname == "*") {
-			dev.Hostname = arp.Hostname
-		}
-		knownDevices[arp.IP] = dev
+	if hostname != "" && (dev.Hostname == "" || dev.Hostname == "*") {
+		dev.Hostname = hostname
 	}
+	knownDevices[ip] = dev
+}
 
-	// Also check static leases
-	store, _ := loadDHCPConfig()
-	if store != nil {
-		for _, sl := range store.StaticLeases {
-			if sl.IP == "" {
-				continue
-			}
-			dev := knownDevices[sl.IP]
-			if sl.MAC != "" {
-				dev.MAC = sl.MAC
-			}
-			if sl.Hostname != "" && (dev.Hostname == "" || dev.Hostname == "*") {
-				dev.Hostname = sl.Hostname
-			}
-			knownDevices[sl.IP] = dev
-		}
-	}
-
+func buildDeviceTrafficEntries(knownDevices map[string]trafficDevInfo) []DeviceTrafficEntry {
 	deviceTrafficMu.RLock()
 	defer deviceTrafficMu.RUnlock()
 
-	// Add any additional IPs currently in deviceTrafficMap
 	for ip := range deviceTrafficMap {
 		if _, exists := knownDevices[ip]; !exists {
-			knownDevices[ip] = devInfo{}
+			knownDevices[ip] = trafficDevInfo{}
 		}
 	}
 
@@ -448,11 +414,23 @@ func getDeviceTraffic(w http.ResponseWriter, r *http.Request) {
 		}
 
 		hostname := dev.Hostname
+		var vendor string
+		if dev.MAC != "" {
+			var customName string
+			vendor, customName, _ = GetDeviceFingerprint(dev.MAC)
+			if customName != "" {
+				hostname = customName
+			}
+		}
 		if hostname == "*" || hostname == "" {
-			hostname = "Device (" + ip + ")"
+			if vendor != "" && vendor != "Unknown Vendor" {
+				hostname = vendor + " (" + ip + ")"
+			} else {
+				hostname = "Device (" + ip + ")"
+			}
 		}
 
-		entry := DeviceTrafficEntry{
+		entries = append(entries, DeviceTrafficEntry{
 			IP:         ip,
 			MAC:        dev.MAC,
 			Hostname:   hostname,
@@ -461,14 +439,39 @@ func getDeviceTraffic(w http.ResponseWriter, r *http.Request) {
 			RxRate:     rxRate,
 			TxRate:     txRate,
 			TotalToday: totalToday,
-		}
-
-		entries = append(entries, entry)
+		})
 	}
 
 	if entries == nil {
-		entries = []DeviceTrafficEntry{}
+		return []DeviceTrafficEntry{}
 	}
+	return entries
+}
+
+func getDeviceTraffic(w http.ResponseWriter, r *http.Request) {
+	// Get ARP table and DHCP leases for hostname resolution
+	arpEntries, _ := getARPTable()
+	dhcpLeases, _ := parseDHCPLeases()
+
+	knownDevices := make(map[string]trafficDevInfo)
+
+	for _, lease := range dhcpLeases {
+		mergeTrafficDevInfo(knownDevices, lease.IP, lease.MAC, lease.Hostname)
+	}
+
+	for _, arp := range arpEntries {
+		mergeTrafficDevInfo(knownDevices, arp.IP, arp.MAC, arp.Hostname)
+	}
+
+	// Also check static leases
+	store, _ := loadDHCPConfig()
+	if store != nil {
+		for _, sl := range store.StaticLeases {
+			mergeTrafficDevInfo(knownDevices, sl.IP, sl.MAC, sl.Hostname)
+		}
+	}
+
+	entries := buildDeviceTrafficEntries(knownDevices)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "private, max-age=5")

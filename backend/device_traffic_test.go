@@ -58,3 +58,75 @@ func TestGetDeviceTrafficHandler(t *testing.T) {
 		t.Errorf("Expected IP 192.168.1.105 to be present in device traffic output")
 	}
 }
+
+func TestBuildDeviceTrafficEntriesUsesCustomDeviceNames(t *testing.T) {
+	macCustom := "AA:BB:CC:11:22:33"
+	macVendor := "11:22:33:44:55:66"
+	macUnknown := "DE:AD:BE:EF:00:01"
+
+	deviceMetaMu.Lock()
+	deviceMetas[macCustom] = DeviceMeta{MAC: macCustom, Name: "Living Room Lamp", Type: "iot"}
+	deviceMetaMu.Unlock()
+
+	ouiDataMu.Lock()
+	prevVendor, hadVendor := ouiData["11:22:33"]
+	prevOUIEnabled := ouiEnabled
+	ouiData["11:22:33"] = "Acme Smart Inc"
+	ouiEnabled = true
+	ouiDataMu.Unlock()
+
+	deviceTrafficMu.Lock()
+	deviceTrafficMap["192.168.3.20"] = &deviceTrafficState{RxBytes: 100}
+	deviceTrafficMap["192.168.3.21"] = &deviceTrafficState{RxBytes: 200}
+	deviceTrafficMap["192.168.3.22"] = &deviceTrafficState{RxBytes: 300}
+	deviceTrafficMu.Unlock()
+
+	defer func() {
+		deviceMetaMu.Lock()
+		delete(deviceMetas, macCustom)
+		deviceMetaMu.Unlock()
+
+		ouiDataMu.Lock()
+		if hadVendor {
+			ouiData["11:22:33"] = prevVendor
+		} else {
+			delete(ouiData, "11:22:33")
+		}
+		ouiEnabled = prevOUIEnabled
+		ouiDataMu.Unlock()
+
+		deviceTrafficMu.Lock()
+		delete(deviceTrafficMap, "192.168.3.20")
+		delete(deviceTrafficMap, "192.168.3.21")
+		delete(deviceTrafficMap, "192.168.3.22")
+		deviceTrafficMu.Unlock()
+	}()
+
+	known := make(map[string]trafficDevInfo)
+	// DHCP gives MAC + generic hostname; incomplete ARP 00:00:00:00:00:00 must not clobber MAC
+	mergeTrafficDevInfo(known, "192.168.3.20", "aa:bb:cc:11:22:33", "ESP_98AB12")
+	mergeTrafficDevInfo(known, "192.168.3.20", "00:00:00:00:00:00", "")
+	// No hostname, known OUI vendor -> Vendor (IP)
+	mergeTrafficDevInfo(known, "192.168.3.21", macVendor, "*")
+	// No hostname, unknown OUI -> Device (IP)
+	mergeTrafficDevInfo(known, "192.168.3.22", macUnknown, "")
+
+	entries := buildDeviceTrafficEntries(known)
+	byIP := make(map[string]DeviceTrafficEntry, len(entries))
+	for _, e := range entries {
+		byIP[e.IP] = e
+	}
+
+	if got := byIP["192.168.3.20"].Hostname; got != "Living Room Lamp" {
+		t.Errorf("192.168.3.20 Hostname = %q, want %q", got, "Living Room Lamp")
+	}
+	if got := byIP["192.168.3.20"].MAC; got != "aa:bb:cc:11:22:33" {
+		t.Errorf("192.168.3.20 MAC = %q, want %q", got, "aa:bb:cc:11:22:33")
+	}
+	if got := byIP["192.168.3.21"].Hostname; got != "Acme Smart Inc (192.168.3.21)" {
+		t.Errorf("192.168.3.21 Hostname = %q, want %q", got, "Acme Smart Inc (192.168.3.21)")
+	}
+	if got := byIP["192.168.3.22"].Hostname; got != "Device (192.168.3.22)" {
+		t.Errorf("192.168.3.22 Hostname = %q, want %q", got, "Device (192.168.3.22)")
+	}
+}

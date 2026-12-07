@@ -66,7 +66,9 @@ const Dashboard = () => {
             if (res.ok) {
                 const data = await res.json();
                 if (data && Array.isArray(data)) {
-                    const sorted = [...data].sort((a, b) => b.rx_rate - a.rx_rate).slice(0, 5);
+                    const sorted = [...data]
+                        .sort((a, b) => (b.rx_rate - a.rx_rate) || ((b.total_today || 0) - (a.total_today || 0)))
+                        .slice(0, 5);
                     setTopDevices(sorted);
                 }
             }
