@@ -440,6 +440,17 @@
     color: var(--text-muted);
 }
 
+.ips-control-section,
+.top-signatures {
+    padding: var(--space-6, 1.5rem);
+    margin-bottom: var(--space-6, 1.5rem);
+}
+
+.ips-control-section .hint {
+    color: var(--text-muted);
+    font-size: 0.88rem;
+}
+
 /* Toggle Switch */
 .switch {
     position: relative;

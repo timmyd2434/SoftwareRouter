@@ -29,6 +29,31 @@
     transform: translateY(-1px);
 }
 
+.sm-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.45rem 0.85rem;
+    border-radius: var(--radius-md);
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid var(--glass-border);
+    color: var(--text-main);
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.sm-btn:hover:not(:disabled) {
+    background: rgba(99, 102, 241, 0.15);
+    border-color: rgba(99, 102, 241, 0.4);
+}
+
+.sm-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
 .vpn-grid {
     display: grid;
     grid-template-columns: 1.5fr 1fr;
