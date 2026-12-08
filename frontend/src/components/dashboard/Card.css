@@ -1,19 +1,4 @@
-/* Card.css */
-.glass-panel {
-    background: var(--bg-panel);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-lg);
-    padding: var(--space-6);
-    position: relative;
-    overflow: hidden;
-    transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.glass-panel:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-md);
-    border-color: rgba(255, 255, 255, 0.15);
-}
+/* Card.css — .glass-panel is defined globally in index.css */
 
 .stat-card {
     display: flex;
