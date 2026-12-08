@@ -11,6 +11,13 @@
     grid-template-columns: 250px 1fr;
     gap: 1.5rem;
     height: calc(100vh - 180px);
+    min-height: 360px;
+}
+
+.traffic-stats-grid > .glass-panel:first-child {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
 }
 
 .interface-list {
@@ -18,7 +25,10 @@
     flex-direction: column;
     gap: 0.5rem;
     margin-top: 1rem;
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    padding-right: 0.25rem;
 }
 
 .interface-item {
@@ -38,9 +48,9 @@
 }
 
 .interface-item.active {
-    background: rgba(59, 130, 246, 0.15);
-    border-color: rgba(59, 130, 246, 0.5);
-    border-left: 3px solid #3b82f6;
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+    border-color: color-mix(in srgb, var(--primary) 50%, transparent);
+    border-left: 3px solid var(--primary);
 }
 
 .chart-panel {
