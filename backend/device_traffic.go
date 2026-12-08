@@ -360,10 +360,11 @@ func updateDeviceTrafficFromSnapshot(snapshot map[string][2]uint64) {
 }
 
 func isPrivateIP(ip string) bool {
-	return strings.HasPrefix(ip, "10.") ||
-		strings.HasPrefix(ip, "172.") ||
-		strings.HasPrefix(ip, "192.168.") ||
-		strings.HasPrefix(ip, "169.254.")
+	parsed := net.ParseIP(strings.TrimSpace(ip))
+	if parsed == nil {
+		return false
+	}
+	return parsed.IsPrivate() || parsed.IsLinkLocalUnicast()
 }
 
 // --- API Handlers ---

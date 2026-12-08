@@ -130,3 +130,26 @@ func TestBuildDeviceTrafficEntriesUsesCustomDeviceNames(t *testing.T) {
 		t.Errorf("192.168.3.22 Hostname = %q, want %q", got, "Device (192.168.3.22)")
 	}
 }
+
+func TestIsPrivateIP(t *testing.T) {
+	cases := []struct {
+		ip   string
+		want bool
+	}{
+		{"10.0.0.1", true},
+		{"172.16.0.1", true},
+		{"172.31.255.254", true},
+		{"192.168.1.10", true},
+		{"169.254.1.5", true},
+		{"172.15.255.254", false},
+		{"172.32.0.1", false},
+		{"172.69.11.224", false},
+		{"8.8.8.8", false},
+		{"not-an-ip", false},
+	}
+	for _, tc := range cases {
+		if got := isPrivateIP(tc.ip); got != tc.want {
+			t.Errorf("isPrivateIP(%q) = %v, want %v", tc.ip, got, tc.want)
+		}
+	}
+}
