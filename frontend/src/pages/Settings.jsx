@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Settings as SettingsIcon, Shield, Cloud, Terminal, Save, Lock, User, CheckCircle, AlertCircle, Loader2, Globe, RotateCcw, Trash2, Download, GitBranch, RefreshCw } from 'lucide-react';
 import { API_ENDPOINTS, authFetch } from '../apiConfig';
 import ConfirmModal from '../components/ConfirmModal';
@@ -827,12 +828,12 @@ const BackupRestore = () => {
             )}
 
             {/* Create Backup Modal */}
-            {showCreateModal && (
+            {showCreateModal && createPortal(
                 <div className="modal-overlay">
-                    <div className="modal-content" style={{ width: '420px' }}>
+                    <div className="modal-content settings-modal" style={{ width: '420px' }}>
                         <div className="modal-header">
                             <h3>Create Encrypted Backup</h3>
-                            <button className="close-btn" onClick={() => setShowCreateModal(false)}>✕</button>
+                            <button type="button" className="close-btn" onClick={() => setShowCreateModal(false)}>✕</button>
                         </div>
                         <form onSubmit={handleCreateBackup} className="modal-body">
                             <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
@@ -844,6 +845,7 @@ const BackupRestore = () => {
                                     type="password"
                                     className="form-input"
                                     placeholder="Enter password"
+                                    autoComplete="new-password"
                                     value={createPassword}
                                     onChange={(e) => setCreatePassword(e.target.value)}
                                     required
@@ -859,16 +861,17 @@ const BackupRestore = () => {
                             </div>
                         </form>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
             {/* Restore Backup Modal */}
-            {showRestoreModal && (
+            {showRestoreModal && createPortal(
                 <div className="modal-overlay">
-                    <div className="modal-content" style={{ width: '420px' }}>
+                    <div className="modal-content settings-modal" style={{ width: '420px' }}>
                         <div className="modal-header">
                             <h3>Restore Backup</h3>
-                            <button className="close-btn" onClick={() => {
+                            <button type="button" className="close-btn" onClick={() => {
                                 setShowRestoreModal(false);
                                 setSelectedFile(null);
                                 setSelectedLocalBackup(null);
@@ -884,6 +887,7 @@ const BackupRestore = () => {
                                     type="password"
                                     className="form-input"
                                     placeholder="Enter backup password"
+                                    autoComplete="new-password"
                                     value={restorePassword}
                                     onChange={(e) => setRestorePassword(e.target.value)}
                                     required
@@ -903,7 +907,8 @@ const BackupRestore = () => {
                             </div>
                         </form>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     );

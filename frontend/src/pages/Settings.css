@@ -549,6 +549,105 @@
     cursor: wait !important;
 }
 
+/* Settings Modals (Backup / Restore) */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 1rem;
+}
+
+.settings-modal {
+    background: var(--bg-panel);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-lg, 12px);
+    padding: 1.5rem;
+    max-width: 95vw;
+    box-shadow: var(--shadow-lg);
+}
+
+.settings-modal .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.settings-modal .modal-header h3 {
+    margin: 0;
+    font-size: 1.15rem;
+    color: var(--text-main);
+}
+
+.settings-modal .close-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1.1rem;
+    cursor: pointer;
+    padding: 0.25rem 0.5rem;
+    border-radius: 6px;
+}
+
+.settings-modal .close-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-main);
+}
+
+.settings-modal .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin-top: 0.75rem;
+}
+
+.settings-modal .form-group label {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.settings-modal .form-input {
+    width: 100%;
+    background: var(--bg-app);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md, 8px);
+    padding: 0.6rem 0.85rem;
+    color: var(--text-main);
+    font-size: 0.92rem;
+    outline: none;
+}
+
+.settings-modal .form-input:focus {
+    border-color: var(--primary);
+}
+
+.settings-modal .modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+}
+
+.settings-modal .cancel-btn {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid var(--glass-border);
+    color: var(--text-main);
+    padding: 0.625rem 1rem;
+    border-radius: 6px;
+    font-weight: 500;
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+
+.settings-modal .cancel-btn:hover {
+    background: rgba(255, 255, 255, 0.13);
+}
+
 .update-actions .btn-secondary {
     background-color: rgba(255, 255, 255, 0.08) !important;
     color: #ffffff !important;
