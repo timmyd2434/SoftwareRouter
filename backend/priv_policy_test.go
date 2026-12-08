@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 type shape struct {
 	cmd  string
@@ -12,6 +15,7 @@ func s(cmd string, args ...string) shape { return shape{cmd, args} }
 // Every argument shape SoftRouter's code actually passes to the privileged
 // executor (extracted from all call sites). None of these may be refused.
 func TestPolicyAcceptsEveryLegitimateCallShape(t *testing.T) {
+	repo := getRepoDir()
 	legit := []shape{
 		s("nft", "-j", "list", "ruleset"),
 		s("nft", "list", "table", "inet", "softrouter"),
@@ -106,11 +110,11 @@ func TestPolicyAcceptsEveryLegitimateCallShape(t *testing.T) {
 		s("update.sh", "--branch", "main"),
 		s("update.sh", "--branch", "Dev", "--force"),
 		s("systemd-run", "--unit=softrouter-update-1763100000", "--no-block", "--service-type=oneshot",
-			"-p", "WorkingDirectory=/home/tim/SoftwareRouter/SoftwareRouter",
+			"-p", "WorkingDirectory="+repo,
 			"-p", "Environment=PATH=/usr/local/go/bin:/usr/sbin:/usr/bin:/sbin:/bin",
 			"-p", "Environment=HOME=/root", "-p", "Environment=GOTOOLCHAIN=local",
 			"-p", "Environment=GOCACHE=/root/.cache/go-build", "-p", "Environment=GOPATH=/root/go",
-			"/home/tim/SoftwareRouter/SoftwareRouter/update.sh", "--branch", "Dev", "--force"),
+			filepath.Join(repo, "update.sh"), "--branch", "Dev", "--force"),
 	}
 	for _, c := range legit {
 		if err := validateCommand(c.cmd, c.args); err != nil {
@@ -122,13 +126,14 @@ func TestPolicyAcceptsEveryLegitimateCallShape(t *testing.T) {
 // Abuse attempts. Each is a way a root-equivalent binary could be turned into
 // arbitrary code execution, file read/write, or exfiltration.
 func TestPolicyRejectsAbuse(t *testing.T) {
+	repo := getRepoDir()
 	bad := []shape{
 		// code execution
 		s("systemd-run", "--unit=x", "/bin/sh", "-c", "id"),
 		s("systemd-run", "--unit=softrouter-update-1", "--no-block", "--service-type=oneshot", "/tmp/evil.sh"),
 		s("systemd-run", "--unit=softrouter-update-1", "--no-block", "--service-type=oneshot", "/tmp/update.sh", "--branch", "main"),
 		s("systemd-run", "--unit=softrouter-update-1", "--no-block", "--service-type=oneshot", "/x/update.sh", "--branch", "main"),
-		s("systemd-run", "--unit=softrouter-update-1", "--no-block", "--service-type=oneshot", "-p", "WorkingDirectory=/tmp", "/home/tim/SoftwareRouter/SoftwareRouter/update.sh", "--branch", "main"),
+		s("systemd-run", "--unit=softrouter-update-1", "--no-block", "--service-type=oneshot", "-p", "WorkingDirectory=/tmp", filepath.Join(repo, "update.sh"), "--branch", "main"),
 		s("systemd-run", "--unit=softrouter-update-1", "--no-block", "--service-type=oneshot", "-p", "ExecStartPre=/bin/id", "/x/update.sh", "--branch", "main"),
 		s("ip", "netns", "exec", "ns", "id"),
 		s("ip", "vrf", "exec", "v", "id"),
