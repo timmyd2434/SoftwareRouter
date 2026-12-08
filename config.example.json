@@ -15,8 +15,34 @@
             "http://localhost:5173"
         ]
     },
-    "cloudflare_token": "",
     "protected_subnet": "10.0.0.0/24",
+    "web_access": {
+        "allow_wan": false,
+        "wan_port_http": 8080,
+        "wan_port_https": 8443
+    },
+    "dns_privacy": {
+        "enabled": false,
+        "provider": "cloudflare",
+        "mode": "dot"
+    },
+    "cf_token": "",
     "ad_blocker": "none",
-    "openvpn_port": 1194
+    "openvpn_port": 1194,
+    "vpn_server": {
+        "endpoint": "",
+        "endpoint_type": "auto",
+        "port": 51820,
+        "protocol": "udp"
+    },
+    "ips_enabled": false,
+    "firewall_enabled": true,
+    "blocked_app_categories": [],
+    "trust_proxies": false,
+    "trusted_proxies": [],
+    "provisioning_mode": false,
+    "allow_wan_ssh": false,
+    "allow_wan_dns": false,
+    "allowed_hosts": [],
+    "allow_insecure_webhook": false
 }

@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Terminal, Activity, RefreshCw, Play, FileText, Gauge, ArrowDown, ArrowUp, Clock } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Terminal, Activity, RefreshCw, Play, FileText, Gauge, ArrowDown, ArrowUp, Clock, Download, Radio } from 'lucide-react';
 import './Diagnostics.css';
 import { authFetch, API_BASE_URL } from '../apiConfig';
 
@@ -9,9 +9,20 @@ const Diagnostics = () => {
     const [output, setOutput] = useState('');
     const [running, setRunning] = useState(false);
 
-    // Logs
+    // Logs & Live Stream
     const [logs, setLogs] = useState('');
     const [loadingLogs, setLoadingLogs] = useState(false);
+    const [liveStreaming, setLiveStreaming] = useState(false);
+    const [logSource, setLogSource] = useState('softrouter');
+    const eventSourceRef = useRef(null);
+
+    // Packet Capture
+    const [interfaces, setInterfaces] = useState([]);
+    const [pcapIface, setPcapIface] = useState('eth0');
+    const [pcapCount, setPcapCount] = useState(100);
+    const [pcapFilter, setPcapFilter] = useState('');
+    const [capturing, setCapturing] = useState(false);
+    const [pcapStatus, setPcapStatus] = useState('');
 
     // Speed Test
     const [speedTestRunning, setSpeedTestRunning] = useState(false);
@@ -21,7 +32,81 @@ const Diagnostics = () => {
     useEffect(() => {
         fetchLogs();
         fetchSpeedTestHistory();
+        authFetch('/api/interfaces')
+            .then(r => (r.ok ? r.json() : []))
+            .then(data => {
+                const list = Array.isArray(data) ? data : (data.interfaces || []);
+                setInterfaces(list);
+                if (list.length > 0 && list[0].name) setPcapIface(list[0].name);
+            })
+            .catch(() => {});
+        return () => {
+            if (eventSourceRef.current) {
+                eventSourceRef.current.close();
+            }
+        };
     }, []);
+
+    useEffect(() => {
+        if (eventSourceRef.current) {
+            eventSourceRef.current.close();
+            eventSourceRef.current = null;
+        }
+        if (!liveStreaming) return;
+
+        const es = new EventSource(`/api/system/logs/stream?source=${encodeURIComponent(logSource)}`, {
+            withCredentials: true,
+        });
+        es.onmessage = (event) => {
+            try {
+                const data = JSON.parse(event.data);
+                if (data.logs !== undefined) setLogs(data.logs);
+            } catch {
+                // ignore malformed SSE chunk
+            }
+        };
+        es.onerror = () => {
+            setLiveStreaming(false);
+            es.close();
+        };
+        eventSourceRef.current = es;
+        return () => es.close();
+    }, [liveStreaming, logSource]);
+
+    const handlePacketCapture = async () => {
+        setCapturing(true);
+        setPcapStatus('');
+        try {
+            const res = await authFetch('/api/diagnostics/tcpdump', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    interface: pcapIface,
+                    count: Number(pcapCount) || 100,
+                    filter: pcapFilter,
+                }),
+            });
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                setPcapStatus(errData.message || 'Packet capture failed.');
+                return;
+            }
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `capture-${pcapIface}.pcap`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+            setPcapStatus(`Downloaded capture-${pcapIface}.pcap (${blob.size} bytes).`);
+        } catch {
+            setPcapStatus('Network error during packet capture.');
+        } finally {
+            setCapturing(false);
+        }
+    };
 
     const fetchLogs = async () => {
         setLoadingLogs(true);
@@ -244,13 +329,84 @@ const Diagnostics = () => {
                 <div className="glass-panel logs-panel">
                     <div className="logs-controls">
                         <h3><FileText size={18} style={{ display: 'inline', marginRight: '8px' }} /> System Logs</h3>
-                        <button className="icon-btn" onClick={fetchLogs} title="Refresh Logs">
-                            <RefreshCw size={18} className={loadingLogs ? "spin" : ""} />
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <select
+                                className="form-input"
+                                style={{ padding: '4px 8px', fontSize: '0.82rem' }}
+                                value={logSource}
+                                onChange={(e) => setLogSource(e.target.value)}
+                            >
+                                <option value="softrouter">SoftRouter</option>
+                                <option value="kernel">Kernel / Firewall</option>
+                            </select>
+                            <button
+                                className={`tool-tab ${liveStreaming ? 'active' : ''}`}
+                                onClick={() => setLiveStreaming(!liveStreaming)}
+                                title="Toggle Live SSE Stream"
+                            >
+                                <Radio size={14} style={{ marginRight: '4px' }} />
+                                {liveStreaming ? 'Live' : 'Stream'}
+                            </button>
+                            <button className="icon-btn" onClick={fetchLogs} title="Refresh Logs">
+                                <RefreshCw size={18} className={loadingLogs ? "spin" : ""} />
+                            </button>
+                        </div>
                     </div>
                     <div className="console-output">
                         {logs || "// No logs available"}
                     </div>
+                </div>
+
+                {/* Scoped Packet Capture */}
+                <div className="glass-panel tool-panel" style={{ gridColumn: '1 / -1' }}>
+                    <div className="logs-controls" style={{ marginBottom: '12px' }}>
+                        <h3><Download size={18} style={{ display: 'inline', marginRight: '8px' }} /> Packet Capture (.pcap)</h3>
+                    </div>
+                    <div className="input-group" style={{ flexWrap: 'wrap', gap: '10px' }}>
+                        <select
+                            className="form-input"
+                            style={{ maxWidth: '180px' }}
+                            value={pcapIface}
+                            onChange={(e) => setPcapIface(e.target.value)}
+                        >
+                            {interfaces.length === 0 ? (
+                                <option value="eth0">eth0</option>
+                            ) : (
+                                interfaces.map((iface) => (
+                                    <option key={iface.name} value={iface.name}>
+                                        {iface.name}
+                                    </option>
+                                ))
+                            )}
+                        </select>
+                        <input
+                            type="number"
+                            className="form-input"
+                            style={{ maxWidth: '140px' }}
+                            min="1"
+                            max="500"
+                            value={pcapCount}
+                            onChange={(e) => setPcapCount(e.target.value)}
+                            placeholder="Packets (1-500)"
+                        />
+                        <input
+                            type="text"
+                            className="form-input"
+                            style={{ flex: 1, minWidth: '220px' }}
+                            value={pcapFilter}
+                            onChange={(e) => setPcapFilter(e.target.value)}
+                            placeholder="Optional filter: tcp, udp, icmp, arp, port 53, or host 192.168.1.10"
+                        />
+                        <button className="primary-btn" onClick={handlePacketCapture} disabled={capturing}>
+                            {capturing ? <RefreshCw size={18} className="spin" /> : <Download size={18} />}
+                            {capturing ? 'Capturing...' : 'Capture & Download'}
+                        </button>
+                    </div>
+                    {pcapStatus && (
+                        <div style={{ marginTop: '10px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                            {pcapStatus}
+                        </div>
+                    )}
                 </div>
             </div>
         </div>

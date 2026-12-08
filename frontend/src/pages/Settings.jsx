@@ -362,6 +362,37 @@ const Settings = () => {
                     </form>
                 </div>
 
+                {/* Appearance / Skin */}
+                <div className="settings-card glass-panel">
+                    <div className="card-header">
+                        <Globe size={20} className="header-icon" />
+                        <h3>Appearance &amp; Skin</h3>
+                    </div>
+                    <div className="card-form">
+                        <div className="input-group">
+                            <label>Dashboard Theme</label>
+                            <select
+                                className="form-select"
+                                defaultValue={localStorage.getItem('sr_theme') || 'slate'}
+                                onChange={(e) => {
+                                    const theme = e.target.value;
+                                    localStorage.setItem('sr_theme', theme);
+                                    if (theme === 'slate') {
+                                        document.documentElement.removeAttribute('data-theme');
+                                    } else {
+                                        document.documentElement.setAttribute('data-theme', theme);
+                                    }
+                                }}
+                            >
+                                <option value="slate">Midnight Slate (Default)</option>
+                                <option value="emerald">Cyber Emerald</option>
+                                <option value="nord">Nordic Frost</option>
+                                <option value="light">Clean Daylight</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
                 {/* Cloudflare Tunnel */}
                 <div className="settings-card glass-panel">
                     <div className="card-header">
@@ -1076,7 +1107,7 @@ const SystemUpdate = () => {
                             }
                             // else: commit hasn't changed yet — service may still be rebuilding
                         }
-                    } catch (e) {
+                    } catch {
                         // Service is restarting — keep polling
                     }
 

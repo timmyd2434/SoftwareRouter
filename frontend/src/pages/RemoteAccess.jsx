@@ -41,11 +41,32 @@ const RemoteAccess = () => {
     const [endpointResult, setEndpointResult] = useState(null);
     const [savingConfig, setSavingConfig] = useState(false);
 
+    // --- Cloudflare DDNS State ---
+    const [ddnsConfig, setDdnsConfig] = useState({
+        enabled: false,
+        provider: 'cloudflare',
+        api_token: '',
+        zone_id: '',
+        record_name: '',
+        proxied: false,
+        ttl: 1,
+        interval_minutes: 5,
+        sync_vpn_endpoint: true,
+        last_ip: '',
+        last_updated: '',
+        last_status: '',
+        last_error: ''
+    });
+    const [savingDdns, setSavingDdns] = useState(false);
+    const [syncingDdns, setSyncingDdns] = useState(false);
+
     useEffect(() => {
         if (activeTab === 'server') {
             fetchClients();
         } else if (activeTab === 'openvpn-server') {
             fetchOvpnServerData();
+        } else if (activeTab === 'ddns') {
+            fetchDDNSConfig();
         } else {
             fetchClientStatus();
             fetchPolicies();
@@ -54,6 +75,62 @@ const RemoteAccess = () => {
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeTab]);
+
+    const fetchDDNSConfig = async () => {
+        try {
+            const res = await authFetch('/api/ddns/config');
+            if (res.ok) {
+                const data = await res.json();
+                setDdnsConfig(data);
+            }
+        } catch (err) {
+            console.error('Failed to load DDNS config', err);
+        }
+    };
+
+    const handleSaveDDNS = async (e) => {
+        e.preventDefault();
+        setSavingDdns(true);
+        setMessage({ type: '', text: '' });
+        try {
+            const res = await authFetch('/api/ddns/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(ddnsConfig)
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setDdnsConfig(data);
+                setMessage({ type: 'success', text: 'Cloudflare DDNS configuration saved.' });
+            } else {
+                setMessage({ type: 'error', text: 'Failed to save DDNS configuration.' });
+            }
+        } catch {
+            setMessage({ type: 'error', text: 'Network error saving DDNS configuration.' });
+        } finally {
+            setSavingDdns(false);
+        }
+    };
+
+    const handleSyncDDNS = async () => {
+        setSyncingDdns(true);
+        setMessage({ type: '', text: '' });
+        try {
+            const res = await authFetch('/api/ddns/sync', { method: 'POST' });
+            const data = await res.json();
+            if (res.ok) {
+                setDdnsConfig(data);
+                setMessage({ type: 'success', text: `DDNS synced! Record ${data.record_name} -> ${data.last_ip}` });
+            } else {
+                setMessage({ type: 'error', text: data.message || 'DDNS sync failed.' });
+                fetchDDNSConfig();
+            }
+        } catch {
+            setMessage({ type: 'error', text: 'Network error syncing DDNS.' });
+        } finally {
+            setSyncingDdns(false);
+        }
+    };
 
     // --- OpenVPN Server Handlers ---
     const fetchOvpnServerData = async () => {
@@ -386,6 +463,12 @@ const RemoteAccess = () => {
                 >
                     <Globe size={18} /> OpenVPN Client
                 </button>
+                <button
+                    className={`tab-btn ${activeTab === 'ddns' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('ddns')}
+                >
+                    <RefreshCw size={18} /> Dynamic DNS
+                </button>
             </div>
 
             {message.text && (
@@ -587,7 +670,7 @@ const RemoteAccess = () => {
                         </>
                     )}
                 </div>
-            ) : (
+            ) : activeTab === 'client' ? (
                 // --- CLIENT TAB CONTENT ---
                 <div className="vpn-grid">
                     <div className="vpn-info-section">
@@ -678,6 +761,118 @@ const RemoteAccess = () => {
                                     </button>
                                 </div>
                             ))}
+                        </div>
+                    </div>
+                </div>
+            ) : (
+                // --- DYNAMIC DNS (CLOUDFLARE) TAB CONTENT ---
+                <div className="vpn-grid">
+                    <div className="clients-section glass-panel">
+                        <div className="card-header">
+                            <h3>Cloudflare Dynamic DNS</h3>
+                            <button
+                                type="button"
+                                className="sm-btn"
+                                onClick={handleSyncDDNS}
+                                disabled={syncingDdns}
+                            >
+                                {syncingDdns ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />}
+                                Sync Now
+                            </button>
+                        </div>
+                        <form onSubmit={handleSaveDDNS} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1rem' }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={ddnsConfig.enabled}
+                                    onChange={e => setDdnsConfig({ ...ddnsConfig, enabled: e.target.checked })}
+                                />
+                                <span>Enable automatic Cloudflare DDNS updates</span>
+                            </label>
+                            <div className="input-group">
+                                <label>Record Name (FQDN)</label>
+                                <input
+                                    type="text"
+                                    placeholder="vpn.example.com"
+                                    value={ddnsConfig.record_name}
+                                    onChange={e => setDdnsConfig({ ...ddnsConfig, record_name: e.target.value })}
+                                    required
+                                />
+                            </div>
+                            <div className="input-group">
+                                <label>Cloudflare API Token (Zone:DNS:Edit)</label>
+                                <input
+                                    type="password"
+                                    placeholder="Paste Cloudflare API Token"
+                                    value={ddnsConfig.api_token}
+                                    onChange={e => setDdnsConfig({ ...ddnsConfig, api_token: e.target.value })}
+                                />
+                            </div>
+                            <div className="input-group">
+                                <label>Zone ID (optional — auto-detected from domain)</label>
+                                <input
+                                    type="text"
+                                    placeholder="Leave blank to auto-resolve"
+                                    value={ddnsConfig.zone_id}
+                                    onChange={e => setDdnsConfig({ ...ddnsConfig, zone_id: e.target.value })}
+                                />
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                <div className="input-group">
+                                    <label>Check Interval (minutes)</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="1440"
+                                        value={ddnsConfig.interval_minutes}
+                                        onChange={e => setDdnsConfig({ ...ddnsConfig, interval_minutes: parseInt(e.target.value, 10) || 5 })}
+                                    />
+                                </div>
+                                <div className="input-group">
+                                    <label>TTL (1 = Auto)</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="86400"
+                                        value={ddnsConfig.ttl}
+                                        onChange={e => setDdnsConfig({ ...ddnsConfig, ttl: parseInt(e.target.value, 10) || 1 })}
+                                    />
+                                </div>
+                            </div>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={ddnsConfig.sync_vpn_endpoint}
+                                    onChange={e => setDdnsConfig({ ...ddnsConfig, sync_vpn_endpoint: e.target.checked })}
+                                />
+                                <span>Use this hostname as the WireGuard / OpenVPN endpoint</span>
+                            </label>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={ddnsConfig.proxied}
+                                    onChange={e => setDdnsConfig({ ...ddnsConfig, proxied: e.target.checked })}
+                                />
+                                <span>Cloudflare Proxied (keep unchecked for UDP WireGuard/OpenVPN)</span>
+                            </label>
+                            <button type="submit" className="primary-btn" disabled={savingDdns}>
+                                {savingDdns ? 'Saving...' : 'Save DDNS Settings'}
+                            </button>
+                        </form>
+                    </div>
+
+                    <div className="info-section glass-panel">
+                        <h3>Sync Status</h3>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '1rem' }}>
+                            <div><strong>Status:</strong> {ddnsConfig.last_status || 'Not synced yet'}</div>
+                            <div><strong>Current Public IP:</strong> {ddnsConfig.last_ip || '---'}</div>
+                            <div><strong>Last Updated:</strong> {ddnsConfig.last_updated || '---'}</div>
+                            <div><strong>Resolved Zone ID:</strong> {ddnsConfig.zone_id || 'Auto'}</div>
+                            {ddnsConfig.last_error && (
+                                <div className="status-banner error">
+                                    <AlertCircle size={16} /> {ddnsConfig.last_error}
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>

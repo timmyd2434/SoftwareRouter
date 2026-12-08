@@ -1,6 +1,6 @@
 /* Sidebar.css */
 .sidebar {
-    width: 260px;
+    width: 270px;
     height: 100vh;
     background-color: var(--bg-panel);
     border-right: 1px solid var(--glass-border);
@@ -14,12 +14,13 @@
 }
 
 .sidebar-header {
-    height: 70px;
+    height: 66px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 0 var(--space-6);
     border-bottom: 1px solid var(--glass-border);
+    flex-shrink: 0;
 }
 
 .logo-area {
@@ -39,23 +40,135 @@
     justify-content: center;
     font-weight: 700;
     font-size: 14px;
+    box-shadow: var(--shadow-glow);
 }
 
 .logo-text {
-    font-size: 1.25rem;
+    font-size: 1.2rem;
     font-weight: 700;
     letter-spacing: -0.025em;
 }
 
+/* Quick-Jump Search Bar */
+.sidebar-search {
+    margin: var(--space-3) var(--space-4) var(--space-1);
+    padding: 0.45rem 0.65rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    transition: border-color 0.2s, box-shadow 0.2s;
+    flex-shrink: 0;
+}
+
+.sidebar-search:focus-within {
+    border-color: rgba(99, 102, 241, 0.6);
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15);
+}
+
+.sidebar-search-icon {
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.sidebar-search-input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text-main);
+    font-size: 0.84rem;
+}
+
+.sidebar-search-input::placeholder {
+    color: var(--text-muted);
+}
+
+.sidebar-search-kbd {
+    font-size: 0.7rem;
+    padding: 0.1rem 0.35rem;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.sidebar-search-clear {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 2px;
+    display: flex;
+    align-items: center;
+}
+
+.sidebar-search-clear:hover {
+    color: var(--text-main);
+}
+
 .sidebar-nav {
     flex: 1;
-    padding: var(--space-6) var(--space-4);
+    padding: var(--space-3) var(--space-3) var(--space-6);
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--space-3);
     overflow-y: auto;
     min-height: 0;
-    /* Important for flex scrolling */
+}
+
+.sidebar-empty {
+    padding: var(--space-6) var(--space-4);
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+/* Collapsible Groups */
+.nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.nav-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.35rem 0.75rem;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+    transition: color 0.15s;
+}
+
+.nav-group-header:hover {
+    color: var(--text-main);
+}
+
+.nav-group-chevron {
+    transition: transform 0.2s ease;
+    transform: rotate(-90deg);
+    opacity: 0.7;
+}
+
+.nav-group-chevron.expanded {
+    transform: rotate(0deg);
+}
+
+.nav-group-items {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
 }
 
 /* Sidebar Scrollbar */
@@ -79,39 +192,41 @@
 .nav-item {
     display: flex;
     align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
+    gap: 0.65rem;
+    padding: 0.5rem 0.75rem;
     border-radius: var(--radius-md);
     color: var(--text-muted);
-    transition: all 0.2s ease;
+    transition: all 0.18s ease;
     font-weight: 500;
+    font-size: 0.88rem;
+    text-decoration: none;
 }
 
 .nav-item:hover {
-    background-color: rgba(255, 255, 255, 0.03);
+    background-color: rgba(255, 255, 255, 0.04);
     color: var(--text-main);
 }
 
 .nav-item.active {
-    background: rgba(99, 102, 241, 0.1);
-    /* Primary with low opacity */
-    color: var(--primary);
-    box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.2);
+    background: rgba(99, 102, 241, 0.14);
+    color: #a5b4fc;
+    box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.3), 0 4px 12px rgba(99, 102, 241, 0.12);
 }
 
 .nav-icon {
     opacity: 0.8;
+    flex-shrink: 0;
 }
 
 .nav-item.external {
     position: relative;
-    border: 1px dashed rgba(99, 102, 241, 0.2);
-    margin-top: var(--space-4);
+    border: 1px dashed rgba(99, 102, 241, 0.25);
+    margin-top: var(--space-2);
 }
 
 .external-indicator {
     margin-left: auto;
-    opacity: 0.4;
+    opacity: 0.45;
     transition: opacity 0.2s;
 }
 
@@ -121,14 +236,16 @@
 
 .nav-item.active .nav-icon {
     opacity: 1;
+    color: var(--primary);
 }
 
 .sidebar-footer {
-    padding: var(--space-4) var(--space-6);
+    padding: var(--space-3) var(--space-5);
     border-top: 1px solid var(--glass-border);
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--space-3);
+    flex-shrink: 0;
 }
 
 .logout-btn {
@@ -136,13 +253,12 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    padding: var(--space-2) var(--space-1);
+    padding: var(--space-2) var(--space-2);
     background: none;
     border: none;
     color: #ef4444;
-    /* Alert Red */
     cursor: pointer;
-    font-size: 0.95rem;
+    font-size: 0.9rem;
     font-weight: 600;
     transition: all 0.2s;
     border-radius: var(--radius-md);
@@ -150,22 +266,21 @@
 
 .logout-btn:hover {
     background: rgba(239, 68, 68, 0.1);
-    padding-left: var(--space-2);
 }
 
 .status-indicator {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    font-size: 0.825rem;
+    font-size: 0.78rem;
     color: var(--text-muted);
-    letter-spacing: 0.02em;
+    letter-spacing: 0.03em;
     text-transform: uppercase;
 }
 
 .status-indicator.online .dot {
     background-color: var(--success);
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.4);
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
 }
 
 .dot {
@@ -180,10 +295,9 @@
     border: none;
     color: var(--text-muted);
     display: none;
-    /* Hidden by default on desktop */
+    cursor: pointer;
 }
 
-/* Mobile Responsiveness */
 @media (max-width: 768px) {
     .sidebar {
         transform: translateX(-100%);
@@ -191,7 +305,7 @@
 
     .sidebar.open {
         transform: translateX(0);
-        box-shadow: var(--shadow-xl);
+        box-shadow: var(--shadow-lg);
     }
 
     .mobile-close {

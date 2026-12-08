@@ -1,90 +1,64 @@
 package main
 
 import (
-	"log"
 	"net/http"
+
+	"router-backend/internal/errcode"
 )
 
-// Error codes for user-facing errors
+// Error codes for user-facing errors (re-exported from internal/errcode).
 const (
-	// Authentication errors (AUTH001-AUTH099)
-	ErrAuthInvalidCredentials = "AUTH001"
-	ErrAuthTokenInvalid       = "AUTH002"
-	ErrAuthTokenExpired       = "AUTH003"
-	ErrAuthRateLimited        = "AUTH004"
+	ErrAuthInvalidCredentials = errcode.ErrAuthInvalidCredentials
+	ErrAuthTokenInvalid       = errcode.ErrAuthTokenInvalid
+	ErrAuthTokenExpired       = errcode.ErrAuthTokenExpired
+	ErrAuthRateLimited        = errcode.ErrAuthRateLimited
 
-	// Firewall errors (FW001-FW099)
-	ErrFirewallAddFailed    = "FW001"
-	ErrFirewallDeleteFailed = "FW002"
-	ErrFirewallInvalidRule  = "FW003"
-	ErrFirewallListFailed   = "FW004"
+	ErrFirewallAddFailed    = errcode.ErrFirewallAddFailed
+	ErrFirewallDeleteFailed = errcode.ErrFirewallDeleteFailed
+	ErrFirewallInvalidRule  = errcode.ErrFirewallInvalidRule
+	ErrFirewallListFailed   = errcode.ErrFirewallListFailed
 
-	// Interface errors (IF001-IF099)
-	ErrInterfaceNotFound     = "IF001"
-	ErrInterfaceCreateFailed = "IF002"
-	ErrInterfaceDeleteFailed = "IF003"
-	ErrInterfaceConfigFailed = "IF004"
+	ErrInterfaceNotFound     = errcode.ErrInterfaceNotFound
+	ErrInterfaceCreateFailed = errcode.ErrInterfaceCreateFailed
+	ErrInterfaceDeleteFailed = errcode.ErrInterfaceDeleteFailed
+	ErrInterfaceConfigFailed = errcode.ErrInterfaceConfigFailed
 
-	// Network/NAT errors (NET001-NET099)
-	ErrNetworkInvalidIP        = "NET001"
-	ErrNetworkPortInvalid      = "NET002"
-	ErrNetworkRuleAddFailed    = "NET003"
-	ErrNetworkRuleDeleteFailed = "NET004"
+	ErrNetworkInvalidIP        = errcode.ErrNetworkInvalidIP
+	ErrNetworkPortInvalid      = errcode.ErrNetworkPortInvalid
+	ErrNetworkRuleAddFailed    = errcode.ErrNetworkRuleAddFailed
+	ErrNetworkRuleDeleteFailed = errcode.ErrNetworkRuleDeleteFailed
 
-	// DHCP errors (DHCP001-DHCP099)
-	ErrDHCPConfigFailed = "DHCP001"
-	ErrDHCPInvalidRange = "DHCP002"
-	ErrDHCPSaveFailed   = "DHCP003"
+	ErrDHCPConfigFailed = errcode.ErrDHCPConfigFailed
+	ErrDHCPInvalidRange = errcode.ErrDHCPInvalidRange
+	ErrDHCPSaveFailed   = errcode.ErrDHCPSaveFailed
 
-	// System errors (SYS001-SYS099)
-	ErrSystemConfigLoad     = "SYS001"
-	ErrSystemConfigSave     = "SYS002"
-	ErrSystemBackupFailed   = "SYS003"
-	ErrSystemRestoreFailed  = "SYS004"
-	ErrSystemServiceControl = "SYS005"
+	ErrSystemConfigLoad     = errcode.ErrSystemConfigLoad
+	ErrSystemConfigSave     = errcode.ErrSystemConfigSave
+	ErrSystemBackupFailed   = errcode.ErrSystemBackupFailed
+	ErrSystemRestoreFailed  = errcode.ErrSystemRestoreFailed
+	ErrSystemServiceControl = errcode.ErrSystemServiceControl
 
-	// VPN errors (VPN001-VPN099)
-	ErrVPNConfigInvalid = "VPN001"
-	ErrVPNControlFailed = "VPN002"
-	ErrVPNCreateFailed  = "VPN003"
+	ErrVPNConfigInvalid = errcode.ErrVPNConfigInvalid
+	ErrVPNControlFailed = errcode.ErrVPNControlFailed
+	ErrVPNCreateFailed  = errcode.ErrVPNCreateFailed
 
-	// Generic errors (GEN001-GEN099)
-	ErrGenericInvalidRequest = "GEN001"
-	ErrGenericInternalError  = "GEN002"
-	ErrGenericNotFound       = "GEN003"
-	ErrGenericForbidden      = "GEN004"
+	ErrGenericInvalidRequest = errcode.ErrGenericInvalidRequest
+	ErrGenericInternalError  = errcode.ErrGenericInternalError
+	ErrGenericNotFound       = errcode.ErrGenericNotFound
+	ErrGenericForbidden      = errcode.ErrGenericForbidden
 )
 
-// SanitizedError creates a user-facing error message with error code
-type SanitizedError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
+// SanitizedError is an alias for errcode.SanitizedError.
+type SanitizedError = errcode.SanitizedError
 
-// newSanitizedError creates a sanitized error response
 func newSanitizedError(code, userMessage string) SanitizedError {
-	return SanitizedError{
-		Code:    code,
-		Message: userMessage,
-	}
+	return errcode.New(code, userMessage)
 }
 
-// respondWithError sends a sanitized error response
 func respondWithError(w http.ResponseWriter, code string, userMessage string, httpStatus int, internalError error) {
-	// Log internal error for debugging
-	if internalError != nil {
-		log.Printf("[ERROR %s] %s: %v", code, userMessage, internalError)
-	} else {
-		log.Printf("[ERROR %s] %s", code, userMessage)
-	}
-
-	// Send sanitized error to client
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(httpStatus)
-	writeJSON(w, newSanitizedError(code, userMessage))
+	errcode.Respond(w, code, userMessage, httpStatus, internalError)
 }
 
-// Common error responses
 func respondAuthError(w http.ResponseWriter, message string, internalErr error) {
 	respondWithError(w, ErrAuthInvalidCredentials, message, http.StatusUnauthorized, internalErr)
 }

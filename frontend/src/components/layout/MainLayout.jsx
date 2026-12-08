@@ -11,6 +11,7 @@ const MainLayout = ({ children, onLogout }) => {
     const [showAlerts, setShowAlerts] = useState(false);
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [provisioning, setProvisioning] = useState(false);
+    const [netCheckpoint, setNetCheckpoint] = useState(null);
     const currentUser = localStorage.getItem('sr_user') || 'Admin';
     const navigate = useNavigate();
 
@@ -20,6 +21,41 @@ const MainLayout = ({ children, onLogout }) => {
             .then(d => setProvisioning(!!(d && d.provisioning_mode)))
             .catch(() => {});
     }, []);
+
+    useEffect(() => {
+        const fetchCheckpoint = () => {
+            authFetch('/api/network/checkpoint')
+                .then(r => (r.ok ? r.json() : null))
+                .then(d => setNetCheckpoint(d && d.pending ? d : null))
+                .catch(() => {});
+        };
+        fetchCheckpoint();
+        window.addEventListener('sr-network-checkpoint', fetchCheckpoint);
+        const timer = setInterval(() => {
+            setNetCheckpoint(prev => {
+                if (!prev || !prev.pending) return null;
+                if (prev.seconds_remaining <= 1) return null;
+                return { ...prev, seconds_remaining: prev.seconds_remaining - 1 };
+            });
+        }, 1000);
+        return () => {
+            window.removeEventListener('sr-network-checkpoint', fetchCheckpoint);
+            clearInterval(timer);
+        };
+    }, []);
+
+    const confirmNetCheckpoint = async () => {
+        const res = await authFetch('/api/network/confirm', { method: 'POST' });
+        if (res.ok) setNetCheckpoint(null);
+    };
+
+    const rollbackNetCheckpoint = async () => {
+        const res = await authFetch('/api/network/rollback', { method: 'POST' });
+        if (res.ok) {
+            setNetCheckpoint(null);
+            window.location.reload();
+        }
+    };
 
     const lockDownNow = async () => {
         const res = await authFetch('/api/system/lockdown', { method: 'POST', body: JSON.stringify({}) });
@@ -122,6 +158,18 @@ const MainLayout = ({ children, onLogout }) => {
                 </header>
 
                 <div className="content-area">
+                    {netCheckpoint && netCheckpoint.pending && (
+                        <div className="alert alert-info d-flex justify-content-between align-items-center" role="alert">
+                            <span>
+                                <strong>Network Rollback Guard ({netCheckpoint.seconds_remaining}s):</strong>{' '}
+                                {netCheckpoint.description || 'Confirm your network changes or they will auto-revert.'}
+                            </span>
+                            <div className="d-flex gap-2 ms-3">
+                                <button className="btn btn-sm btn-success" onClick={confirmNetCheckpoint}>Confirm</button>
+                                <button className="btn btn-sm btn-outline-danger" onClick={rollbackNetCheckpoint}>Rollback Now</button>
+                            </div>
+                        </div>
+                    )}
                     {provisioning && (
                         <div className="alert alert-warning d-flex justify-content-between align-items-center" role="alert">
                             <span>

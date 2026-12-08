@@ -55,6 +55,7 @@ var allowedCommands = map[string]bool{
 	"./update.sh":     true, // System update script
 	"update.sh":       true, // System update script
 	"systemd-run":     true, // Systemd transient service runner (for updates)
+	"tcpdump":         true, // Scoped packet capture for diagnostics
 }
 
 // commandExecutionLog stores recent command executions for debugging

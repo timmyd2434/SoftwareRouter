@@ -1,6 +1,6 @@
 # Device access across networks: design draft
 
-Status: **milestone 1 is built** (`device-access-m1`, with keep-address adoption fix); milestone 2 is planned and agreed for design.
+Status: **Roku (including Private Listening & WoL) and Google Cast/Home support are implemented**; Alexa local behavior remains unimplemented/under research.
 
 ## 1. Goal
 

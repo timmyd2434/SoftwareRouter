@@ -12,10 +12,25 @@ A modern, high-performance web-based router management interface built with **Re
 - **Ad-Blocking**: Native support and management for **AdGuard Home** and **Pi-hole**.
 
 ### Network & Interfaces
-- **VLAN Management**: Create and manage 802.1Q VLANs on physical interfaces.
-- **L3 Configuration**: Dynamic IP/CIDR assignment and interface state (Up/Down) control.
-- **Smart Labeling**: Organize ports as WAN, LAN, DMZ, or Trunk with custom descriptions.
-- **Live Monitoring**: Real-time traffic stats, interface status, and connection tracking.
+- **VLANs, Bridges & Link Bonding**: Create and manage 802.1Q VLANs, Linux bridges, and LACP/active-backup bonds with reboot persistence.
+- **Routing & Multi-WAN**: Static routes, dynamic routing (BGP/OSPF via FRR), and Multi-WAN failover/load-balancing.
+- **Traffic Control (QoS) & IPv6 RA**: Bandwidth shaping/SQM and IPv6 SLAAC (`radvd`) configuration.
+- **Smart Labeling & Guest/IoT Isolation**: Organize ports as WAN, LAN, DMZ, Guest, IoT, or Trunk, with automatic default-drop isolation and per-network exceptions.
+- **Device Access**: Cross-VLAN mDNS/SSDP discovery and scoped firewall rules for Roku (ECP, Private Listening, WoL) and Google Cast/Home devices.
+- **Live Monitoring**: Real-time traffic stats, per-device bandwidth, active connection tracking, and Wake-on-LAN.
+
+### VPN, Security & Access Control
+- **WireGuard & OpenVPN**: Built-in WireGuard server + client management (QR codes, auto-allocated IPs) and OpenVPN server/client with Policy-Based Routing (PBR).
+- **GeoBlocking, Parental Controls & Scheduling**: Country IP-list blocking, device schedules, and time-based firewall rules.
+- **Privilege Separation**: Root-only `softrouter-privhelper` Unix socket daemon with strict argument/path policies and non-root cutover support ([docs/NONROOT_CUTOVER.md](./docs/NONROOT_CUTOVER.md)).
+- **Hardened Sessions & Backups**: HttpOnly session cookies, CSRF protection, per-IP rate limiting, Argon2id-encrypted backups, and daily-rotated JSON audit logs.
+
+### Documentation
+All guides live in [`./docs/`](./docs/README.md):
+- [Security & Hardening](./docs/SECURITY.md) | [Hardening Notes](./docs/HARDENING.md) | [Non-Root Cutover](./docs/NONROOT_CUTOVER.md)
+- [Guest / IoT Networks](./docs/GUEST_NETWORK.md) | [Device Access](./docs/DEVICE_ACCESS.md)
+- [HTTPS / TLS Setup](./docs/HTTPS_SETUP.md) | [Fail2Ban Setup](./docs/FAIL2BAN_SETUP.md)
+- [FAQ](./docs/FAQ.md) | [Troubleshooting](./docs/TROUBLESHOOTING.md) | [Update Guide](./docs/README_UPDATE.md)
 
 ### System Management
 - **Service Governance**: Unified dashboard to Start/Stop/Restart critical services (dnsmasq, WireGuard, OpenVPN, etc.).

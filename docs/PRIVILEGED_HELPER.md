@@ -12,12 +12,15 @@ that listens on a Unix socket, `/run/softrouter-priv/priv.sock` (directory `root
   with content checks (for example it rejects WireGuard hooks other than the scoped masquerade
   rule, dnsmasq script directives, and OpenVPN plugin/script directives).
 
-## Status: nothing changes until you enable it
+## Current status
 
-The service unit is installed by `install.sh` and `update.sh` but **not enabled**. The backend
-still runs as root, and it only uses the helper when the socket exists. If the helper is stopped
-or unreachable the backend runs commands itself, exactly as before. The helper only starts to
-reduce risk once the backend itself runs as an unprivileged user (a later stage).
+All root-interpreted system configs (`/etc/nftables.conf`, `/etc/dnsmasq.d/*`, `/etc/wireguard/wg0.conf`,
+`/etc/frr/frr.conf`, `/etc/unbound/unbound.conf.d/softrouter.conf`, and `/sys` bonding settings) now
+route through `writeRootConfig` / `removeManagedFile` in `backend/priv_config.go`, using the helper
+whenever the backend runs without root.
+
+The service unit is installed by `install.sh` and `update.sh`. See [NONROOT_CUTOVER.md](./NONROOT_CUTOVER.md)
+for switching `softrouter.service` to run as the unprivileged `softrouter` user.
 
 ## Trying it
 
@@ -32,10 +35,7 @@ To go back: `sudo systemctl disable --now softrouter-privhelper`.
 
 The update script stops and restarts the helper around binary replacement when it is enabled.
 
-## Not done yet
+## Remaining work
 
-* File writes the backend does directly (for example `/etc/nftables.conf`, dnsmasq config, bonding
-  settings under `/sys`) do not use the helper yet; that is the inventory step before the backend
-  can drop root.
 * The helper unit has no sandboxing directives yet, because the commands it runs need broad
-  access. They can be added after the backend is unprivileged.
+  access. They can be tightened incrementally as the command policy is narrowed further.

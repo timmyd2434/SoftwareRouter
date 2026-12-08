@@ -58,6 +58,7 @@ func init() {
 		"update.sh":       policyUpdateScript,
 		"./update.sh":     policyUpdateScript,
 		"systemd-run":     policySystemdRun,
+		"tcpdump":         policyTcpdump,
 	}
 }
 
@@ -698,4 +699,45 @@ func policySystemdRun(args []string) error {
 		return fmt.Errorf("update.sh arguments are not permitted")
 	}
 	return nil
+}
+
+// policyTcpdump allows only bounded packet captures written to stdout (-w -)
+// on a valid interface, with at most a simple safe BPF filter.
+func policyTcpdump(args []string) error {
+	// Expected: -i <iface> -c <1..500> -nn -s 1500 -w - [filter...]
+	if len(args) < 9 || len(args) > 11 {
+		return fmt.Errorf("tcpdump argument count not permitted")
+	}
+	if args[0] != "-i" || !isValidInterfaceName(args[1]) {
+		return fmt.Errorf("tcpdump invalid interface")
+	}
+	if args[2] != "-c" {
+		return fmt.Errorf("tcpdump packet count required")
+	}
+	c, err := strconv.Atoi(args[3])
+	if err != nil || c < 1 || c > 500 {
+		return fmt.Errorf("tcpdump packet count must be 1..500")
+	}
+	if args[4] != "-nn" || args[5] != "-s" || args[6] != "1500" || args[7] != "-w" || args[8] != "-" {
+		return fmt.Errorf("tcpdump flags must be -nn -s 1500 -w -")
+	}
+	tail := args[9:]
+	switch len(tail) {
+	case 0:
+		return nil
+	case 1:
+		switch tail[0] {
+		case "tcp", "udp", "icmp", "arp":
+			return nil
+		}
+	case 2:
+		if tail[0] == "port" {
+			if p, err := strconv.Atoi(tail[1]); err == nil && p >= 1 && p <= 65535 {
+				return nil
+			}
+		} else if tail[0] == "host" && net.ParseIP(tail[1]) != nil {
+			return nil
+		}
+	}
+	return fmt.Errorf("tcpdump filter not permitted")
 }

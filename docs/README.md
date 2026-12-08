@@ -1,153 +1,52 @@
 # SoftRouter Documentation Index
 
-Welcome to the SoftRouter documentation! This directory contains guides and references for installation, configuration, security, and troubleshooting.
+Welcome to the SoftRouter documentation! All project guides and references live in `./docs/` (with [README.md](../README.md) at the repository root).
 
 ---
 
-## 📚 Core Documentation
+## Core Documentation
 
-### [Main README](../README.md)
-Complete overview of SoftRouter features, installation, and quick start guide.
-- Features overview
-- Installation instructions
-- Post-installation configuration
-- Project structure
-
-### [FAQ - Frequently Asked Questions](FAQ.md)
-Answers to common questions about SoftRouter.
-- Installation & Setup
-- Network Configuration
-- Security Features  
-- VPN Configuration
-- Ad-Blocking & DNS
-- Backup & Restore
-- Updates & Maintenance
-
-### [Troubleshooting Guide](TROUBLESHOOTING.md)
-Step-by-step solutions for common issues.
-- Authentication problems
-- Network issues
-- Configuration problems
-- Performance optimization
-- Build & update errors
+- **[Main README](../README.md)** — Feature overview, installation, and quick start.
+- **[FAQ](FAQ.md)** — Common questions on setup, networking, VPN, DNS, backups, and updates.
+- **[Troubleshooting Guide](TROUBLESHOOTING.md)** — Solutions for auth, network, DNS port 53, performance, and build issues.
 
 ---
 
-## 🔒 Security Documentation
+## Security & Hardening
 
-### [SECURITY.md](../SECURITY.md)
-Security features, best practices, and vulnerability reporting.
-- Security architecture
-- Audit logging
-- Session management
-- Vulnerability disclosure
-
----
-
-## 📖 Setup Guides
-
-### [HTTPS/TLS Setup](HTTPS_SETUP.md)
-Configure SSL/TLS encryption for secure web access.
-- Self-signed certificates
-- Let's Encrypt integration
-- Certificate management
-
-### [TLS Setup](TLS_SETUP.md)
-Additional TLS configuration and advanced options.
-
-### [Fail2Ban Setup](FAIL2BAN_SETUP.md)
-Configure brute-force protection and IP banning.
-- Installation
-- Configuration
-- Integration with SoftRouter
+- **[Security & Hardening Guide](SECURITY.md)** — Multi-layered security overview (Suricata, CrowdSec, Fail2Ban, TLS).
+- **[Hardening Changes](HARDENING.md)** — Debian 13 (Trixie) hardening, provisioning lockdown, Argon2id backups, and command policies.
+- **[Privileged Helper](PRIVILEGED_HELPER.md)** — Root-only `softrouter-privhelper.service` Unix socket daemon and policy validation.
+- **[Non-Root Cutover](NONROOT_CUTOVER.md)** — Switching `softrouter.service` to run as the unprivileged `softrouter` user.
+- **[HTTPS/TLS Setup](HTTPS_SETUP.md)** & **[TLS Setup](TLS_SETUP.md)** — SSL/TLS encryption and certificate management.
+- **[Fail2Ban Setup](FAIL2BAN_SETUP.md)** — Brute-force protection and IP banning.
 
 ---
 
-## 🔄 Update & Maintenance
+## Networking & Access Guides
 
-### [Update Guide](../README_UPDATE.md)
-How to update SoftRouter while preserving configuration.
-- Automatic updates via script
-- Manual update process
-- Troubleshooting updates
-- Backup & restore during updates
+- **[Guest / IoT Network Isolation](GUEST_NETWORK.md)** — Isolated VLAN/interface rules, exceptions, and DNS/DoT/DoH controls.
+- **[Device Access](DEVICE_ACCESS.md)** — Cross-VLAN device registration and automatic DHCP reservations.
+- **[Device Access Design](DEVICE_ACCESS_DESIGN.md)** — Architecture and protocol notes (Roku ECP/Private Listening, Google Cast, Alexa).
 
 ---
 
-## 🏗️ For Developers
+## Update & Maintenance
 
-### [Frontend README](../frontend/README.md)
-Frontend development setup and architecture.
-- React + Vite stack
-- Development server
-- Build process
-
-### Backend Reference
-Backend code is organized in modular handlers:
-- `auth_handlers.go` - Authentication & security
-- `config_handlers.go` - Configuration management
-- `interface_handlers.go` - Network interfaces & VLANs
-- `vpn_handlers.go` - VPN client management
-- `main.go` - Core server & routing
+- **[Update Guide](README_UPDATE.md)** — Updating SoftRouter via `update.sh` or manually while preserving configuration.
 
 ---
 
-## 🆘 Quick Help
+## For Developers
 
-**Can't access web interface?**
-→ See [Troubleshooting Guide](TROUBLESHOOTING.md#web-interface-not-loading)
-
-**Installation failed?**
-→ See [FAQ - Installation](FAQ.md#installation--setup)
-
-**Forgot password?**
-→ See [Troubleshooting Guide](TROUBLESHOOTING.md#cannot-login--authentication-fails)
-
-**Port 53 conflict?**
-→ See [Troubleshooting Guide](TROUBLESHOOTING.md#port-53-conflict-dns)
+- **[Frontend README](../frontend/README.md)** — React + Vite development setup and build process.
+- **Backend**: Modular Go API server in `backend/` (handlers, `privhelper`, `nftables`, VPN, DHCP/DNS, and unit tests).
 
 ---
 
-## 📝 Contributing to Documentation
+## Quick Help
 
-Found an issue or want to improve the docs?
-
-1. Fork the repository
-2. Edit markdown files in `/docs`
-3. Submit a pull request
-
-### Documentation Standards
-- Use clear, concise language
-- Include code examples where relevant
-- Add cross-references to related docs
-- Test all commands before documenting
-
----
-
-## 🔗 External Resources
-
-- **GitHub Repository**: https://github.com/timmyd2434/SoftwareRouter
-- **Issue Tracker**: https://github.com/timmyd2434/SoftwareRouter/issues
-- **Releases**: https://github.com/timmyd2434/SoftwareRouter/releases
-
----
-
-## 📊 Documentation Coverage
-
-| Topic | Documentation | Status |
-|-------|---------------|--------|
-| Installation | README.md, FAQ.md | ✅ Complete |
-| Configuration | README.md, FAQ.md | ✅ Complete |
-| Security | SECURITY.md, FAQ.md | ✅ Complete |
-| HTTPS/TLS | HTTPS_SETUP.md, TLS_SETUP.md | ✅ Complete |
-| Troubleshooting | TROUBLESHOOTING.md | ✅ Complete |
-| Updates | README_UPDATE.md | ✅ Complete |
-| Network Setup | FAQ.md, TROUBLESHOOTING.md | ✅ Complete |
-| VPN | FAQ.md | ✅ Complete |
-| Development | frontend/README.md | ✅ Complete |
-| Fail2Ban | FAIL2BAN_SETUP.md | ✅ Complete |
-
----
-
-**Last Updated**: February 2026  
-**Version**: Current (Dev branch)
+- **Can't access web interface?** → [Troubleshooting Guide](TROUBLESHOOTING.md#web-interface-not-loading)
+- **Installation failed?** → [FAQ - Installation](FAQ.md#installation--setup)
+- **Forgot password?** → [Troubleshooting Guide](TROUBLESHOOTING.md#cannot-login--authentication-fails)
+- **Port 53 conflict?** → [Troubleshooting Guide](TROUBLESHOOTING.md#port-53-conflict-dns)

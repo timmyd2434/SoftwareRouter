@@ -240,6 +240,51 @@ func applyCloudflareConfig(cfg Config) error {
 	return nil
 }
 
+const unboundDropInPath = "/etc/unbound/unbound.conf.d/softrouter.conf"
+
+// buildUnboundDropIn generates an Unbound configuration drop-in. When loopbackPort > 0
+// (e.g. 5335), Unbound binds only to 127.0.0.1:<loopbackPort> so AdGuard Home or Pi-hole
+// can bind port 53 and forward upstream queries to Unbound without a port conflict.
+func buildUnboundDropIn(cfg Config, loopbackPort int) string {
+	var sb strings.Builder
+	sb.WriteString("# Configured by SoftRouter\nserver:\n")
+	if loopbackPort > 0 {
+		sb.WriteString(fmt.Sprintf("    interface: 127.0.0.1\n    port: %d\n", loopbackPort))
+		sb.WriteString("    access-control: 127.0.0.0/8 allow\n")
+	}
+	sb.WriteString("    do-ip4: yes\n    do-udp: yes\n    do-tcp: yes\n")
+	sb.WriteString("    hide-identity: yes\n    hide-version: yes\n    harden-glue: yes\n    harden-dnssec-stripped: yes\n")
+
+	if cfg.DNSPrivacy.Enabled {
+		var upstreams []string
+		switch cfg.DNSPrivacy.Provider {
+		case "quad9":
+			upstreams = []string{"9.9.9.9@853#dns.quad9.net", "149.112.112.112@853#dns.quad9.net"}
+		case "google":
+			upstreams = []string{"8.8.8.8@853#dns.google", "8.8.4.4@853#dns.google"}
+		default:
+			upstreams = []string{"1.1.1.1@853#cloudflare-dns.com", "1.0.0.1@853#cloudflare-dns.com"}
+		}
+		sb.WriteString("\nforward-zone:\n    name: \".\"\n    forward-tls-upstream: yes\n")
+		for _, addr := range upstreams {
+			sb.WriteString(fmt.Sprintf("    forward-addr: %s\n", addr))
+		}
+	}
+	return sb.String()
+}
+
+func configureUnboundChaining(cfg Config, loopbackPort int) {
+	if err := mkdirManagedDir("/etc/unbound/unbound.conf.d", 0755); err != nil {
+		log.Printf("[WARN] Failed to ensure /etc/unbound/unbound.conf.d: %v", err)
+	}
+	content := buildUnboundDropIn(cfg, loopbackPort)
+	if err := writeRootConfig(unboundDropInPath, []byte(content), 0644); err != nil {
+		log.Printf("[WARN] Failed to write Unbound drop-in: %v", err)
+	}
+	runPrivileged("systemctl", "enable", "unbound")
+	runPrivileged("systemctl", "restart", "unbound")
+}
+
 func applyAdBlockerConfig(cfg Config) error {
 	const adguardCompatFile = "/etc/dnsmasq.d/adguard-compat.conf"
 
@@ -250,9 +295,8 @@ func applyAdBlockerConfig(cfg Config) error {
 		// Stop external adblockers
 		runPrivileged("systemctl", "stop", "AdGuardHome")
 
-		// Ensure standard DNS and DHCP services are running
-		runPrivileged("systemctl", "enable", "unbound")
-		runPrivileged("systemctl", "start", "unbound")
+		// Restore Unbound on standard port 53 (with optional DoT forwarding)
+		configureUnboundChaining(cfg, 0)
 		runPrivileged("systemctl", "enable", "dnsmasq")
 		runPrivileged("systemctl", "restart", "dnsmasq")
 		return nil
@@ -263,8 +307,8 @@ func applyAdBlockerConfig(cfg Config) error {
 		compatContent := "# Configured by SoftRouter: DHCP-only mode (AdGuard Home handles port 53 DNS)\nport=0\n"
 		writeRootConfig(adguardCompatFile, []byte(compatContent), 0644)
 
-		// Stop unbound (conflicts with AdGuard on port 53)
-		runPrivileged("systemctl", "stop", "unbound")
+		// Run Unbound on 127.0.0.1:5335 so AdGuard Home can chain upstream to it
+		configureUnboundChaining(cfg, 5335)
 
 		// Start AdGuard Home
 		runPrivileged("systemctl", "enable", "AdGuardHome")
@@ -280,7 +324,8 @@ func applyAdBlockerConfig(cfg Config) error {
 		compatContent := "# Configured by SoftRouter: DHCP-only mode (Pi-hole handles port 53 DNS)\nport=0\n"
 		writeRootConfig(adguardCompatFile, []byte(compatContent), 0644)
 
-		runPrivileged("systemctl", "stop", "unbound")
+		// Run Unbound on 127.0.0.1:5335 so Pi-hole can chain upstream to it
+		configureUnboundChaining(cfg, 5335)
 
 		_, err := exec.LookPath("pihole")
 		if err != nil {

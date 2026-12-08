@@ -2,9 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
+	"time"
 )
 
 // Validation regex for hostnames/IPs to prevent command injection
@@ -121,4 +126,113 @@ func handleSystemLogs(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, resp)
+}
+
+// handlePacketCapture runs a bounded tcpdump capture and streams the .pcap download.
+func handlePacketCapture(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Interface string `json:"interface"`
+		Count     int    `json:"count"`
+		Filter    string `json:"filter"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		respondInvalidRequest(w, "Invalid capture request")
+		return
+	}
+	if !isValidInterfaceName(req.Interface) {
+		respondInvalidRequest(w, "Invalid interface name")
+		return
+	}
+	if req.Count <= 0 {
+		req.Count = 100
+	}
+	if req.Count > 500 {
+		req.Count = 500
+	}
+
+	args := []string{"-i", req.Interface, "-c", strconv.Itoa(req.Count), "-nn", "-s", "1500", "-w", "-"}
+	if f := strings.TrimSpace(req.Filter); f != "" {
+		parts := strings.Fields(f)
+		switch {
+		case len(parts) == 1 && (parts[0] == "tcp" || parts[0] == "udp" || parts[0] == "icmp" || parts[0] == "arp"):
+			args = append(args, parts[0])
+		case len(parts) == 2 && parts[0] == "port":
+			p, err := strconv.Atoi(parts[1])
+			if err != nil || p < 1 || p > 65535 {
+				respondInvalidRequest(w, "Invalid port filter")
+				return
+			}
+			args = append(args, "port", strconv.Itoa(p))
+		case len(parts) == 2 && parts[0] == "host":
+			if net.ParseIP(parts[1]) == nil {
+				respondInvalidRequest(w, "Invalid host IP filter")
+				return
+			}
+			args = append(args, "host", parts[1])
+		default:
+			respondInvalidRequest(w, "Filter must be tcp, udp, icmp, arp, 'port <1-65535>', or 'host <ip>'")
+			return
+		}
+	}
+
+	pcapBytes, err := runPrivilegedOutput("tcpdump", args...)
+	if err != nil {
+		respondSystemError(w, ErrGenericInternalError, "Packet capture failed (ensure tcpdump is installed)", err)
+		return
+	}
+
+	logAuditEvent(getUsernameFromToken(r), "diagnostics.tcpdump", req.Interface,
+		fmt.Sprintf("{\"count\":%d}", req.Count), getClientIP(r), true)
+
+	w.Header().Set("Content-Type", "application/vnd.tcpdump.pcap")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"capture-%s.pcap\"", req.Interface))
+	_, _ = w.Write(pcapBytes)
+}
+
+// handleLiveLogsStream streams recent journalctl lines over Server-Sent Events (SSE).
+func handleLiveLogsStream(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "Streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+
+	source := r.URL.Query().Get("source")
+	args := []string{"-u", "softrouter", "-n", "50", "--no-pager"}
+	if source == "kernel" {
+		args = []string{"-k", "-n", "50", "-o", "short-unix", "--no-pager"}
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+
+	var lastSnapshot string
+	sendSnapshot := func() {
+		out, err := runPrivilegedCombinedOutput("journalctl", args...)
+		if err != nil {
+			return
+		}
+		text := string(out)
+		if text == lastSnapshot {
+			return
+		}
+		lastSnapshot = text
+		payload, _ := json.Marshal(map[string]string{"logs": text})
+		fmt.Fprintf(w, "data: %s\n\n", payload)
+		flusher.Flush()
+	}
+
+	sendSnapshot()
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+			sendSnapshot()
+		}
+	}
 }

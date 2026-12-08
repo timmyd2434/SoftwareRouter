@@ -13,8 +13,8 @@ SoftRouter includes comprehensive multi-layered security:
 ### **Optional Security Stack** (Recommended for Production)
 - **Suricata** - Signature-based IDS/IPS for threat detection
 - **CrowdSec** - Behavioral analysis and community threat intelligence
-- **Fail2Ban** - Log-based reactive banning (see [Fail2Ban Setup](./docs/FAIL2BAN_SETUP.md))
-- **HTTPS/TLS** - Encrypted web interface (see [TLS Setup](./docs/TLS_SETUP.md))
+- **Fail2Ban** - Log-based reactive banning (see [Fail2Ban Setup](./FAIL2BAN_SETUP.md))
+- **HTTPS/TLS** - Encrypted web interface (see [TLS Setup](./TLS_SETUP.md))
 
 All systems work together to provide defense-in-depth against network threats.
 

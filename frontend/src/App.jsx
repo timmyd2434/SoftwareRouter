@@ -1,40 +1,46 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import MainLayout from './components/layout/MainLayout';
 import { clearCSRFToken } from './apiConfig';
-import Dashboard from './pages/Dashboard';
-import Interfaces from './pages/Interfaces';
-import Firewall from './pages/Firewall';
-import TrafficControl from './pages/TrafficControl';
-import TrafficStats from './pages/TrafficStats';
-import Diagnostics from './pages/Diagnostics';
-import Services from './pages/Services';
-import Traffic from './pages/Traffic';
-import DeviceTraffic from './pages/DeviceTraffic';
-import Security from './pages/Security';
-import ParentalControls from './pages/ParentalControls';
 import Login from './pages/Login';
-import Settings from './pages/Settings';
-import RemoteAccess from './pages/RemoteAccess';
-import DNSAnalytics from './pages/DNSAnalytics';
-import PortForwarding from './pages/PortForwarding';
-import GuestAccess from './pages/GuestAccess';
-import DeviceAccess from './pages/DeviceAccess';
-import Routing from './pages/Routing';
-import MultiWAN from './pages/MultiWAN';
-import DynamicRouting from './pages/DynamicRouting';
-import AuditLogs from './pages/AuditLogs';
-import Clients from './pages/Clients';
-import WakeOnLAN from './pages/WakeOnLAN';
-import GeoBlocking from './pages/GeoBlocking';
-import Bonding from './pages/Bonding';
-import Scheduling from './pages/Scheduling';
-import Notifications from './pages/Notifications';
 import SetupWizard from './components/SetupWizard';
 import './App.css';
 
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Interfaces = lazy(() => import('./pages/Interfaces'));
+const Firewall = lazy(() => import('./pages/Firewall'));
+const TrafficControl = lazy(() => import('./pages/TrafficControl'));
+const TrafficStats = lazy(() => import('./pages/TrafficStats'));
+const Diagnostics = lazy(() => import('./pages/Diagnostics'));
+const Services = lazy(() => import('./pages/Services'));
+const DeviceTraffic = lazy(() => import('./pages/DeviceTraffic'));
+const Security = lazy(() => import('./pages/Security'));
+const ParentalControls = lazy(() => import('./pages/ParentalControls'));
+const Settings = lazy(() => import('./pages/Settings'));
+const RemoteAccess = lazy(() => import('./pages/RemoteAccess'));
+const DNSAnalytics = lazy(() => import('./pages/DNSAnalytics'));
+const PortForwarding = lazy(() => import('./pages/PortForwarding'));
+const GuestAccess = lazy(() => import('./pages/GuestAccess'));
+const DeviceAccess = lazy(() => import('./pages/DeviceAccess'));
+const Routing = lazy(() => import('./pages/Routing'));
+const MultiWAN = lazy(() => import('./pages/MultiWAN'));
+const DynamicRouting = lazy(() => import('./pages/DynamicRouting'));
+const AuditLogs = lazy(() => import('./pages/AuditLogs'));
+const Clients = lazy(() => import('./pages/Clients'));
+const WakeOnLAN = lazy(() => import('./pages/WakeOnLAN'));
+const GeoBlocking = lazy(() => import('./pages/GeoBlocking'));
+const Bonding = lazy(() => import('./pages/Bonding'));
+const Scheduling = lazy(() => import('./pages/Scheduling'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+
 // Tier 4: Session timeout configuration (30 minutes of inactivity)
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+
+const PageLoader = () => (
+  <div style={{ padding: '2rem', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+    Loading...
+  </div>
+);
 
 function App() {
   // null = still probing the cookie session, true/false afterwards
@@ -93,19 +99,17 @@ function App() {
       setLastActivity(Date.now());
     };
 
-    // Add event listeners for activity tracking
     activityEvents.forEach(event => {
       document.addEventListener(event, resetActivity);
     });
 
-    // Check for idle timeout every minute
     const timeoutCheck = setInterval(() => {
       const idleTime = Date.now() - lastActivity;
       if (idleTime > SESSION_TIMEOUT_MS) {
         console.log('Session timed out due to inactivity');
         handleLogout();
       }
-    }, 60000); // Check every minute
+    }, 60000);
 
     return () => {
       activityEvents.forEach(event => {
@@ -143,40 +147,41 @@ function App() {
         show={showWizard}
         onComplete={() => {
           setShowWizard(false);
-          // Optionally reload to apply new firewall rules
           window.location.reload();
         }}
       />
       <MainLayout onLogout={handleLogout}>
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/clients" element={<Clients />} />
-          <Route path="/interfaces" element={<Interfaces />} />
-          <Route path="/firewall" element={<Firewall />} />
-          <Route path="/traffic" element={<TrafficControl />} />
-          <Route path="/device-traffic" element={<DeviceTraffic />} />
-          <Route path="/stats" element={<TrafficStats />} />
-          <Route path="/diagnostics" element={<Diagnostics />} />
-          <Route path="/security" element={<Security />} />
-          <Route path="/remote-access" element={<RemoteAccess />} />
-          <Route path="/services" element={<Services />} />
-          <Route path="/dns-analytics" element={<DNSAnalytics />} />
-          <Route path="/port-forwarding" element={<PortForwarding />} />
-          <Route path="/guest-access" element={<GuestAccess />} />
-          <Route path="/device-access" element={<DeviceAccess />} />
-          <Route path="/routing" element={<Routing />} />
-          <Route path="/multi-wan" element={<MultiWAN />} />
-          <Route path="/dynamic-routing" element={<DynamicRouting />} />
-          <Route path="/audit-logs" element={<AuditLogs />} />
-          <Route path="/wake-on-lan" element={<WakeOnLAN />} />
-          <Route path="/geoblocking" element={<GeoBlocking />} />
-          <Route path="/bonding" element={<Bonding />} />
-          <Route path="/scheduling" element={<Scheduling />} />
-          <Route path="/notifications" element={<Notifications />} />
-          <Route path="/parental-controls" element={<ParentalControls />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/clients" element={<Clients />} />
+            <Route path="/interfaces" element={<Interfaces />} />
+            <Route path="/firewall" element={<Firewall />} />
+            <Route path="/traffic" element={<TrafficControl />} />
+            <Route path="/device-traffic" element={<DeviceTraffic />} />
+            <Route path="/stats" element={<TrafficStats />} />
+            <Route path="/diagnostics" element={<Diagnostics />} />
+            <Route path="/security" element={<Security />} />
+            <Route path="/remote-access" element={<RemoteAccess />} />
+            <Route path="/services" element={<Services />} />
+            <Route path="/dns-analytics" element={<DNSAnalytics />} />
+            <Route path="/port-forwarding" element={<PortForwarding />} />
+            <Route path="/guest-access" element={<GuestAccess />} />
+            <Route path="/device-access" element={<DeviceAccess />} />
+            <Route path="/routing" element={<Routing />} />
+            <Route path="/multi-wan" element={<MultiWAN />} />
+            <Route path="/dynamic-routing" element={<DynamicRouting />} />
+            <Route path="/audit-logs" element={<AuditLogs />} />
+            <Route path="/wake-on-lan" element={<WakeOnLAN />} />
+            <Route path="/geoblocking" element={<GeoBlocking />} />
+            <Route path="/bonding" element={<Bonding />} />
+            <Route path="/scheduling" element={<Scheduling />} />
+            <Route path="/notifications" element={<Notifications />} />
+            <Route path="/parental-controls" element={<ParentalControls />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="*" element={<Navigate to="/" />} />
+          </Routes>
+        </Suspense>
       </MainLayout>
     </Router>
   );

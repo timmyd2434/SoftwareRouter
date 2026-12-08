@@ -1266,6 +1266,8 @@ func main() {
 	mux.HandleFunc("POST /api/tools/ping", authMiddleware(csrfMiddleware(handlePing)))
 	mux.HandleFunc("POST /api/tools/traceroute", authMiddleware(csrfMiddleware(handleTraceroute)))
 	mux.HandleFunc("GET /api/system/logs", authMiddleware(handleSystemLogs))
+	mux.HandleFunc("GET /api/system/logs/stream", authMiddleware(handleLiveLogsStream))
+	mux.HandleFunc("POST /api/diagnostics/tcpdump", authMiddleware(csrfMiddleware(handlePacketCapture)))
 	mux.HandleFunc("POST /api/diagnostics/speedtest", authMiddleware(csrfMiddleware(handleSpeedTest)))
 	mux.HandleFunc("GET /api/diagnostics/speedtest/history", authMiddleware(getSpeedTestHistory))
 
@@ -1473,6 +1475,21 @@ func main() {
 	mux.HandleFunc("POST /api/notifications/config", authMiddleware(csrfMiddleware(updateNotificationConfig)))
 	mux.HandleFunc("POST /api/notifications/test", authMiddleware(csrfMiddleware(sendTestNotification)))
 
+	// Metrics (Homepage JSON summary + Prometheus text format)
+	mux.HandleFunc("GET /api/metrics/summary", authRead(getMetricsSummary))
+	mux.HandleFunc("GET /metrics", authRead(getPrometheusMetrics))
+
+	// Dynamic DNS (Cloudflare)
+	mux.HandleFunc("GET /api/ddns/config", authRead(getDDNSConfigHandler))
+	mux.HandleFunc("POST /api/ddns/config", authWrite(updateDDNSConfigHandler))
+	mux.HandleFunc("POST /api/ddns/sync", authWrite(syncDDNSHandler))
+
+	// Network & Routing Commit-Confirm Rollback
+	mux.HandleFunc("GET /api/network/checkpoint", authRead(getNetworkCheckpointHandler))
+	mux.HandleFunc("POST /api/network/checkpoint", authWrite(createNetworkCheckpointHandler))
+	mux.HandleFunc("POST /api/network/confirm", authWrite(confirmNetworkCheckpointHandler))
+	mux.HandleFunc("POST /api/network/rollback", authWrite(rollbackNetworkCheckpointHandler))
+
 	// Interface Scheduling
 	mux.HandleFunc("GET /api/schedules", authMiddleware(getSchedules))
 	mux.HandleFunc("POST /api/schedules", authMiddleware(csrfMiddleware(createSchedule)))
@@ -1487,6 +1504,7 @@ func main() {
 		initWANManager()
 		initDynamicRouting()
 		initScheduler()
+		initDDNS()
 
 		if isFirstBoot() && needsWANConfiguration() {
 			ensureFallbackNetwork()
