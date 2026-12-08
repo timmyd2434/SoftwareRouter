@@ -4,6 +4,35 @@
     padding: var(--space-6);
 }
 
+.wol-container .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: var(--space-6) var(--space-6) 0;
+}
+
+.wol-container .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.wol-container .form-input {
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    padding: 0.55rem 0.85rem;
+    color: var(--text-main);
+    font-size: 0.92rem;
+    outline: none;
+}
+
+.wol-container .form-input:focus {
+    border-color: var(--primary);
+}
+
 .devices-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));

@@ -71,6 +71,19 @@
     min-height: 400px;
 }
 
+.vpn-container .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: var(--space-4);
+}
+
+.vpn-container .card-header h3 {
+    margin: 0;
+}
+
 .client-list {
     display: flex;
     flex-direction: column;
@@ -178,12 +191,20 @@
 .stat-row {
     display: flex;
     justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
     padding-bottom: var(--space-3);
     border-bottom: 1px solid var(--glass-border);
 }
 
 .stat-row span {
     color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.stat-row strong {
+    word-break: break-all;
+    text-align: right;
 }
 
 .instruction-card h3 {
@@ -328,9 +349,23 @@
 }
 
 .primary-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.6rem 1.25rem;
+    border-radius: var(--radius-md);
     background: var(--primary);
     color: white;
     border: none;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.15s;
+}
+
+.primary-btn:hover:not(:disabled) {
+    background: var(--primary-hover);
+    transform: translateY(-1px);
 }
 
 .primary-btn.full-width {
