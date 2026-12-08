@@ -385,6 +385,10 @@ const Settings = () => {
                                 }}
                             >
                                 <option value="slate">Midnight Slate (Default)</option>
+                                <option value="starry-night">Starry Night</option>
+                                <option value="forest">Forest</option>
+                                <option value="amber-dark">Charcoal Amber</option>
+                                <option value="velvet-rose">Velvet Rose</option>
                                 <option value="emerald">Cyber Emerald</option>
                                 <option value="nord">Nordic Frost</option>
                                 <option value="light">Clean Daylight</option>
