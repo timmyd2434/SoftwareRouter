@@ -20,13 +20,13 @@
 }
 
 .console-output {
-    background: #0f172a;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--bg-app);
+    border: 1px solid var(--glass-border);
     border-radius: 6px;
     padding: 1rem;
     font-family: 'Fira Code', monospace;
     font-size: 0.85rem;
-    color: #e2e8f0;
+    color: var(--text-main);
     white-space: pre-wrap;
     overflow-y: auto;
     flex: 1;
@@ -53,7 +53,7 @@
 .tool-tab {
     background: none;
     border: none;
-    color: #94a3b8;
+    color: var(--text-muted);
     cursor: pointer;
     padding: 0.5rem 1rem;
     font-weight: 500;
@@ -61,12 +61,12 @@
 }
 
 .tool-tab.active {
-    color: #3b82f6;
-    border-bottom: 2px solid #3b82f6;
+    color: var(--primary);
+    border-bottom: 2px solid var(--primary);
 }
 
 .tool-tab:hover {
-    color: #e2e8f0;
+    color: var(--text-main);
 }
 
 .logs-controls {
@@ -107,8 +107,8 @@
     justify-content: center;
     padding: 1.5rem 1rem;
     border-radius: 12px;
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: var(--bg-app);
+    border: 1px solid var(--glass-border);
     gap: 0.5rem;
 }
 

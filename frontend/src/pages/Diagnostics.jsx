@@ -331,8 +331,8 @@ const Diagnostics = () => {
                         <h3><FileText size={18} style={{ display: 'inline', marginRight: '8px' }} /> System Logs</h3>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <select
-                                className="form-input"
-                                style={{ padding: '4px 8px', fontSize: '0.82rem' }}
+                                className="form-select"
+                                style={{ padding: '4px 28px 4px 10px', fontSize: '0.82rem' }}
                                 value={logSource}
                                 onChange={(e) => setLogSource(e.target.value)}
                             >
@@ -364,7 +364,7 @@ const Diagnostics = () => {
                     </div>
                     <div className="input-group" style={{ flexWrap: 'wrap', gap: '10px' }}>
                         <select
-                            className="form-input"
+                            className="form-select"
                             style={{ maxWidth: '180px' }}
                             value={pcapIface}
                             onChange={(e) => setPcapIface(e.target.value)}
