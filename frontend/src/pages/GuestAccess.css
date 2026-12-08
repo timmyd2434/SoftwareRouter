@@ -4,9 +4,11 @@
     align-items: flex-start;
     padding: 1rem 1.25rem;
     margin-bottom: 1.5rem;
-    border-radius: 12px;
-    border: 1px solid var(--border-color);
-    background: var(--bg-card);
+    border-radius: var(--radius-lg, 12px);
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
 }
 
 .guest-status p {
@@ -85,9 +87,11 @@
 .guest-dns {
     margin-bottom: 1.5rem;
     padding: 1rem 1.25rem;
-    border-radius: 12px;
-    border: 1px solid var(--border-color);
-    background: var(--bg-card);
+    border-radius: var(--radius-lg, 12px);
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
 }
 
 .guest-dns h2 {
