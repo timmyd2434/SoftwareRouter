@@ -145,11 +145,48 @@ func TestIsPrivateIP(t *testing.T) {
 		{"172.32.0.1", false},
 		{"172.69.11.224", false},
 		{"8.8.8.8", false},
+		{"fe80::b5d2:2aff:4558:4796", false},
+		{"fd00::1", true},
 		{"not-an-ip", false},
 	}
 	for _, tc := range cases {
 		if got := isPrivateIP(tc.ip); got != tc.want {
 			t.Errorf("isPrivateIP(%q) = %v, want %v", tc.ip, got, tc.want)
 		}
+	}
+}
+
+func TestBuildDeviceTrafficEntriesExcludesRouterIPs(t *testing.T) {
+	deviceTrafficMu.Lock()
+	deviceTrafficMap["192.168.3.1"] = &deviceTrafficState{RxBytes: 500}
+	deviceTrafficMap["192.168.3.50"] = &deviceTrafficState{RxBytes: 900}
+	deviceTrafficMu.Unlock()
+
+	defer func() {
+		deviceTrafficMu.Lock()
+		delete(deviceTrafficMap, "192.168.3.1")
+		delete(deviceTrafficMap, "192.168.3.50")
+		deviceTrafficMu.Unlock()
+	}()
+
+	known := make(map[string]trafficDevInfo)
+	mergeTrafficDevInfo(known, "192.168.3.1", "00:11:22:33:44:01", "router")
+	mergeTrafficDevInfo(known, "192.168.3.50", "00:11:22:33:44:50", "laptop")
+
+	entries := buildDeviceTrafficEntriesExcluding(known, map[string]bool{"192.168.3.1": true})
+	for _, e := range entries {
+		if e.IP == "192.168.3.1" {
+			t.Fatalf("expected router interface IP 192.168.3.1 to be excluded")
+		}
+	}
+
+	foundClient := false
+	for _, e := range entries {
+		if e.IP == "192.168.3.50" {
+			foundClient = true
+		}
+	}
+	if !foundClient {
+		t.Errorf("expected client IP 192.168.3.50 to remain in entries")
 	}
 }

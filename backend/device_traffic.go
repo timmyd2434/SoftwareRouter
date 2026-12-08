@@ -364,7 +364,32 @@ func isPrivateIP(ip string) bool {
 	if parsed == nil {
 		return false
 	}
-	return parsed.IsPrivate() || parsed.IsLinkLocalUnicast()
+	if parsed.To4() != nil {
+		return parsed.IsPrivate() || parsed.IsLinkLocalUnicast()
+	}
+	return parsed.IsPrivate()
+}
+
+// localInterfaceIPs returns the set of IP addresses assigned to the router's own interfaces.
+func localInterfaceIPs() map[string]bool {
+	ips := make(map[string]bool)
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return ips
+	}
+	for _, addr := range addrs {
+		var ip net.IP
+		switch v := addr.(type) {
+		case *net.IPNet:
+			ip = v.IP
+		case *net.IPAddr:
+			ip = v.IP
+		}
+		if ip != nil {
+			ips[ip.String()] = true
+		}
+	}
+	return ips
 }
 
 // --- API Handlers ---
@@ -389,6 +414,10 @@ func mergeTrafficDevInfo(knownDevices map[string]trafficDevInfo, ip, mac, hostna
 }
 
 func buildDeviceTrafficEntries(knownDevices map[string]trafficDevInfo) []DeviceTrafficEntry {
+	return buildDeviceTrafficEntriesExcluding(knownDevices, localInterfaceIPs())
+}
+
+func buildDeviceTrafficEntriesExcluding(knownDevices map[string]trafficDevInfo, excludedIPs map[string]bool) []DeviceTrafficEntry {
 	deviceTrafficMu.RLock()
 	defer deviceTrafficMu.RUnlock()
 
@@ -400,7 +429,7 @@ func buildDeviceTrafficEntries(knownDevices map[string]trafficDevInfo) []DeviceT
 
 	var entries []DeviceTrafficEntry
 	for ip, dev := range knownDevices {
-		if !isPrivateIP(ip) || ip == "127.0.0.1" {
+		if !isPrivateIP(ip) || ip == "127.0.0.1" || excludedIPs[ip] {
 			continue
 		}
 
