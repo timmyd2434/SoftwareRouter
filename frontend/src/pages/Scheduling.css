@@ -89,7 +89,7 @@
     position: absolute;
     cursor: pointer;
     top: 0; left: 0; right: 0; bottom: 0;
-    background-color: var(--bg-card);
+    background-color: var(--glass-bg);
     border-radius: 22px;
     transition: background-color 0.3s;
 }
@@ -137,7 +137,7 @@
     font-weight: 500;
     cursor: pointer;
     border: 1px solid var(--glass-border);
-    background: var(--bg-card);
+    background: var(--glass-bg);
     color: var(--text-muted);
     transition: all 0.2s;
     user-select: none;

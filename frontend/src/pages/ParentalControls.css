@@ -114,7 +114,7 @@
 }
 
 .day-pill.active {
-    background: #3b82f6;
+    background: var(--primary);
     color: #fff;
 }
 
