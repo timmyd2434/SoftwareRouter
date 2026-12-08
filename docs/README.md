@@ -26,6 +26,7 @@ Welcome to the SoftRouter documentation! All project guides and references live 
 ## Networking & Access Guides
 
 - **[Guest / IoT Network Isolation](GUEST_NETWORK.md)** — Isolated VLAN/interface rules, exceptions, and DNS/DoT/DoH controls.
+- **[Unbound + AdGuard / Pi-hole Chaining](DNS_CHAINING.md)** — Running AdGuard Home or Pi-hole on `:53` chained to Unbound (`127.0.0.1:5335`) with optional DoT.
 - **[Device Access](DEVICE_ACCESS.md)** — Cross-VLAN device registration and automatic DHCP reservations.
 - **[Device Access Design](DEVICE_ACCESS_DESIGN.md)** — Architecture and protocol notes (Roku ECP/Private Listening, Google Cast, Alexa).
 

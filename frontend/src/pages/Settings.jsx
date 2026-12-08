@@ -456,8 +456,8 @@ const Settings = () => {
                                 Enable DNS Encryption (System-wide)
                             </label>
                             <p className="hint" style={{ marginTop: '0.5rem' }}>
-                                Encrypts DNS queries using DNS-over-TLS (DoT) via systemd-resolved.
-                                Note: May conflict if using Pi-hole or AdGuard Home.
+                                Encrypts upstream DNS using DNS-over-TLS (DoT) via Unbound &amp; systemd-resolved.
+                                When AdGuard Home or Pi-hole is enabled, Unbound automatically runs on <code>127.0.0.1:5335</code> — set your ad-blocker&apos;s upstream DNS to <code>127.0.0.1:5335</code>.
                             </p>
                         </div>
                         

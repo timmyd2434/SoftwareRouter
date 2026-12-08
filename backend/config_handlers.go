@@ -342,6 +342,12 @@ func applyAdBlockerConfig(cfg Config) error {
 }
 
 func applyDNSPrivacyConfig(cfg Config) error {
+	loopbackPort := 0
+	if cfg.AdBlocker == "adguard" || cfg.AdBlocker == "pihole" {
+		loopbackPort = 5335
+	}
+	configureUnboundChaining(cfg, loopbackPort)
+
 	if !cfg.DNSPrivacy.Enabled {
 		return nil
 	}
