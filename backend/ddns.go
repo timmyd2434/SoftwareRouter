@@ -111,7 +111,16 @@ type cfAPIError struct {
 	Message string `json:"message"`
 }
 
+func sanitizeCFToken(raw string) string {
+	t := strings.TrimSpace(raw)
+	if len(t) > 7 && strings.EqualFold(t[:7], "bearer ") {
+		t = strings.TrimSpace(t[7:])
+	}
+	return t
+}
+
 func cfRequest(method, path, token string, payload interface{}) (json.RawMessage, error) {
+	token = sanitizeCFToken(token)
 	var bodyReader io.Reader
 	if payload != nil {
 		b, err := json.Marshal(payload)
@@ -143,6 +152,9 @@ func cfRequest(method, path, token string, payload interface{}) (json.RawMessage
 	}
 	if !parsed.Success {
 		if len(parsed.Errors) > 0 {
+			if parsed.Errors[0].Code == 9109 {
+				return nil, fmt.Errorf("cloudflare error 9109: Invalid access token (ensure you pasted a Cloudflare API Token with Zone:DNS:Edit permission, not a Global API Key)")
+			}
 			return nil, fmt.Errorf("cloudflare error %d: %s", parsed.Errors[0].Code, parsed.Errors[0].Message)
 		}
 		return nil, fmt.Errorf("cloudflare API request failed (HTTP %d)", resp.StatusCode)
@@ -308,6 +320,7 @@ func updateDDNSConfigHandler(w http.ResponseWriter, r *http.Request) {
 
 	req.RecordName = strings.TrimSpace(req.RecordName)
 	req.ZoneID = strings.TrimSpace(req.ZoneID)
+	req.APIToken = sanitizeCFToken(req.APIToken)
 	if req.Provider == "" {
 		req.Provider = "cloudflare"
 	}
@@ -366,4 +379,40 @@ func syncDDNSHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, maskDDNSConfig(cfg))
+}
+
+func verifyDDNSTokenHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		APIToken  string `json:"api_token"`
+		AccountID string `json:"account_id"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&req)
+
+	token := sanitizeCFToken(req.APIToken)
+	if token == "" || token == "********" {
+		token = sanitizeCFToken(loadDDNSConfig().APIToken)
+	}
+	if token == "" {
+		respondInvalidRequest(w, "API token is required")
+		return
+	}
+
+	res, err := cfRequest(http.MethodGet, "/user/tokens/verify", token, nil)
+	if err != nil && strings.TrimSpace(req.AccountID) != "" {
+		res, err = cfRequest(http.MethodGet, fmt.Sprintf("/accounts/%s/tokens/verify", url.PathEscape(strings.TrimSpace(req.AccountID))), token, nil)
+	}
+	if err != nil {
+		respondSystemError(w, ErrGenericInternalError, err.Error(), err)
+		return
+	}
+
+	var result struct {
+		Status string `json:"status"`
+	}
+	_ = json.Unmarshal(res, &result)
+	w.Header().Set("Content-Type", "application/json")
+	writeJSON(w, map[string]interface{}{
+		"valid":  true,
+		"status": result.Status,
+	})
 }

@@ -83,3 +83,12 @@ func TestCloudflareDDNSSyncAndMasking(t *testing.T) {
 		t.Fatalf("expected masked token, got %q", masked.APIToken)
 	}
 }
+
+func TestSanitizeCFToken(t *testing.T) {
+	if got := sanitizeCFToken("  Bearer c-myapi123\n"); got != "c-myapi123" {
+		t.Fatalf("expected c-myapi123, got %q", got)
+	}
+	if got := sanitizeCFToken("bearer   abc-xyz  "); got != "abc-xyz" {
+		t.Fatalf("expected abc-xyz, got %q", got)
+	}
+}

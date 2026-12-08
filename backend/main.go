@@ -1483,6 +1483,7 @@ func main() {
 	mux.HandleFunc("GET /api/ddns/config", authRead(getDDNSConfigHandler))
 	mux.HandleFunc("POST /api/ddns/config", authWrite(updateDDNSConfigHandler))
 	mux.HandleFunc("POST /api/ddns/sync", authWrite(syncDDNSHandler))
+	mux.HandleFunc("POST /api/ddns/verify", authWrite(verifyDDNSTokenHandler))
 
 	// Network & Routing Commit-Confirm Rollback
 	mux.HandleFunc("GET /api/network/checkpoint", authRead(getNetworkCheckpointHandler))

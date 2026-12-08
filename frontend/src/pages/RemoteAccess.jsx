@@ -59,6 +59,7 @@ const RemoteAccess = () => {
     });
     const [savingDdns, setSavingDdns] = useState(false);
     const [syncingDdns, setSyncingDdns] = useState(false);
+    const [verifyingDdns, setVerifyingDdns] = useState(false);
 
     useEffect(() => {
         if (activeTab === 'server') {
@@ -112,10 +113,45 @@ const RemoteAccess = () => {
         }
     };
 
+    const handleVerifyDDNS = async () => {
+        setVerifyingDdns(true);
+        setMessage({ type: '', text: '' });
+        try {
+            const res = await authFetch('/api/ddns/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    api_token: ddnsConfig.api_token,
+                    account_id: ddnsConfig.zone_id,
+                })
+            });
+            const data = await res.json();
+            if (res.ok && data.valid) {
+                setMessage({ type: 'success', text: `Cloudflare token is valid (status: ${data.status || 'active'}).` });
+            } else {
+                setMessage({ type: 'error', text: data.message || 'Cloudflare token verification failed.' });
+            }
+        } catch {
+            setMessage({ type: 'error', text: 'Network error verifying Cloudflare token.' });
+        } finally {
+            setVerifyingDdns(false);
+        }
+    };
+
     const handleSyncDDNS = async () => {
         setSyncingDdns(true);
         setMessage({ type: '', text: '' });
         try {
+            // Persist any unsaved form edits before syncing
+            const saveRes = await authFetch('/api/ddns/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(ddnsConfig)
+            });
+            if (!saveRes.ok) {
+                setMessage({ type: 'error', text: 'Failed to save DDNS configuration before sync.' });
+                return;
+            }
             const res = await authFetch('/api/ddns/sync', { method: 'POST' });
             const data = await res.json();
             if (res.ok) {
@@ -770,18 +806,29 @@ const RemoteAccess = () => {
                     <div className="clients-section glass-panel">
                         <div className="card-header">
                             <h3>Cloudflare Dynamic DNS</h3>
-                            <button
-                                type="button"
-                                className="sm-btn"
-                                onClick={handleSyncDDNS}
-                                disabled={syncingDdns}
-                            >
-                                {syncingDdns ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />}
-                                Sync Now
-                            </button>
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                                <button
+                                    type="button"
+                                    className="sm-btn"
+                                    onClick={handleVerifyDDNS}
+                                    disabled={verifyingDdns}
+                                >
+                                    {verifyingDdns ? <Loader2 size={16} className="spin" /> : <CheckCircle size={16} />}
+                                    Verify Token
+                                </button>
+                                <button
+                                    type="button"
+                                    className="sm-btn"
+                                    onClick={handleSyncDDNS}
+                                    disabled={syncingDdns}
+                                >
+                                    {syncingDdns ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />}
+                                    Sync Now
+                                </button>
+                            </div>
                         </div>
                         <form onSubmit={handleSaveDDNS} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1rem' }}>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                            <label className="ddns-checkbox" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', fontSize: '0.92rem' }}>
                                 <input
                                     type="checkbox"
                                     checked={ddnsConfig.enabled}
@@ -803,16 +850,16 @@ const RemoteAccess = () => {
                                 <label>Cloudflare API Token (Zone:DNS:Edit)</label>
                                 <input
                                     type="password"
-                                    placeholder="Paste Cloudflare API Token"
+                                    placeholder="Paste Cloudflare API Token (not Global API Key)"
                                     value={ddnsConfig.api_token}
                                     onChange={e => setDdnsConfig({ ...ddnsConfig, api_token: e.target.value })}
                                 />
                             </div>
                             <div className="input-group">
-                                <label>Zone ID (optional — auto-detected from domain)</label>
+                                <label>Zone ID (optional — leave blank to auto-resolve from domain)</label>
                                 <input
                                     type="text"
-                                    placeholder="Leave blank to auto-resolve"
+                                    placeholder="Leave blank to auto-resolve (do not enter Account ID)"
                                     value={ddnsConfig.zone_id}
                                     onChange={e => setDdnsConfig({ ...ddnsConfig, zone_id: e.target.value })}
                                 />
@@ -839,7 +886,7 @@ const RemoteAccess = () => {
                                     />
                                 </div>
                             </div>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', fontSize: '0.9rem' }}>
                                 <input
                                     type="checkbox"
                                     checked={ddnsConfig.sync_vpn_endpoint}
@@ -847,7 +894,7 @@ const RemoteAccess = () => {
                                 />
                                 <span>Use this hostname as the WireGuard / OpenVPN endpoint</span>
                             </label>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', fontSize: '0.9rem' }}>
                                 <input
                                     type="checkbox"
                                     checked={ddnsConfig.proxied}
@@ -855,21 +902,37 @@ const RemoteAccess = () => {
                                 />
                                 <span>Cloudflare Proxied (keep unchecked for UDP WireGuard/OpenVPN)</span>
                             </label>
-                            <button type="submit" className="primary-btn" disabled={savingDdns}>
+                            <button type="submit" className="primary-btn full-width" disabled={savingDdns}>
                                 {savingDdns ? 'Saving...' : 'Save DDNS Settings'}
                             </button>
                         </form>
                     </div>
 
-                    <div className="info-section glass-panel">
-                        <h3>Sync Status</h3>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '1rem' }}>
-                            <div><strong>Status:</strong> {ddnsConfig.last_status || 'Not synced yet'}</div>
-                            <div><strong>Current Public IP:</strong> {ddnsConfig.last_ip || '---'}</div>
-                            <div><strong>Last Updated:</strong> {ddnsConfig.last_updated || '---'}</div>
-                            <div><strong>Resolved Zone ID:</strong> {ddnsConfig.zone_id || 'Auto'}</div>
+                    <div className="vpn-info-section">
+                        <div className="info-card glass-panel">
+                            <div className="card-header">
+                                <h3>Sync Status</h3>
+                            </div>
+                            <div className="status-stats">
+                                <div className="stat-row">
+                                    <span>Status</span>
+                                    <strong>{ddnsConfig.last_status || 'Not synced yet'}</strong>
+                                </div>
+                                <div className="stat-row">
+                                    <span>Public IPv4</span>
+                                    <strong>{ddnsConfig.last_ip || '---'}</strong>
+                                </div>
+                                <div className="stat-row">
+                                    <span>Last Updated</span>
+                                    <strong>{ddnsConfig.last_updated || '---'}</strong>
+                                </div>
+                                <div className="stat-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
+                                    <span>Zone ID</span>
+                                    <strong>{ddnsConfig.zone_id || 'Auto'}</strong>
+                                </div>
+                            </div>
                             {ddnsConfig.last_error && (
-                                <div className="status-banner error">
+                                <div className="status-banner error" style={{ marginTop: '1rem', marginBottom: 0 }}>
                                     <AlertCircle size={16} /> {ddnsConfig.last_error}
                                 </div>
                             )}
