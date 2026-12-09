@@ -1534,10 +1534,15 @@ func main() {
 		}
 
 		_, err := os.Stat(cleanPath)
-		if os.IsNotExist(err) || r.URL.Path == "/" {
-			// Serve index.html for React Router to handle
+		if os.IsNotExist(err) || r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			// Never cache index.html so browser reloads always pick up new hashed Vite bundles
+			w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+			w.Header().Set("Pragma", "no-cache")
 			http.ServeFile(w, r, filepath.Join(staticDir, "index.html"))
 			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
 		http.FileServer(http.Dir(staticDir)).ServeHTTP(w, r)
 	})
