@@ -598,39 +598,44 @@ func updateSettings(w http.ResponseWriter, r *http.Request) {
 	configLock.Lock()
 	defer configLock.Unlock()
 
-	// Selectively merge updated fields into the existing global config
+	// Selectively merge updated fields into a copy before validating
+	next := config
 	if req.AdGuard != nil {
 		if req.AdGuard.Password == maskPassword(config.AdGuard.Password) {
 			req.AdGuard.Password = config.AdGuard.Password
 		}
-		config.AdGuard = *req.AdGuard
+		next.AdGuard = *req.AdGuard
 	}
 	if req.ProtectedSubnet != nil {
-		config.ProtectedSubnet = *req.ProtectedSubnet
+		next.ProtectedSubnet = *req.ProtectedSubnet
 	}
 	if req.WebAccess != nil {
-		config.WebAccess = *req.WebAccess
+		next.WebAccess = *req.WebAccess
 	}
 	if req.DNSPrivacy != nil {
-		config.DNSPrivacy = *req.DNSPrivacy
+		next.DNSPrivacy = *req.DNSPrivacy
 	}
 	if req.AdBlocker != nil {
-		config.AdBlocker = *req.AdBlocker
+		next.AdBlocker = *req.AdBlocker
 	}
 	if req.UnifiURL != nil {
-		config.UnifiURL = strings.TrimSpace(*req.UnifiURL)
+		next.UnifiURL = strings.TrimSpace(*req.UnifiURL)
 	}
 
-	// Validate merged config before saving
-	if err := ValidateConfig(config); err != nil {
+	// Validate merged config before mutating global config or saving
+	if err := ValidateConfig(next); err != nil {
 		logAuditEvent(username, "settings.update", "config",
 			fmt.Sprintf("{\"error\":\"validation failed: %s\"}", err.Error()), clientIP, false)
 		http.Error(w, fmt.Sprintf("Validation failed: %v", err), http.StatusBadRequest)
 		return
 	}
 
+	prev := config
+	config = next
+
 	// Save merged config to file
 	if err := saveConfigLocked(); err != nil {
+		config = prev
 		logAuditEvent(username, "settings.update", "config",
 			fmt.Sprintf("{\"error\":\"%s\"}", err.Error()), clientIP, false)
 		respondSystemError(w, ErrSystemConfigSave, "Failed to save config", err)

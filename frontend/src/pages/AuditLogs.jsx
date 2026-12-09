@@ -61,6 +61,22 @@ const AuditLogs = () => {
         return new Date(timestamp).toLocaleString();
     };
 
+    const formatDetails = (details) => {
+        if (!details) return '—';
+        try {
+            const parsed = JSON.parse(details);
+            if (parsed && typeof parsed === 'object') {
+                if (parsed.error) return parsed.error;
+                return Object.entries(parsed)
+                    .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
+                    .join(', ');
+            }
+        } catch {
+            // Not JSON, display raw string
+        }
+        return details;
+    };
+
     const getActionBadgeClass = (action) => {
         if (action.startsWith('auth.')) return 'badge-auth';
         if (action.startsWith('firewall.')) return 'badge-firewall';
@@ -170,29 +186,36 @@ const AuditLogs = () => {
                                         <th>User</th>
                                         <th>Action</th>
                                         <th>Resource</th>
+                                        <th>Details</th>
                                         <th>IP Address</th>
                                         <th>Status</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {logs.map((log) => (
-                                        <tr key={log.id}>
-                                            <td className="timestamp">{formatTimestamp(log.timestamp)}</td>
-                                            <td className="user">{log.user}</td>
-                                            <td>
-                                                <span className={`action-badge ${getActionBadgeClass(log.action)}`}>
-                                                    {log.action}
-                                                </span>
-                                            </td>
-                                            <td className="resource">{log.resource}</td>
-                                            <td className="ip">{log.ip_address}</td>
-                                            <td>
-                                                <span className={`status-badge ${log.success ? 'status-success' : 'status-failure'}`}>
-                                                    {log.success ? 'Success' : 'Failure'}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                    {logs.map((log) => {
+                                        const formattedDetails = formatDetails(log.details);
+                                        return (
+                                            <tr key={log.id}>
+                                                <td className="timestamp">{formatTimestamp(log.timestamp)}</td>
+                                                <td className="user">{log.user}</td>
+                                                <td>
+                                                    <span className={`action-badge ${getActionBadgeClass(log.action)}`}>
+                                                        {log.action}
+                                                    </span>
+                                                </td>
+                                                <td className="resource">{log.resource}</td>
+                                                <td className="details" title={log.details || ''}>
+                                                    {formattedDetails}
+                                                </td>
+                                                <td className="ip">{log.ip_address}</td>
+                                                <td>
+                                                    <span className={`status-badge ${log.success ? 'status-success' : 'status-failure'}`}>
+                                                        {log.success ? 'Success' : 'Failure'}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>
