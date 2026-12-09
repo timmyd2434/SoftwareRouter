@@ -80,7 +80,13 @@ const Sidebar = ({ isOpen, toggleSidebar, isCollapsed = false, toggleCollapsed, 
     const location = useLocation();
     const searchInputRef = useRef(null);
     const [query, setQuery] = useState('');
-    const [customUnifiUrl, setCustomUnifiUrl] = useState('');
+    const [customUnifiUrl, setCustomUnifiUrl] = useState(() => {
+        try {
+            return localStorage.getItem('sr_unifi_url') || '';
+        } catch {
+            return '';
+        }
+    });
 
     useEffect(() => {
         let mounted = true;
@@ -89,6 +95,11 @@ const Sidebar = ({ isOpen, toggleSidebar, isCollapsed = false, toggleCollapsed, 
             .then((data) => {
                 if (mounted && data && typeof data.unifi_url === 'string') {
                     setCustomUnifiUrl(data.unifi_url);
+                    try {
+                        localStorage.setItem('sr_unifi_url', data.unifi_url);
+                    } catch {
+                        // Ignore storage errors
+                    }
                 }
             })
             .catch(() => {});
@@ -96,6 +107,11 @@ const Sidebar = ({ isOpen, toggleSidebar, isCollapsed = false, toggleCollapsed, 
         const onSettingsUpdated = (e) => {
             if (e.detail && typeof e.detail.unifi_url === 'string') {
                 setCustomUnifiUrl(e.detail.unifi_url);
+                try {
+                    localStorage.setItem('sr_unifi_url', e.detail.unifi_url);
+                } catch {
+                    // Ignore storage errors
+                }
             }
         };
         window.addEventListener('sr-settings-updated', onSettingsUpdated);

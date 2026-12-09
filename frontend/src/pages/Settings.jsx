@@ -73,7 +73,14 @@ const Settings = () => {
                         password: data.adguard.password || ''
                     });
                 }
-                setUnifiUrl(data.unifi_url || '');
+                const loadedUnifiUrl = data.unifi_url || '';
+                setUnifiUrl(loadedUnifiUrl);
+                try {
+                    localStorage.setItem('sr_unifi_url', loadedUnifiUrl);
+                } catch {
+                    // Ignore storage errors
+                }
+                window.dispatchEvent(new CustomEvent('sr-settings-updated', { detail: { unifi_url: loadedUnifiUrl } }));
             }
         } catch (err) {
             console.error('Failed to fetch AdGuard settings', err);
@@ -116,6 +123,11 @@ const Settings = () => {
             });
             if (res.ok) {
                 setUnifiUrl(trimmed);
+                try {
+                    localStorage.setItem('sr_unifi_url', trimmed);
+                } catch {
+                    // Ignore storage errors
+                }
                 window.dispatchEvent(new CustomEvent('sr-settings-updated', { detail: { unifi_url: trimmed } }));
                 setMessage({ type: 'success', text: 'UniFi Controller URL saved successfully' });
             } else {
