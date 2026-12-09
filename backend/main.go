@@ -94,6 +94,9 @@ type Config struct {
 	// Reject plain-http webhooks unless explicitly allowed (P2-7)
 	AllowInsecureWebhook bool `json:"allow_insecure_webhook"`
 
+	// Optional custom URL for UniFi Controller sidebar link
+	UnifiURL string `json:"unifi_url,omitempty"`
+
 	// GuestSettings is filled in from guest_access.json just before the firewall is generated.
 	GuestSettings GuestSettings `json:"-"`
 }

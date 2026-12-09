@@ -5,15 +5,16 @@ import {
     Network, Link, Route, Globe, Zap, Sliders,
     ShieldCheck, ArrowRightLeft, MapPin, Wifi, Tv, Lock, ShieldAlert,
     KeyRound, Power, Shield, Server, Clock, Bell, Stethoscope, ScrollText,
-    Settings, Box, ExternalLink, ChevronDown, Search, X, LogOut
+    Settings, Box, ExternalLink, ChevronDown, Search, X, LogOut,
+    PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
+import { API_ENDPOINTS, authFetch } from '../../apiConfig';
 import './Sidebar.css';
 
 const NAV_GROUPS = [
     {
         id: 'overview',
         label: 'Overview',
-        defaultOpen: true,
         items: [
             { icon: LayoutDashboard, label: 'Dashboard', path: '/' },
             { icon: Monitor, label: 'Devices', path: '/clients' },
@@ -24,7 +25,6 @@ const NAV_GROUPS = [
     {
         id: 'networking',
         label: 'Networking',
-        defaultOpen: true,
         items: [
             { icon: Network, label: 'Interfaces & VLANs', path: '/interfaces' },
             { icon: Link, label: 'Link Bonding', path: '/bonding' },
@@ -37,7 +37,6 @@ const NAV_GROUPS = [
     {
         id: 'security',
         label: 'Security & Access',
-        defaultOpen: true,
         items: [
             { icon: ShieldCheck, label: 'Firewall & Aliases', path: '/firewall' },
             { icon: ArrowRightLeft, label: 'Port Forwarding', path: '/port-forwarding' },
@@ -51,7 +50,6 @@ const NAV_GROUPS = [
     {
         id: 'remote',
         label: 'VPN & Remote',
-        defaultOpen: false,
         items: [
             { icon: KeyRound, label: 'Remote Access (VPN)', path: '/remote-access' },
             { icon: Power, label: 'Wake-on-LAN', path: '/wake-on-lan' },
@@ -60,7 +58,6 @@ const NAV_GROUPS = [
     {
         id: 'system',
         label: 'System & Logs',
-        defaultOpen: false,
         items: [
             { icon: Shield, label: 'DNS Analytics', path: '/dns-analytics' },
             { icon: Server, label: 'Services', path: '/services' },
@@ -70,31 +67,45 @@ const NAV_GROUPS = [
             { icon: ScrollText, label: 'Audit Logs', path: '/audit-logs' },
             { icon: Settings, label: 'Settings', path: '/settings' },
             {
+                id: 'unifi',
                 icon: Box,
                 label: 'UniFi Controller',
-                path: `https://${window.location.hostname}:8443`,
                 external: true,
             },
         ],
     },
 ];
 
-const STORAGE_KEY = 'sr_sidebar_groups_v1';
-
-const Sidebar = ({ isOpen, toggleSidebar, onLogout }) => {
+const Sidebar = ({ isOpen, toggleSidebar, isCollapsed = false, toggleCollapsed, onLogout }) => {
     const location = useLocation();
     const searchInputRef = useRef(null);
     const [query, setQuery] = useState('');
+    const [customUnifiUrl, setCustomUnifiUrl] = useState('');
 
-    const [openGroups, setOpenGroups] = useState(() => {
-        try {
-            const saved = localStorage.getItem(STORAGE_KEY);
-            if (saved) return JSON.parse(saved);
-        } catch {
-            // Ignore localStorage parse errors
-        }
-        return Object.fromEntries(NAV_GROUPS.map((g) => [g.id, g.defaultOpen]));
-    });
+    useEffect(() => {
+        let mounted = true;
+        authFetch(API_ENDPOINTS.SETTINGS)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (mounted && data && typeof data.unifi_url === 'string') {
+                    setCustomUnifiUrl(data.unifi_url);
+                }
+            })
+            .catch(() => {});
+
+        const onSettingsUpdated = (e) => {
+            if (e.detail && typeof e.detail.unifi_url === 'string') {
+                setCustomUnifiUrl(e.detail.unifi_url);
+            }
+        };
+        window.addEventListener('sr-settings-updated', onSettingsUpdated);
+        return () => {
+            mounted = false;
+            window.removeEventListener('sr-settings-updated', onSettingsUpdated);
+        };
+    }, []);
+
+    const unifiHref = customUnifiUrl || `https://${window.location.hostname}:8443`;
 
     const activeGroupId = useMemo(() => {
         const match = NAV_GROUPS.find((g) =>
@@ -103,21 +114,28 @@ const Sidebar = ({ isOpen, toggleSidebar, onLogout }) => {
         return match ? match.id : null;
     }, [location.pathname]);
 
-    // Persist group collapse state
-    useEffect(() => {
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(openGroups));
-        } catch {
-            // Ignore storage errors
-        }
-    }, [openGroups]);
+    const [prevActiveGroupId, setPrevActiveGroupId] = useState(activeGroupId);
+    const [openGroups, setOpenGroups] = useState(() =>
+        activeGroupId ? { [activeGroupId]: true } : {}
+    );
+
+    // Keep only the active category open when navigating to a different category
+    if (activeGroupId !== prevActiveGroupId) {
+        setPrevActiveGroupId(activeGroupId);
+        setOpenGroups(activeGroupId ? { [activeGroupId]: true } : {});
+    }
 
     // Keyboard shortcut: Cmd+K / Ctrl+K focuses search, Escape clears
     useEffect(() => {
         const onKeyDown = (e) => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
                 e.preventDefault();
-                searchInputRef.current?.focus();
+                if (isCollapsed && toggleCollapsed) {
+                    toggleCollapsed();
+                    setTimeout(() => searchInputRef.current?.focus(), 60);
+                } else {
+                    searchInputRef.current?.focus();
+                }
             } else if (e.key === 'Escape' && document.activeElement === searchInputRef.current) {
                 setQuery('');
                 searchInputRef.current?.blur();
@@ -125,7 +143,7 @@ const Sidebar = ({ isOpen, toggleSidebar, onLogout }) => {
         };
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, []);
+    }, [isCollapsed, toggleCollapsed]);
 
     const toggleGroup = (id) => {
         setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -144,82 +162,130 @@ const Sidebar = ({ isOpen, toggleSidebar, onLogout }) => {
 
     return (
         <>
-            <aside className={`sidebar ${isOpen ? 'open' : ''}`}>
+            <aside className={`sidebar ${isOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''}`}>
                 <div className="sidebar-header">
-                    <div className="logo-area">
+                    <div
+                        className="logo-area"
+                        onClick={isCollapsed ? toggleCollapsed : undefined}
+                        title={isCollapsed ? 'Expand sidebar' : undefined}
+                    >
                         <div className="logo-icon">SR</div>
                         <span className="logo-text">SoftRouter</span>
                     </div>
+                    {toggleCollapsed && (
+                        <button
+                            type="button"
+                            className="rail-toggle-btn"
+                            onClick={toggleCollapsed}
+                            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                        >
+                            {isCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+                        </button>
+                    )}
                     <button className="mobile-close" onClick={toggleSidebar} aria-label="Close navigation">
                         <X size={24} />
                     </button>
                 </div>
 
-                <div className="sidebar-search">
-                    <Search size={14} className="sidebar-search-icon" />
-                    <input
-                        ref={searchInputRef}
-                        type="text"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search pages..."
-                        aria-label="Search navigation pages"
-                        className="sidebar-search-input"
-                    />
-                    {query ? (
-                        <button
-                            type="button"
-                            className="sidebar-search-clear"
-                            onClick={() => setQuery('')}
-                            aria-label="Clear search"
-                        >
-                            <X size={13} />
-                        </button>
-                    ) : (
-                        <kbd className="sidebar-search-kbd">⌘K</kbd>
-                    )}
-                </div>
+                {isCollapsed ? (
+                    <button
+                        type="button"
+                        className="sidebar-search-rail-btn"
+                        onClick={() => {
+                            toggleCollapsed?.();
+                            setTimeout(() => searchInputRef.current?.focus(), 60);
+                        }}
+                        title="Search pages (⌘K)"
+                        aria-label="Search pages"
+                    >
+                        <Search size={16} />
+                    </button>
+                ) : (
+                    <div className="sidebar-search">
+                        <Search size={14} className="sidebar-search-icon" />
+                        <input
+                            ref={searchInputRef}
+                            type="text"
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            placeholder="Search pages..."
+                            aria-label="Search navigation pages"
+                            className="sidebar-search-input"
+                        />
+                        {query ? (
+                            <button
+                                type="button"
+                                className="sidebar-search-clear"
+                                onClick={() => setQuery('')}
+                                aria-label="Clear search"
+                            >
+                                <X size={13} />
+                            </button>
+                        ) : (
+                            <kbd className="sidebar-search-kbd">⌘K</kbd>
+                        )}
+                    </div>
+                )}
 
                 <nav className="sidebar-nav">
                     {filteredGroups.length === 0 ? (
                         <div className="sidebar-empty">No pages match &ldquo;{query}&rdquo;</div>
                     ) : (
                         filteredGroups.map((group) => {
-                            const expanded = isSearching || !!openGroups[group.id] || group.id === activeGroupId;
+                            const expanded = isCollapsed || isSearching || !!openGroups[group.id];
+                            const hasActiveDot = group.id === activeGroupId && !expanded;
                             return (
                                 <div key={group.id} className="nav-group">
-                                    <button
-                                        type="button"
-                                        className="nav-group-header"
-                                        onClick={() => toggleGroup(group.id)}
-                                        aria-expanded={expanded}
-                                    >
-                                        <span>{group.label}</span>
-                                        <ChevronDown
-                                            size={14}
-                                            className={`nav-group-chevron ${expanded ? 'expanded' : ''}`}
-                                        />
-                                    </button>
+                                    {!isCollapsed && (
+                                        <button
+                                            type="button"
+                                            className="nav-group-header"
+                                            onClick={() => toggleGroup(group.id)}
+                                            aria-expanded={expanded}
+                                        >
+                                            <span className="nav-group-title">
+                                                {hasActiveDot && (
+                                                    <span className="nav-group-active-dot" aria-hidden="true" />
+                                                )}
+                                                <span>{group.label}</span>
+                                            </span>
+                                            <ChevronDown
+                                                size={14}
+                                                className={`nav-group-chevron ${expanded ? 'expanded' : ''}`}
+                                            />
+                                        </button>
+                                    )}
 
-                                    {expanded && (
+                                    <div
+                                        className={`nav-group-collapse ${expanded ? 'expanded' : ''}`}
+                                        aria-hidden={!expanded}
+                                        inert={!expanded ? true : undefined}
+                                    >
                                         <div className="nav-group-items">
                                             {group.items.map((item) =>
                                                 item.external ? (
-                                                    <a
-                                                        key={item.label}
-                                                        href={item.path}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        className="nav-item external"
-                                                    >
-                                                        <item.icon size={18} className="nav-icon" />
-                                                        <span className="nav-label">{item.label}</span>
-                                                        <ExternalLink size={13} className="external-indicator" />
-                                                    </a>
+                                                    <React.Fragment key={item.label}>
+                                                        {!isCollapsed && <div className="nav-external-divider" />}
+                                                        <a
+                                                            href={item.id === 'unifi' ? unifiHref : item.path}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="nav-item external"
+                                                            title={isCollapsed ? item.label : undefined}
+                                                        >
+                                                            <item.icon size={18} className="nav-icon" />
+                                                            <span className="nav-label">{item.label}</span>
+                                                            <span className="external-pill">
+                                                                EXT <ExternalLink size={11} />
+                                                            </span>
+                                                        </a>
+                                                    </React.Fragment>
                                                 ) : (
                                                     <NavLink
                                                         key={item.path}
                                                         to={item.path}
+                                                        title={isCollapsed ? item.label : undefined}
                                                         onClick={() => {
                                                             if (isOpen) toggleSidebar();
                                                         }}
@@ -233,7 +299,7 @@ const Sidebar = ({ isOpen, toggleSidebar, onLogout }) => {
                                                 )
                                             )}
                                         </div>
-                                    )}
+                                    </div>
                                 </div>
                             );
                         })
@@ -241,13 +307,13 @@ const Sidebar = ({ isOpen, toggleSidebar, onLogout }) => {
                 </nav>
 
                 <div className="sidebar-footer">
-                    <button className="logout-btn" onClick={onLogout}>
-                        <LogOut size={18} />
+                    <button className="logout-btn" onClick={onLogout} title="Sign Out">
+                        <LogOut size={17} />
                         <span>Sign Out</span>
                     </button>
-                    <div className="status-indicator online">
+                    <div className="status-indicator online" title="System Online">
                         <span className="dot"></span>
-                        <span>System Online</span>
+                        <span>Online</span>
                     </div>
                 </div>
             </aside>

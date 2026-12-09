@@ -10,6 +10,25 @@ const MainLayout = ({ children, onLogout }) => {
     const [alertsLoading, setAlertsLoading] = useState(true);
     const [showAlerts, setShowAlerts] = useState(false);
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+        try {
+            return localStorage.getItem('sr_sidebar_collapsed') === 'true';
+        } catch {
+            return false;
+        }
+    });
+
+    const toggleSidebarCollapsed = () => {
+        setSidebarCollapsed((prev) => {
+            const next = !prev;
+            try {
+                localStorage.setItem('sr_sidebar_collapsed', String(next));
+            } catch {
+                // Ignore storage errors
+            }
+            return next;
+        });
+    };
     const [provisioning, setProvisioning] = useState(false);
     const [netCheckpoint, setNetCheckpoint] = useState(null);
     const currentUser = localStorage.getItem('sr_user') || 'Admin';
@@ -89,10 +108,12 @@ const MainLayout = ({ children, onLogout }) => {
     const highSeverityCount = recentAlerts.filter(a => a.severity <= 2).length;
 
     return (
-        <div className="layout-container">
+        <div className={`layout-container ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
             <Sidebar
                 isOpen={sidebarOpen}
                 toggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+                isCollapsed={sidebarCollapsed}
+                toggleCollapsed={toggleSidebarCollapsed}
                 onLogout={onLogout}
             />
 

@@ -35,6 +35,14 @@ func ValidateConfig(cfg Config) error {
 		}
 	}
 
+	// 2b. Validate UniFi Controller URL
+	if cfg.UnifiURL != "" {
+		u, err := url.Parse(cfg.UnifiURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("invalid UniFi Controller URL (must be a valid http or https URL)")
+		}
+	}
+
 	// 3. Validate TLS Paths
 	if cfg.TLS.Enabled {
 		if !isSafePath(cfg.TLS.CertFile) || !isSafePath(cfg.TLS.KeyFile) {
@@ -563,6 +571,7 @@ func getSettings(w http.ResponseWriter, r *http.Request) {
 			Username: config.AdGuard.Username,
 			Password: maskPassword(config.AdGuard.Password),
 		},
+		UnifiURL: config.UnifiURL,
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -576,6 +585,7 @@ func updateSettings(w http.ResponseWriter, r *http.Request) {
 		WebAccess       *WebAccessConfig  `json:"web_access"`
 		DNSPrivacy      *DNSPrivacyConfig `json:"dns_privacy"`
 		AdBlocker       *string           `json:"ad_blocker"`
+		UnifiURL        *string           `json:"unifi_url"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
@@ -603,6 +613,9 @@ func updateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.AdBlocker != nil {
 		config.AdBlocker = *req.AdBlocker
+	}
+	if req.UnifiURL != nil {
+		config.UnifiURL = strings.TrimSpace(*req.UnifiURL)
 	}
 
 	// Validate merged config before saving

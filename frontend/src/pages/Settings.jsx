@@ -24,6 +24,8 @@ const Settings = () => {
         password: ''
     });
 
+    const [unifiUrl, setUnifiUrl] = useState('');
+
     const [creds, setCreds] = useState({
         currentPassword: '',
         newUsername: '',
@@ -71,6 +73,7 @@ const Settings = () => {
                         password: data.adguard.password || ''
                     });
                 }
+                setUnifiUrl(data.unifi_url || '');
             }
         } catch (err) {
             console.error('Failed to fetch AdGuard settings', err);
@@ -92,6 +95,32 @@ const Settings = () => {
                 await fetchAdGuardSettings(); // Refresh to get masked password
             } else {
                 setMessage({ type: 'error', text: 'Failed to save AdGuard settings' });
+            }
+        } catch {
+            setMessage({ type: 'error', text: 'Network error' });
+        } finally {
+            setSaving(null);
+        }
+    };
+
+    const handleSaveUnifiUrl = async (e) => {
+        e.preventDefault();
+        setSaving('unifi');
+        setMessage({ type: '', text: '' });
+
+        const trimmed = unifiUrl.trim();
+        try {
+            const res = await authFetch(API_ENDPOINTS.SETTINGS, {
+                method: 'POST',
+                body: JSON.stringify({ unifi_url: trimmed })
+            });
+            if (res.ok) {
+                setUnifiUrl(trimmed);
+                window.dispatchEvent(new CustomEvent('sr-settings-updated', { detail: { unifi_url: trimmed } }));
+                setMessage({ type: 'success', text: 'UniFi Controller URL saved successfully' });
+            } else {
+                const errText = await res.text();
+                setMessage({ type: 'error', text: errText || 'Failed to save UniFi Controller URL' });
             }
         } catch {
             setMessage({ type: 'error', text: 'Network error' });
@@ -293,6 +322,35 @@ const Settings = () => {
                         <button type="submit" className="save-btn" disabled={saving}>
                             {saving === 'adguard' ? <Loader2 size={18} className="spin" /> : <Save size={18} />}
                             Save AdGuard Settings
+                        </button>
+                    </form>
+                </div>
+
+                {/* UniFi Controller Link */}
+                <div className="settings-card glass-panel">
+                    <div className="card-header">
+                        <Globe size={20} className="header-icon vpn" />
+                        <h3>UniFi Controller Link</h3>
+                    </div>
+                    <form onSubmit={handleSaveUnifiUrl} className="card-form">
+                        <div className="input-group">
+                            <label>UniFi Controller URL</label>
+                            <div className="field-wrapper">
+                                <Globe size={18} />
+                                <input
+                                    type="text"
+                                    value={unifiUrl}
+                                    onChange={e => setUnifiUrl(e.target.value)}
+                                    placeholder={`https://${window.location.hostname}:8443`}
+                                />
+                            </div>
+                            <span className="hint">
+                                Custom URL (e.g. https://192.168.1.10:8443) used for the sidebar shortcut when behind a proxy. Leave blank for default.
+                            </span>
+                        </div>
+                        <button type="submit" className="save-btn" disabled={saving}>
+                            {saving === 'unifi' ? <Loader2 size={18} className="spin" /> : <Save size={18} />}
+                            Save UniFi URL
                         </button>
                     </form>
                 </div>
