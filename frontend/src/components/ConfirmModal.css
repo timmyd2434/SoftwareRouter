@@ -13,8 +13,8 @@
 }
 
 .confirm-modal-content {
-    background: #1e2433;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--bg-panel, #1e293b);
+    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.1));
     border-radius: 12px;
     box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
     width: 90%;
@@ -41,14 +41,14 @@
     justify-content: space-between;
     align-items: center;
     padding: 20px 24px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08));
 }
 
 .confirm-modal-content .modal-header h3 {
     margin: 0;
     font-size: 1.125rem;
     font-weight: 600;
-    color: #f1f5f9;
+    color: var(--text-main, #f1f5f9);
 }
 
 .confirm-modal-content .modal-close {
@@ -56,7 +56,7 @@
     border: none;
     font-size: 1.5rem;
     cursor: pointer;
-    color: #94a3b8;
+    color: var(--text-muted, #94a3b8);
     padding: 0;
     width: 32px;
     height: 32px;
@@ -70,7 +70,7 @@
 
 .confirm-modal-content .modal-close:hover {
     background-color: rgba(255, 255, 255, 0.1);
-    color: #f1f5f9;
+    color: var(--text-main, #f1f5f9);
 }
 
 .confirm-modal-content .modal-body {
@@ -79,7 +79,7 @@
 
 .confirm-modal-content .modal-body p {
     margin: 0;
-    color: #94a3b8;
+    color: var(--text-muted, #94a3b8);
     line-height: 1.6;
     font-size: 0.9375rem;
 }
@@ -89,7 +89,7 @@
     justify-content: flex-end;
     gap: 12px;
     padding: 16px 24px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-top: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08));
 }
 
 /* Scoped button styles so they don't conflict with global .btn-primary */
@@ -101,7 +101,7 @@
     transition: all 0.2s;
     border: none;
     font-size: 0.875rem;
-    background-color: #3b82f6 !important;
+    background-color: var(--primary, #6366f1) !important;
     color: #ffffff !important;
     display: inline-flex;
     align-items: center;
@@ -109,10 +109,10 @@
 }
 
 .confirm-modal-content .btn-primary:hover {
-    background-color: #2563eb !important;
+    background-color: var(--primary-hover, #4f46e5) !important;
     color: #ffffff !important;
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--primary, #6366f1) 40%, transparent);
 }
 
 .confirm-modal-content .btn-secondary {
@@ -121,10 +121,10 @@
     font-weight: 500;
     cursor: pointer;
     transition: all 0.2s;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.12));
     font-size: 0.875rem;
     background-color: rgba(255, 255, 255, 0.05);
-    color: #cbd5e1;
+    color: var(--text-main, #cbd5e1);
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -132,7 +132,7 @@
 
 .confirm-modal-content .btn-secondary:hover {
     background-color: rgba(255, 255, 255, 0.1);
-    color: #f1f5f9;
+    color: var(--text-main, #f1f5f9);
     border-color: rgba(255, 255, 255, 0.2);
 }
 
