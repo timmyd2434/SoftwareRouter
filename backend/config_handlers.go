@@ -592,6 +592,9 @@ func updateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	clientIP := getClientIP(r)
+	username := getUsernameFromToken(r)
+
 	configLock.Lock()
 	defer configLock.Unlock()
 
@@ -620,16 +623,16 @@ func updateSettings(w http.ResponseWriter, r *http.Request) {
 
 	// Validate merged config before saving
 	if err := ValidateConfig(config); err != nil {
-		logAuditEvent(getUsernameFromToken(r), "settings.update", "config",
-			fmt.Sprintf("{\"error\":\"validation failed: %s\"}", err.Error()), getClientIP(r), false)
+		logAuditEvent(username, "settings.update", "config",
+			fmt.Sprintf("{\"error\":\"validation failed: %s\"}", err.Error()), clientIP, false)
 		http.Error(w, fmt.Sprintf("Validation failed: %v", err), http.StatusBadRequest)
 		return
 	}
 
 	// Save merged config to file
 	if err := saveConfigLocked(); err != nil {
-		logAuditEvent(getUsernameFromToken(r), "settings.update", "config",
-			fmt.Sprintf("{\"error\":\"%s\"}", err.Error()), getClientIP(r), false)
+		logAuditEvent(username, "settings.update", "config",
+			fmt.Sprintf("{\"error\":\"%s\"}", err.Error()), clientIP, false)
 		respondSystemError(w, ErrSystemConfigSave, "Failed to save config", err)
 		return
 	}
@@ -645,8 +648,8 @@ func updateSettings(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 
-	logAuditEvent(getUsernameFromToken(r), "settings.update", "config",
-		"{\"status\":\"success\"}", getClientIP(r), true)
+	logAuditEvent(username, "settings.update", "config",
+		"{\"status\":\"success\"}", clientIP, true)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"status": "success"})

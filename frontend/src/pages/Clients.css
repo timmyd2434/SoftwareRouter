@@ -207,3 +207,162 @@
     color: var(--text-primary);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
+
+/* Modal Styles */
+.clients-container .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    z-index: 9999;
+}
+
+.clients-container .modal-content {
+    background: var(--bg-panel);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-lg);
+    width: 100%;
+    max-width: 480px;
+    box-shadow: var(--shadow-xl);
+    overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .clients-container .modal-content {
+        animation: clientsModalSlide 0.2s ease-out;
+    }
+}
+
+@keyframes clientsModalSlide {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.clients-container .modal-header {
+    padding: var(--space-5) var(--space-6);
+    border-bottom: 1px solid var(--glass-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.clients-container .modal-header h3 {
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.clients-container .close-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 4px;
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-sm);
+    transition: color 0.15s, background-color 0.15s;
+}
+
+.clients-container .close-btn:hover {
+    color: var(--text-main);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.clients-container .modal-body {
+    padding: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    max-height: calc(80vh - 150px);
+    overflow-y: auto;
+}
+
+.clients-container .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.clients-container .form-group label {
+    font-size: 0.88rem;
+    color: var(--text-muted);
+}
+
+.clients-container .form-input {
+    width: 100%;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid var(--glass-border);
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 0.92rem;
+}
+
+.clients-container .form-input:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+}
+
+.clients-container .info-box {
+    background: rgba(59, 130, 246, 0.1);
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    font-size: 0.85rem;
+    color: #93c5fd;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+}
+
+.clients-container .modal-footer {
+    padding: var(--space-4) var(--space-6);
+    border-top: 1px solid var(--glass-border);
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-3);
+}
+
+.clients-container .cancel-btn {
+    background: transparent;
+    border: 1px solid var(--glass-border);
+    color: var(--text-main);
+    padding: 0.55rem 1.1rem;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    font-size: 0.88rem;
+}
+
+.clients-container .cancel-btn:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.clients-container .modal-footer .primary-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.55rem 1.1rem;
+    border-radius: var(--radius-md);
+    border: none;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 600;
+    font-size: 0.88rem;
+    cursor: pointer;
+}
+
+.clients-container .modal-footer .primary-btn:hover {
+    filter: brightness(1.08);
+}
