@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Network, Plus, Trash2, Settings, Power, RefreshCw, X, AlertCircle } from 'lucide-react';
 import './Interfaces.css';
 import { API_ENDPOINTS, authFetch } from '../apiConfig';
 
 const Interfaces = () => {
+    const [searchParams, setSearchParams] = useSearchParams();
     const [interfaces, setInterfaces] = useState([]);
     const [metadata, setMetadata] = useState({});
     const [dhcpConfigs, setDhcpConfigs] = useState({});
@@ -565,6 +567,18 @@ const Interfaces = () => {
         }, 15000);
         return () => clearInterval(interval);
     }, []);
+
+    useEffect(() => {
+        const configureTarget = searchParams.get('configure');
+        if (!configureTarget || interfaces.length === 0) return;
+        if (interfaces.some(i => i.name === configureTarget)) {
+            setSearchParams({}, { replace: true });
+            const timer = setTimeout(() => {
+                openIPModal(configureTarget);
+            }, 0);
+            return () => clearTimeout(timer);
+        }
+    }, [searchParams, interfaces, setSearchParams]);
 
     const physicalInterfaces = interfaces.filter(i => !i.name.includes('.') && !i.name.match(/^br\d+$/));
     const vlanInterfaces = interfaces.filter(i => i.name.includes('.'));

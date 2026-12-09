@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { authFetch, API_ENDPOINTS } from '../apiConfig';
 import {
     Plus, Trash2, Link as LinkIcon, Activity, Settings,
@@ -7,6 +8,7 @@ import {
 import './Bonding.css';
 
 const Bonding = () => {
+    const navigate = useNavigate();
     const [bonds, setBonds] = useState([]);
     const [interfaces, setInterfaces] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -262,8 +264,8 @@ const Bonding = () => {
                                     <div className="bond-actions">
                                         <button
                                             className="action-btn"
-                                            onClick={() => {/* Placeholder for future settings */ }}
-                                            title="Settings"
+                                            onClick={() => navigate(`/interfaces?configure=${encodeURIComponent(bond.name)}`)}
+                                            title="Configure IP & DHCP"
                                         >
                                             <Settings size={16} />
                                             Configure
