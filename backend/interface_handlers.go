@@ -320,6 +320,13 @@ func setInterfaceLabel(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// refreshFirewallForInterfaceChange regenerates nftables rules after interface or IP topology changes.
+func refreshFirewallForInterfaceChange(action, name string) {
+	if err := firewallManager.ApplyFirewallRules(true); err != nil {
+		log.Printf("WARNING: firewall refresh after %s %s failed: %v", action, name, err)
+	}
+}
+
 // --- VLAN Management ---
 
 func createVLAN(w http.ResponseWriter, r *http.Request) {
@@ -363,6 +370,7 @@ func createVLAN(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fmt.Printf("VLAN %s created successfully\n", vlanInterface)
+	refreshFirewallForInterfaceChange("creating VLAN", vlanInterface)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
@@ -407,9 +415,7 @@ func deleteVLAN(w http.ResponseWriter, r *http.Request) {
 
 	// Drop its label and regenerate the firewall so no rules are left behind
 	removeInterfaceMetadata(interfaceName)
-	if err := firewallManager.ApplyFirewallRules(true); err != nil {
-		log.Printf("WARNING: firewall refresh after deleting %s failed: %v", interfaceName, err)
-	}
+	refreshFirewallForInterfaceChange("deleting VLAN", interfaceName)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
@@ -467,6 +473,7 @@ func configureIP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fmt.Printf("IP address %s %sed successfully on %s\n", req.IPAddress, req.Action, req.InterfaceName)
+	refreshFirewallForInterfaceChange("configuring IP on", req.InterfaceName)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
@@ -541,6 +548,7 @@ func configureIPv6(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fmt.Printf("IPv6 address %s %sed successfully on %s\n", req.IPAddress, req.Action, req.InterfaceName)
+	refreshFirewallForInterfaceChange("configuring IPv6 on", req.InterfaceName)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{

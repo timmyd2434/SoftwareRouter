@@ -425,6 +425,7 @@ func createBond(w http.ResponseWriter, r *http.Request) {
 
 	fmt.Printf("Bond %s created successfully with %d members (mode: %s, miimon: %dms)\n",
 		req.Name, len(req.Members), req.Mode, req.MIIMon)
+	refreshFirewallForInterfaceChange("creating bond", req.Name)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
@@ -480,6 +481,7 @@ func deleteBond(w http.ResponseWriter, r *http.Request) {
 	removeInterfaceMetadata(bondName)
 
 	fmt.Printf("Bond %s deleted successfully\n", bondName)
+	refreshFirewallForInterfaceChange("deleting bond", bondName)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
@@ -540,6 +542,7 @@ func addBondMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fmt.Printf("Member %s added to bond %s successfully\n", req.Member, req.BondName)
+	refreshFirewallForInterfaceChange("adding bond member to", req.BondName)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
@@ -606,6 +609,7 @@ func removeBondMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fmt.Printf("Member %s removed from bond %s successfully\n", req.Member, req.BondName)
+	refreshFirewallForInterfaceChange("removing bond member from", req.BondName)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
