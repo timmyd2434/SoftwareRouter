@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -286,4 +287,57 @@ func TestDiscoveryAndFirewallBetweenNamespaces(t *testing.T) {
 		t.Fatal("port 8080 must remain blocked across LAN->IoT")
 	}
 	_ = io.Discard
+}
+
+func TestDiscoveryReloadConfigLogsErrorsAndPreservesState(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "device_access.json")
+	d := newDiscoveryResponder(cfgPath, 0, 0)
+	_, sub0, _ := net.ParseCIDR("192.168.1.0/24")
+	d.devices = []AccessDevice{
+		{MAC: "f8:4f:ad:8e:3f:34", Interface: "eno1.20", ReservedIP: "192.168.20.24", Enabled: true, Features: []string{"roku"}, SourceNetworks: []string{"br0"}},
+	}
+	d.sources[10] = activeSourceIface{
+		Name: "br0", Ifindex: 10, Router: net.ParseIP("192.168.1.1").To4(), Subnet: sub0,
+	}
+
+	var logBuf bytes.Buffer
+	origOut := log.Writer()
+	log.SetOutput(&logBuf)
+	defer log.SetOutput(origOut)
+
+	// Corrupt JSON must not wipe existing active state, must reset lastMTime, and must log only once.
+	if err := os.WriteFile(cfgPath, []byte("{not-json"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d.reloadConfig(nil, true)
+	d.reloadConfig(nil, false)
+	if len(d.devices) != 1 || len(d.sources) != 1 {
+		t.Fatalf("corrupt config wiped existing responder state: devs=%d sources=%d", len(d.devices), len(d.sources))
+	}
+	if !d.lastMTime.IsZero() {
+		t.Fatalf("expected lastMTime reset after parse failure so ticker retries")
+	}
+	if count := strings.Count(logBuf.String(), "[DISCOVERY] cannot parse"); count != 1 {
+		t.Fatalf("expected parse error logged once, got %d:\n%s", count, logBuf.String())
+	}
+
+	// Missing source interface must log once per failure and leave lastMTime zero for retry.
+	logBuf.Reset()
+	store := deviceAccessStore{
+		Devices: []AccessDevice{
+			{MAC: "f8:4f:ad:8e:3f:34", Interface: "eno1.20", ReservedIP: "192.168.20.24", Enabled: true, Features: []string{"roku"}, SourceNetworks: []string{"nonexistent99"}},
+		},
+	}
+	raw, _ := json.Marshal(store)
+	if err := os.WriteFile(cfgPath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	d.reloadConfig(nil, false)
+	d.reloadConfig(nil, false)
+	if !d.lastMTime.IsZero() {
+		t.Fatalf("expected lastMTime zero while source interface is unavailable")
+	}
+	if count := strings.Count(logBuf.String(), "[DISCOVERY] source interface nonexistent99 unavailable:"); count != 1 {
+		t.Fatalf("expected unavailable source interface logged once, got %d:\n%s", count, logBuf.String())
+	}
 }

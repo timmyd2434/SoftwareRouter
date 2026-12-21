@@ -153,6 +153,21 @@ func TestDiscoveryUnitHardening(t *testing.T) {
 			t.Errorf("softrouter-discovery.service missing %s", want)
 		}
 	}
+	var familyLine string
+	for _, line := range strings.Split(text, "\n") {
+		if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, "RestrictAddressFamilies=") {
+			familyLine = trimmed
+		}
+	}
+	families := make(map[string]bool)
+	for _, f := range strings.Fields(strings.TrimPrefix(familyLine, "RestrictAddressFamilies=")) {
+		families[f] = true
+	}
+	for _, req := range []string{"AF_INET", "AF_INET6", "AF_UNIX", "AF_NETLINK"} {
+		if !families[req] {
+			t.Errorf("softrouter-discovery.service RestrictAddressFamilies (%q) missing %s", familyLine, req)
+		}
+	}
 }
 
 func TestDeviceAccessCustomRulesControllerFilterAndMatterIPv6(t *testing.T) {

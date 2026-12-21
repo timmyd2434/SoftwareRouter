@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -253,10 +254,14 @@ type discoveryResponder struct {
 	devices       []AccessDevice
 	sources       map[int]activeSourceIface
 	joined        map[int]bool
+	wol9Joined    map[int]bool
 	castJoined    map[int]bool
 	mdns6Joined   map[int]bool
+	wol9Conn      *net.UDPConn
 	mdnsConn      *net.UDPConn
 	mdns6Conn     *net.UDPConn
+	lastConfigErr string
+	sourceErrs    map[string]string
 	cache         map[string]*cachedRokuReply  // mac -> reply
 	castCache     map[string]*cachedCastRecord // mac|service -> mdns record
 	lastProbe     map[string]time.Time         // mac -> last probe attempt
@@ -283,8 +288,10 @@ func newDiscoveryResponder(configPath string, listenPort, probePort int) *discov
 		wolSender:     SendWakeOnLANOnInterface,
 		sources:       make(map[int]activeSourceIface),
 		joined:        make(map[int]bool),
+		wol9Joined:    make(map[int]bool),
 		castJoined:    make(map[int]bool),
 		mdns6Joined:   make(map[int]bool),
+		sourceErrs:    make(map[string]string),
 		cache:         make(map[string]*cachedRokuReply),
 		castCache:     make(map[string]*cachedCastRecord),
 		lastProbe:     make(map[string]time.Time),
@@ -292,52 +299,39 @@ func newDiscoveryResponder(configPath string, listenPort, probePort int) *discov
 	}
 }
 
-func (d *discoveryResponder) reloadConfig(conn *net.UDPConn, force bool) {
-	fi, err := os.Stat(d.configPath)
-	var devs []AccessDevice
-	if err == nil {
-		d.mu.Lock()
-		sameTime := !force && fi.ModTime().Equal(d.lastMTime)
-		d.mu.Unlock()
-		if sameTime {
-			return
-		}
-		if data, rerr := os.ReadFile(d.configPath); rerr == nil {
-			var store deviceAccessStore
-			if json.Unmarshal(data, &store) == nil {
-				for _, dev := range store.Devices {
-					if dev.Enabled && len(activePresetsForDevice(dev)) > 0 && len(dev.SourceNetworks) > 0 &&
-						isValidInterfaceName(dev.Interface) && net.ParseIP(dev.ReservedIP).To4() != nil {
-						devs = append(devs, dev)
-					}
-				}
-			}
-		}
-	} else if !os.IsNotExist(err) {
-		log.Printf("[DISCOVERY] cannot stat %s: %v", d.configPath, err)
-		return
+func (d *discoveryResponder) reportConfigError(msg string) {
+	d.mu.Lock()
+	d.lastMTime = time.Time{}
+	shouldLog := d.lastConfigErr != msg
+	d.lastConfigErr = msg
+	d.mu.Unlock()
+	if shouldLog {
+		log.Printf("[DISCOVERY] %s", msg)
 	}
+}
 
-	wantedNames := map[string]bool{}
-	for _, dev := range devs {
-		for _, src := range dev.SourceNetworks {
-			if isValidInterfaceName(src) {
-				wantedNames[src] = true
-			}
-		}
+func resolveSourceInterfaces(wantedNames map[string]bool) (map[int]activeSourceIface, map[string]string) {
+	names := make([]string, 0, len(wantedNames))
+	for name := range wantedNames {
+		names = append(names, name)
 	}
+	sort.Strings(names)
 
 	newSources := make(map[int]activeSourceIface)
-	for name := range wantedNames {
+	srcErrs := make(map[string]string)
+	for _, name := range names {
 		ifc, ierr := net.InterfaceByName(name)
 		if ierr != nil {
+			srcErrs[name] = fmt.Sprintf("lookup failed: %v", ierr)
 			continue
 		}
 		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagMulticast == 0 {
+			srcErrs[name] = fmt.Sprintf("not up with multicast enabled (flags=%s)", ifc.Flags)
 			continue
 		}
 		v4, subnet, ok := interfaceIPv4Subnet(*ifc)
 		if !ok {
+			srcErrs[name] = "no usable IPv4 subnet assigned"
 			continue
 		}
 		v6, subnet6, _ := interfaceIPv6Subnet(*ifc)
@@ -350,15 +344,87 @@ func (d *discoveryResponder) reloadConfig(conn *net.UDPConn, force bool) {
 			Subnet6: subnet6,
 		}
 	}
+	return newSources, srcErrs
+}
+
+func (d *discoveryResponder) reloadConfig(conn *net.UDPConn, force bool) {
+	fi, err := os.Stat(d.configPath)
+	var devs []AccessDevice
+	if err == nil {
+		d.mu.Lock()
+		sameTime := !force && fi.ModTime().Equal(d.lastMTime)
+		d.mu.Unlock()
+		if sameTime {
+			return
+		}
+		data, rerr := os.ReadFile(d.configPath)
+		if rerr != nil {
+			d.reportConfigError(fmt.Sprintf("cannot read %s: %v", d.configPath, rerr))
+			return
+		}
+		var store deviceAccessStore
+		if uerr := json.Unmarshal(data, &store); uerr != nil {
+			d.reportConfigError(fmt.Sprintf("cannot parse %s: %v", d.configPath, uerr))
+			return
+		}
+		for _, dev := range store.Devices {
+			if dev.Enabled && len(activePresetsForDevice(dev)) > 0 && len(dev.SourceNetworks) > 0 &&
+				isValidInterfaceName(dev.Interface) && net.ParseIP(dev.ReservedIP).To4() != nil {
+				devs = append(devs, dev)
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		d.reportConfigError(fmt.Sprintf("cannot stat %s: %v", d.configPath, err))
+		return
+	}
+
+	wantedNames := map[string]bool{}
+	for _, dev := range devs {
+		for _, src := range dev.SourceNetworks {
+			if isValidInterfaceName(src) {
+				wantedNames[src] = true
+			}
+		}
+	}
+
+	newSources, srcErrs := resolveSourceInterfaces(wantedNames)
 
 	d.mu.Lock()
-	if err == nil {
+	d.lastConfigErr = ""
+	if d.sourceErrs == nil {
+		d.sourceErrs = make(map[string]string)
+	}
+	// Log interface resolution failures or recoveries only on state transitions to avoid 2s log spam.
+	errNames := make([]string, 0, len(srcErrs))
+	for name := range srcErrs {
+		errNames = append(errNames, name)
+	}
+	sort.Strings(errNames)
+	for _, name := range errNames {
+		if d.sourceErrs[name] != srcErrs[name] {
+			log.Printf("[DISCOVERY] source interface %s unavailable: %s", name, srcErrs[name])
+		}
+	}
+	for name := range d.sourceErrs {
+		if srcErrs[name] == "" && wantedNames[name] {
+			log.Printf("[DISCOVERY] source interface %s is now active", name)
+		}
+	}
+	d.sourceErrs = srcErrs
+
+	if err == nil && len(srcErrs) == 0 {
 		d.lastMTime = fi.ModTime()
+	} else {
+		// Retry on the next tick until all wanted source interfaces become ready.
+		d.lastMTime = time.Time{}
 	}
 	d.devices = devs
 	d.sources = newSources
 	if conn != nil {
 		d.syncMulticastLocked(conn)
+	}
+	if d.wol9Conn != nil {
+		d.syncWoLMulticastLocked(d.wol9Conn)
 	}
 	if d.mdnsConn != nil {
 		d.syncCastMulticastLocked(d.mdnsConn)
@@ -428,6 +494,14 @@ func syncMulticastGroup(conn *net.UDPConn, label string, maddr [4]byte, joined m
 func (d *discoveryResponder) syncMulticastLocked(conn *net.UDPConn) {
 	wanted := d.wantedSourceSetLocked("ssdp_roku")
 	syncMulticastGroup(conn, "SSDP", [4]byte{239, 255, 255, 250}, d.joined, wanted)
+}
+
+func (d *discoveryResponder) syncWoLMulticastLocked(conn *net.UDPConn) {
+	if d.wol9Joined == nil {
+		d.wol9Joined = make(map[int]bool)
+	}
+	wanted := d.wantedSourceSetLocked("ssdp_roku")
+	syncMulticastGroup(conn, "WoL SSDP", [4]byte{239, 255, 255, 250}, d.wol9Joined, wanted)
 }
 
 func (d *discoveryResponder) syncCastMulticastLocked(conn *net.UDPConn) {
@@ -777,6 +851,20 @@ func (d *discoveryResponder) listenAndServeWoL(ctx context.Context, port int) {
 	log.Printf("[DISCOVERY] Listening for Wake-on-LAN magic packets on UDP port %d", port)
 	conn := pc.(*net.UDPConn)
 	defer conn.Close()
+
+	if port == 9 {
+		d.mu.Lock()
+		d.wol9Conn = conn
+		d.syncWoLMulticastLocked(conn)
+		d.mu.Unlock()
+		defer func() {
+			d.mu.Lock()
+			if d.wol9Conn == conn {
+				d.wol9Conn = nil
+			}
+			d.mu.Unlock()
+		}()
+	}
 
 	done := make(chan struct{})
 	defer close(done)
