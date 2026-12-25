@@ -1,4 +1,7 @@
 :root {
+  /* Adapt native controls (e.g. time pickers, scrollbars) to the active dark/light skin */
+  color-scheme: dark;
+
   /* Color Palette - Premium Dark Mode */
   --bg-app: #0f172a;       /* Slate 900 */
   --bg-panel: #1e293b;     /* Slate 800 */
@@ -70,6 +73,7 @@
 
 /* Skin: Clean Daylight */
 :root[data-theme="light"] {
+  color-scheme: light;
   --bg-app: #f1f5f9;
   --bg-panel: #ffffff;
   --bg-card: #e2e8f0;

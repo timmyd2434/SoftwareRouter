@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ShieldAlert, Plus, Trash2, Save, Clock, Users, X, Edit2, AlertTriangle } from 'lucide-react';
 import { authFetch, API_BASE_URL } from '../apiConfig';
 import './ParentalControls.css';
@@ -8,10 +8,12 @@ const ParentalControls = () => {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
+    const [formError, setFormError] = useState('');
     const [successMsg, setSuccessMsg] = useState('');
 
     const [isEditing, setIsEditing] = useState(false);
     const [currentPolicy, setCurrentPolicy] = useState(null);
+    const dialogRef = useRef(null);
 
     const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -21,6 +23,24 @@ const ParentalControls = () => {
         const poll = setInterval(fetchPolicies, 30000);
         return () => clearInterval(poll);
     }, []);
+
+    useEffect(() => {
+        const dialog = dialogRef.current;
+        if (!isEditing || !dialog) return;
+        if (!dialog.open && typeof dialog.showModal === 'function') {
+            dialog.showModal();
+        }
+    }, [isEditing, currentPolicy]);
+
+    const closeModal = () => {
+        const dialog = dialogRef.current;
+        if (dialog?.open && typeof dialog.close === 'function') {
+            dialog.close();
+        } else {
+            setIsEditing(false);
+        }
+        setFormError('');
+    };
 
     const fetchPolicies = async () => {
         try {
@@ -81,6 +101,7 @@ const ParentalControls = () => {
     };
 
     const openCreateModal = () => {
+        setFormError('');
         setCurrentPolicy({
             id: 'policy_' + Date.now(),
             name: '',
@@ -95,22 +116,28 @@ const ParentalControls = () => {
     };
 
     const openEditModal = (p) => {
+        setFormError('');
         setCurrentPolicy({ ...p, mac_addresses: [...p.mac_addresses], days_of_week: [...p.days_of_week] });
         setIsEditing(true);
     };
 
-    const saveCurrentPolicy = () => {
-        if (!currentPolicy.name) {
-            alert("Please provide a name for the policy");
+    const saveCurrentPolicy = (e) => {
+        e?.preventDefault();
+        if (!currentPolicy.name.trim()) {
+            setFormError('Please provide a name for the policy.');
             return;
         }
 
-        const exactMatchIndex = policies.findIndex(p => p.id === currentPolicy.id);
+        const normalizedPolicy = {
+            ...currentPolicy,
+            name: currentPolicy.name.trim(),
+        };
+        const exactMatchIndex = policies.findIndex(p => p.id === normalizedPolicy.id);
         let updatedList = [...policies];
         if (exactMatchIndex >= 0) {
-            updatedList[exactMatchIndex] = currentPolicy;
+            updatedList[exactMatchIndex] = normalizedPolicy;
         } else {
-            updatedList = [...updatedList, currentPolicy];
+            updatedList = [...updatedList, normalizedPolicy];
         }
 
         handleSaveConfig(updatedList);
@@ -236,110 +263,168 @@ const ParentalControls = () => {
 
             {/* Editor Modal */}
             {isEditing && currentPolicy && (
-                <div className="modal-overlay">
-                    <div className="modal-content glass-panel" style={{ maxWidth: '500px' }}>
+                <dialog
+                    ref={dialogRef}
+                    className="policy-dialog"
+                    aria-labelledby="policy-dialog-title"
+                    onClose={() => {
+                        setIsEditing(false);
+                        setFormError('');
+                    }}
+                >
+                    <form className="policy-form" onSubmit={saveCurrentPolicy} noValidate>
                         <div className="modal-header">
-                            <h3>{currentPolicy.id.startsWith('policy_') ? 'Create Policy' : 'Edit Policy'}</h3>
-                            <button className="icon-btn" onClick={() => setIsEditing(false)}><X size={20} /></button>
+                            <h3 id="policy-dialog-title">
+                                {policies.some(p => p.id === currentPolicy.id) ? 'Edit Policy' : 'Create Policy'}
+                            </h3>
+                            <button
+                                type="button"
+                                className="modal-close-btn"
+                                aria-label="Close modal"
+                                onClick={closeModal}
+                            >
+                                <X size={20} />
+                            </button>
                         </div>
+
                         <div className="modal-body">
-                            <div className="form-group mb">
-                                <label>Policy Name</label>
-                                <input 
-                                    type="text" 
-                                    className="form-input" 
+                            <div className="form-group">
+                                <label htmlFor="policy-name">Policy Name <span aria-hidden="true">*</span></label>
+                                <input
+                                    id="policy-name"
+                                    name="name"
+                                    type="text"
+                                    className="form-input"
                                     placeholder="e.g. Kids Tablets"
                                     value={currentPolicy.name}
-                                    onChange={(e) => updateCurrent('name', e.target.value)}
+                                    onChange={(e) => {
+                                        if (formError && e.target.value.trim()) setFormError('');
+                                        updateCurrent('name', e.target.value);
+                                    }}
+                                    required
+                                    autoFocus
+                                    aria-invalid={Boolean(formError)}
+                                    aria-describedby={formError ? 'policy-name-error' : undefined}
                                 />
+                                {formError && (
+                                    <span id="policy-name-error" className="field-error" role="alert">
+                                        {formError}
+                                    </span>
+                                )}
                             </div>
 
-                            <div className="form-group mb">
-                                <label>Target Devices (MAC Addresses)</label>
+                            <fieldset className="form-fieldset">
+                                <legend>Target Devices (MAC Addresses)</legend>
                                 <div className="mac-list">
                                     {currentPolicy.mac_addresses.map((mac, idx) => (
-                                        <div key={idx} className="flex-center gap-sm mb-sm">
-                                            <input 
-                                                type="text" 
-                                                className="form-input" 
+                                        <div key={idx} className="mac-row">
+                                            <input
+                                                id={`policy-mac-${idx}`}
+                                                name={`mac_${idx}`}
+                                                type="text"
+                                                className="form-input mac-input"
                                                 placeholder="AA:BB:CC:DD:EE:FF"
+                                                aria-label={`Target device MAC address ${idx + 1}`}
                                                 value={mac}
                                                 onChange={(e) => handleMACChange(idx, e.target.value)}
-                                                style={{ flex: 1, fontFamily: 'monospace' }}
+                                                autoCorrect="off"
+                                                autoCapitalize="none"
+                                                spellCheck={false}
                                             />
-                                            <button className="icon-btn text-danger" onClick={() => removeMAC(idx)}>
+                                            <button
+                                                type="button"
+                                                className="mac-remove-btn"
+                                                aria-label={`Remove device MAC ${idx + 1}`}
+                                                onClick={() => removeMAC(idx)}
+                                            >
                                                 <Trash2 size={16} />
                                             </button>
                                         </div>
                                     ))}
-                                    <button className="secondary-btn btn-sm mt-sm" onClick={addMAC}>
+                                    <button type="button" className="secondary-btn btn-sm" onClick={addMAC}>
                                         <Plus size={14} /> Add Device MAC
                                     </button>
                                 </div>
-                            </div>
+                            </fieldset>
 
-                            <div className="form-group mb card schedule-card">
-                                <div className="flex-between mb-sm">
-                                    <label style={{ margin: 0 }}>Enable Time Schedule</label>
+                            <div className="schedule-card">
+                                <div className="flex-between">
+                                    <label htmlFor="policy-schedule-enabled" className="schedule-toggle-label">
+                                        Enable Time Schedule
+                                    </label>
                                     <label className="switch switch-sm">
-                                        <input 
-                                            type="checkbox" 
-                                            checked={currentPolicy.scheduled} 
-                                            onChange={(e) => updateCurrent('scheduled', e.target.checked)} 
+                                        <input
+                                            id="policy-schedule-enabled"
+                                            type="checkbox"
+                                            checked={currentPolicy.scheduled}
+                                            onChange={(e) => updateCurrent('scheduled', e.target.checked)}
                                         />
                                         <span className="slider"></span>
                                     </label>
                                 </div>
 
                                 {currentPolicy.scheduled && (
-                                    <>
-                                        <p className="hint text-muted mb">Devices will only be BLOCKED during this window.</p>
-                                        <div className="time-inputs flex-center gap mb">
-                                            <div className="flex-1">
-                                                <label className="text-xs">Start Time (Block)</label>
-                                                <input 
-                                                    type="time" 
-                                                    className="form-input" 
+                                    <div className="schedule-fields">
+                                        <p className="hint">Devices will only be BLOCKED during this window.</p>
+                                        <div className="time-inputs">
+                                            <div className="time-field">
+                                                <label htmlFor="policy-start-time" className="field-sublabel">
+                                                    Start Time (Block)
+                                                </label>
+                                                <input
+                                                    id="policy-start-time"
+                                                    name="start_time"
+                                                    type="time"
+                                                    className="form-input time-input"
                                                     value={currentPolicy.start_time}
                                                     onChange={(e) => updateCurrent('start_time', e.target.value)}
                                                 />
                                             </div>
-                                            <div className="flex-col" style={{ marginTop: '1rem' }}>to</div>
-                                            <div className="flex-1">
-                                                <label className="text-xs">End Time (Allow)</label>
-                                                <input 
-                                                    type="time" 
-                                                    className="form-input" 
+                                            <span className="time-separator" aria-hidden="true">to</span>
+                                            <div className="time-field">
+                                                <label htmlFor="policy-end-time" className="field-sublabel">
+                                                    End Time (Allow)
+                                                </label>
+                                                <input
+                                                    id="policy-end-time"
+                                                    name="end_time"
+                                                    type="time"
+                                                    className="form-input time-input"
                                                     value={currentPolicy.end_time}
                                                     onChange={(e) => updateCurrent('end_time', e.target.value)}
                                                 />
                                             </div>
                                         </div>
-                                        
-                                        <label className="text-xs">Active Days</label>
-                                        <div className="days-selector flex-center gap-sm mt-sm">
-                                            {DAYS.map((day, i) => (
-                                                <button 
-                                                    key={i}
-                                                    className={`day-btn ${currentPolicy.days_of_week.includes(i) ? 'active' : ''}`}
-                                                    onClick={() => toggleDay(i)}
-                                                >
-                                                    {day}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </>
+
+                                        <fieldset className="days-fieldset">
+                                            <legend className="field-sublabel">Active Days</legend>
+                                            <div className="days-selector">
+                                                {DAYS.map((day, i) => (
+                                                    <button
+                                                        key={i}
+                                                        type="button"
+                                                        className={`day-btn ${currentPolicy.days_of_week.includes(i) ? 'active' : ''}`}
+                                                        aria-pressed={currentPolicy.days_of_week.includes(i)}
+                                                        onClick={() => toggleDay(i)}
+                                                    >
+                                                        {day}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </fieldset>
+                                    </div>
                                 )}
                             </div>
                         </div>
-                        <div className="modal-footer flex-end gap">
-                            <button className="secondary-btn" onClick={() => setIsEditing(false)}>Cancel</button>
-                            <button className="primary-btn" onClick={saveCurrentPolicy} disabled={saving}>
+
+                        <div className="modal-footer">
+                            <button type="button" className="secondary-btn" onClick={closeModal}>Cancel</button>
+                            <button type="submit" className="primary-btn" disabled={saving}>
                                 {saving ? 'Saving...' : <><Save size={16} /> Save Policy</>}
                             </button>
                         </div>
-                    </div>
-                </div>
+                    </form>
+                </dialog>
             )}
         </div>
     );
