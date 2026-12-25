@@ -36,7 +36,7 @@ const RemoteAccess = () => {
     const [showOvpnModal, setShowOvpnModal] = useState(false);
 
     // --- VPN Endpoint Configuration State ---
-    const [vpnEndpoint, setVpnEndpoint] = useState({ endpoint: '', endpoint_type: 'auto' });
+    const [vpnEndpoint, setVpnEndpoint] = useState({ endpoint: '', endpoint_type: 'auto', dns: '' });
     const [testingEndpoint, setTestingEndpoint] = useState(false);
     const [endpointResult, setEndpointResult] = useState(null);
     const [savingConfig, setSavingConfig] = useState(false);
@@ -273,52 +273,168 @@ const RemoteAccess = () => {
 
     const handleSaveEndpointConfig = async () => {
         setSavingConfig(true);
+        setMessage({ type: '', text: '' });
         try {
             const configRes = await authFetch('/api/config');
+            if (!configRes.ok) {
+                throw new Error('Failed to load existing router config');
+            }
             const config = await configRes.json();
 
-            // Update VPN endpoint configuration
             config.vpn_server = {
-                endpoint: vpnEndpoint.endpoint,
+                ...(config.vpn_server || {}),
+                endpoint: vpnEndpoint.endpoint.trim(),
                 endpoint_type: vpnEndpoint.endpoint_type,
-                port: 1194,
-                protocol: 'udp'
+                dns: vpnEndpoint.dns.trim(),
+                port: config.vpn_server?.port || 1194,
+                protocol: config.vpn_server?.protocol || 'udp'
             };
 
             const res = await authFetch('/api/config', {
                 method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(config)
             });
 
             if (res.ok) {
-                alert('VPN endpoint configuration saved successfully!');
-                handleTestEndpoint(); // Test the new configuration
+                setMessage({ type: 'success', text: 'VPN endpoint & DNS configuration saved.' });
+                handleTestEndpoint();
             } else {
-                alert('Failed to save configuration');
+                const detail = (await res.text()).trim();
+                setEndpointResult({ success: false, error: detail || 'Failed to save configuration' });
             }
         } catch (err) {
-            alert('Error saving: ' + err.message);
+            setEndpointResult({ success: false, error: err.message });
         } finally {
             setSavingConfig(false);
         }
     };
 
-    // Load current VPN endpoint configuration
+    // Load current VPN endpoint & WireGuard DNS configuration
     useEffect(() => {
-        if (activeTab === 'openvpn-server') {
+        if (activeTab === 'server' || activeTab === 'openvpn-server') {
             authFetch('/api/config')
-                .then(r => r.json())
+                .then(r => (r.ok ? r.json() : null))
                 .then(config => {
-                    if (config.vpn_server) {
+                    if (config?.vpn_server) {
                         setVpnEndpoint({
                             endpoint: config.vpn_server.endpoint || '',
-                            endpoint_type: config.vpn_server.endpoint_type || 'auto'
+                            endpoint_type: config.vpn_server.endpoint_type || 'auto',
+                            dns: config.vpn_server.dns || ''
                         });
                     }
                 })
                 .catch(err => console.error('Failed to load config:', err));
         }
     }, [activeTab]);
+
+    const renderEndpointConfigCard = (tabKey, isWireGuard) => (
+        <div className="info-card glass-panel">
+            <h3>{isWireGuard ? 'Endpoint & DNS Configuration' : 'VPN Endpoint Configuration'}</h3>
+            <div className="config-form">
+                <div className="form-group">
+                    <label htmlFor={`vpn-endpoint-type-${tabKey}`}>Endpoint Type</label>
+                    <select
+                        id={`vpn-endpoint-type-${tabKey}`}
+                        value={vpnEndpoint.endpoint_type}
+                        onChange={e => setVpnEndpoint({ ...vpnEndpoint, endpoint_type: e.target.value })}
+                        className="form-select"
+                    >
+                        <option value="auto">Auto-detect Public IPv4 (ifconfig.me)</option>
+                        <option value="ip">Static IPv4 Address</option>
+                        <option value="hostname">Hostname / DDNS</option>
+                    </select>
+                </div>
+
+                {vpnEndpoint.endpoint_type !== 'auto' && (
+                    <div className="form-group">
+                        <label htmlFor={`vpn-endpoint-host-${tabKey}`}>
+                            {vpnEndpoint.endpoint_type === 'ip' ? 'Static IPv4 Address' : 'Hostname (DDNS)'}
+                        </label>
+                        <input
+                            id={`vpn-endpoint-host-${tabKey}`}
+                            className="form-input"
+                            type="text"
+                            autoCorrect="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            placeholder={vpnEndpoint.endpoint_type === 'ip' ? '203.0.113.42' : 'vpn.example.com'}
+                            value={vpnEndpoint.endpoint}
+                            onChange={e => setVpnEndpoint({ ...vpnEndpoint, endpoint: e.target.value })}
+                        />
+                    </div>
+                )}
+
+                {isWireGuard && (
+                    <div className="form-group">
+                        <label htmlFor={`vpn-wg-dns-${tabKey}`}>Client DNS Server (IPv4)</label>
+                        <input
+                            id={`vpn-wg-dns-${tabKey}`}
+                            className="form-input"
+                            type="text"
+                            autoCorrect="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            placeholder="Auto (Router LAN IP, e.g. 192.168.1.1)"
+                            value={vpnEndpoint.dns}
+                            onChange={e => setVpnEndpoint({ ...vpnEndpoint, dns: e.target.value })}
+                        />
+                    </div>
+                )}
+
+                <div className="endpoint-actions">
+                    <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={handleTestEndpoint}
+                        disabled={testingEndpoint}
+                    >
+                        {testingEndpoint ? <Loader2 className="spin" size={14} /> : <RefreshCw size={14} />}
+                        Test Endpoint
+                    </button>
+                    <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={handleSaveEndpointConfig}
+                        disabled={savingConfig}
+                    >
+                        {savingConfig ? <Loader2 className="spin" size={14} /> : <CheckCircle size={14} />}
+                        Save Configuration
+                    </button>
+                </div>
+
+                {endpointResult && (
+                    <div className={`alert endpoint-result ${endpointResult.success ? 'alert-success' : 'alert-danger'}`}>
+                        {endpointResult.success ? (
+                            <>
+                                <CheckCircle size={16} />
+                                <div className="endpoint-result-lines">
+                                    <span><strong>Resolved Endpoint:</strong> {endpointResult.endpoint}</span>
+                                    {endpointResult.dns && (
+                                        <span><strong>WireGuard DNS:</strong> {endpointResult.dns}</span>
+                                    )}
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                <AlertCircle size={16} />
+                                <span><strong>Error:</strong> {endpointResult.error}</span>
+                            </>
+                        )}
+                    </div>
+                )}
+
+                <p className="form-hint">
+                    <small>
+                        {isWireGuard
+                            ? 'Auto mode detects your public IPv4 address for Endpoint and uses the router LAN IP (fallback 10.8.0.1) for DNS. Re-download existing peer configs after changing.'
+                            : 'This endpoint will be used in generated .ovpn client configurations.'}
+                        {vpnEndpoint.endpoint_type === 'auto' && ' Auto-detect may take a few seconds.'}
+                    </small>
+                </p>
+            </div>
+        </div>
+    );
 
     // --- Server Handlers ---
     const fetchClients = async () => {
@@ -562,8 +678,18 @@ const RemoteAccess = () => {
                             <div className="status-stats">
                                 <div className="stat-row"><span>State</span><span className="badge badge-success">Active</span></div>
                                 <div className="stat-row"><span>Port</span><strong>51820 (UDP)</strong></div>
+                                <div className="stat-row">
+                                    <span>Endpoint</span>
+                                    <strong>{endpointResult?.endpoint || (vpnEndpoint.endpoint_type === 'auto' ? 'Auto (Public IPv4)' : vpnEndpoint.endpoint || 'Not set')}</strong>
+                                </div>
+                                <div className="stat-row">
+                                    <span>Client DNS</span>
+                                    <strong>{endpointResult?.dns || vpnEndpoint.dns || 'Auto (Router LAN IP)'}</strong>
+                                </div>
                             </div>
                         </div>
+
+                        {renderEndpointConfigCard('wg', true)}
                     </div>
                 </div>
             ) : activeTab === 'openvpn-server' ? (
@@ -633,82 +759,7 @@ const RemoteAccess = () => {
                                 </div>
 
                                 {/* VPN Endpoint Configuration */}
-                                <div className="info-card glass-panel">
-                                    <h3>VPN Endpoint Configuration</h3>
-                                    <div className="config-form">
-                                        <div className="form-group">
-                                            <label>Endpoint Type</label>
-                                            <select
-                                                value={vpnEndpoint.endpoint_type}
-                                                onChange={e => setVpnEndpoint({ ...vpnEndpoint, endpoint_type: e.target.value })}
-                                                className="form-select"
-                                            >
-                                                <option value="auto">Auto-detect (ifconfig.me)</option>
-                                                <option value="ip">Static IP Address</option>
-                                                <option value="hostname">Hostname/DDNS</option>
-                                            </select>
-                                        </div>
-
-                                        {vpnEndpoint.endpoint_type !== 'auto' && (
-                                            <div className="form-group">
-                                                <label>
-                                                    {vpnEndpoint.endpoint_type === 'ip' ? 'Static IP Address' : 'Hostname (DDNS)'}
-                                                </label>
-                                                <input
-                                                    className="form-input"
-                                                    type="text"
-                                                    placeholder={vpnEndpoint.endpoint_type === 'ip' ? '203.0.113.42' : 'vpn.example.com'}
-                                                    value={vpnEndpoint.endpoint}
-                                                    onChange={e => setVpnEndpoint({ ...vpnEndpoint, endpoint: e.target.value })}
-                                                />
-                                            </div>
-                                        )}
-
-                                        <div className="endpoint-actions">
-                                            <button
-                                                type="button"
-                                                className="btn btn-secondary"
-                                                onClick={handleTestEndpoint}
-                                                disabled={testingEndpoint}
-                                            >
-                                                {testingEndpoint ? <Loader2 className="spin" size={14} /> : <RefreshCw size={14} />}
-                                                Test Endpoint
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="btn btn-primary"
-                                                onClick={handleSaveEndpointConfig}
-                                                disabled={savingConfig}
-                                            >
-                                                {savingConfig ? <Loader2 className="spin" size={14} /> : <CheckCircle size={14} />}
-                                                Save Configuration
-                                            </button>
-                                        </div>
-
-                                        {endpointResult && (
-                                            <div className={`alert endpoint-result ${endpointResult.success ? 'alert-success' : 'alert-danger'}`}>
-                                                {endpointResult.success ? (
-                                                    <>
-                                                        <CheckCircle size={16} />
-                                                        <span><strong>Resolved:</strong> {endpointResult.endpoint}</span>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <AlertCircle size={16} />
-                                                        <span><strong>Error:</strong> {endpointResult.error}</span>
-                                                    </>
-                                                )}
-                                            </div>
-                                        )}
-
-                                        <p className="form-hint">
-                                            <small>
-                                                This endpoint will be used in generated .ovpn client configurations.
-                                                {vpnEndpoint.endpoint_type === 'auto' && ' Auto-detect may take up to 10 seconds.'}
-                                            </small>
-                                        </p>
-                                    </div>
-                                </div>
+                                {renderEndpointConfigCard('ovpn', false)}
                             </div>
                         </>
                     )}

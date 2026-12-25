@@ -92,12 +92,22 @@ func ValidateConfig(cfg Config) error {
 		}
 	}
 
-	// 5b. Validate OpenVPN and VPNServer Ports when configured (0 = unset)
+	// 5b. Validate OpenVPN and VPNServer Ports/DNS when configured (0 = unset)
 	if cfg.OpenVPNPort != 0 && (cfg.OpenVPNPort < 1 || cfg.OpenVPNPort > 65535) {
 		return fmt.Errorf("invalid OpenVPN port (must be between 1 and 65535)")
 	}
 	if cfg.VPNServer.Port != 0 && (cfg.VPNServer.Port < 1 || cfg.VPNServer.Port > 65535) {
 		return fmt.Errorf("invalid VPN server port (must be between 1 and 65535)")
+	}
+	switch cfg.VPNServer.EndpointType {
+	case "", "auto", "ip", "hostname":
+	default:
+		return fmt.Errorf("invalid VPN endpoint type %q", cfg.VPNServer.EndpointType)
+	}
+	if strings.TrimSpace(cfg.VPNServer.DNS) != "" {
+		if _, err := parseWireGuardDNSList(cfg.VPNServer.DNS); err != nil {
+			return err
+		}
 	}
 
 	// 6. Validate Trusted Proxies

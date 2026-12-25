@@ -62,11 +62,15 @@ func TestRemovePeersByNameRemovesEveryDuplicateAndKeepsInterface(t *testing.T) {
 }
 
 func TestClientConfigImportsWithoutEdits(t *testing.T) {
-	c := buildWGClientConfig("PRIV", "10.8.0.5/32", "SERVERPUB=", "vpn.example.com")
-	for _, want := range []string{"Address = 10.8.0.5/32", "Endpoint = vpn.example.com:51820", "AllowedIPs = 0.0.0.0/0", "PersistentKeepalive = 25", "PublicKey = SERVERPUB="} {
+	c := buildWGClientConfig("PRIV", "10.8.0.5/32", "SERVERPUB=", "vpn.example.com", "192.168.1.1")
+	for _, want := range []string{"Address = 10.8.0.5/32", "DNS = 192.168.1.1", "Endpoint = vpn.example.com:51820", "AllowedIPs = 0.0.0.0/0", "PersistentKeepalive = 25", "PublicKey = SERVERPUB="} {
 		if !strings.Contains(c, want) {
 			t.Errorf("client config missing %q", want)
 		}
+	}
+	fallback := buildWGClientConfig("PRIV", "10.8.0.5/32", "SERVERPUB=", "203.0.113.10", "")
+	if !strings.Contains(fallback, "DNS = 10.8.0.1") || strings.Contains(fallback, "1.1.1.1") {
+		t.Errorf("empty DNS must fall back to 10.8.0.1, got:\n%s", fallback)
 	}
 	if got := formatWGEndpoint("2001:db8::1", 51820); got != "[2001:db8::1]:51820" {
 		t.Errorf("IPv6 endpoint must be bracketed, got %s", got)
@@ -85,8 +89,13 @@ func setupWGTest(t *testing.T) (confPath string) {
 	os.WriteFile(wgServerPubKeyPath, []byte("UgawZLtzkrRTNh220ormMNK/FrH8HrQC6OPyhmLywBo=\n"), 0600)
 
 	oldResolver := resolveVPNEndpoint
+	oldDNSResolver := resolveWireGuardDNS
 	resolveVPNEndpoint = func() (string, error) { return "vpn.example.com", nil }
-	t.Cleanup(func() { resolveVPNEndpoint = oldResolver })
+	resolveWireGuardDNS = func() string { return "192.168.1.1" }
+	t.Cleanup(func() {
+		resolveVPNEndpoint = oldResolver
+		resolveWireGuardDNS = oldDNSResolver
+	})
 	return wgConfPath
 }
 
@@ -111,11 +120,14 @@ func TestAddAndDeleteVPNClientEndToEnd(t *testing.T) {
 	json.Unmarshal(rr.Body.Bytes(), &resp)
 	cfg, _ := resp["config"].(string)
 	// the config must be importable as-is: public endpoint, unique address, server key
-	if !strings.Contains(cfg, "Endpoint = vpn.example.com:51820") || strings.Contains(cfg, "192.168.") || strings.Contains(cfg, "localhost") {
+	if !strings.Contains(cfg, "Endpoint = vpn.example.com:51820") || strings.Contains(cfg, "Endpoint = 192.168.") || strings.Contains(cfg, "Endpoint = localhost") {
 		t.Errorf("endpoint wrong:\n%s", cfg)
 	}
 	if !strings.Contains(cfg, "Address = 10.8.0.3/32") {
 		t.Errorf("address must skip the taken .2:\n%s", cfg)
+	}
+	if !strings.Contains(cfg, "DNS = 192.168.1.1") {
+		t.Errorf("DNS must use resolved router IP:\n%s", cfg)
 	}
 	if !strings.Contains(cfg, "PublicKey = UgawZLtzkrRTNh220ormMNK/FrH8HrQC6OPyhmLywBo=") {
 		t.Errorf("server key missing:\n%s", cfg)
@@ -181,5 +193,85 @@ func TestFirewallTrustsWireGuardPeers(t *testing.T) {
 	rs2, _ := fm.generateFullRuleset([]string{"eth0"}, []string{"br0"}, testCfg(nil), nil)
 	if strings.Contains(rs2, "wg0") || strings.Contains(rs2, "51820") {
 		t.Error("no WireGuard rules expected when wg0.conf is absent")
+	}
+}
+
+func TestFetchVPNPublicIPv4RejectsIPv6AndFallsBack(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v6" {
+			fmt.Fprintln(w, "2001:db8::42")
+			return
+		}
+		fmt.Fprintln(w, "203.0.113.77")
+	}))
+	defer srv.Close()
+
+	oldEndpoints := publicIPv4Endpoints
+	oldClient := vpnPublicIPClient
+	t.Cleanup(func() {
+		publicIPv4Endpoints = oldEndpoints
+		vpnPublicIPClient = oldClient
+	})
+
+	publicIPv4Endpoints = []string{srv.URL + "/v6", srv.URL + "/v4"}
+	vpnPublicIPClient = srv.Client()
+
+	got, err := fetchVPNPublicIPv4()
+	if err != nil {
+		t.Fatalf("expected IPv4 fallback to succeed, got error: %v", err)
+	}
+	if got != "203.0.113.77" {
+		t.Fatalf("expected 203.0.113.77, got %q", got)
+	}
+
+	// If every endpoint returns IPv6, auto-detect must error rather than emitting IPv6.
+	publicIPv4Endpoints = []string{srv.URL + "/v6"}
+	if bad, err := fetchVPNPublicIPv4(); err == nil {
+		t.Fatalf("expected error when only IPv6 returned, got %q", bad)
+	}
+}
+
+func TestGetWireGuardDNSUsesCustomThenLANThenTunnelFallback(t *testing.T) {
+	oldLoad := loadVPNConfig
+	oldDetectLAN := detectLANIPv4
+	t.Cleanup(func() {
+		loadVPNConfig = oldLoad
+		detectLANIPv4 = oldDetectLAN
+	})
+
+	var mockCfg Config
+	loadVPNConfig = func() Config { return mockCfg }
+	detectLANIPv4 = func() string { return "192.168.1.1" }
+
+	if got := getWireGuardDNS(); got != "192.168.1.1" {
+		t.Errorf("expected router LAN IP 192.168.1.1, got %q", got)
+	}
+
+	mockCfg.VPNServer.DNS = "192.168.1.1, 10.8.0.1"
+	if got := getWireGuardDNS(); got != "192.168.1.1, 10.8.0.1" {
+		t.Errorf("expected custom DNS list, got %q", got)
+	}
+
+	mockCfg.VPNServer.DNS = ""
+	detectLANIPv4 = func() string { return "" }
+	if got := getWireGuardDNS(); got != wgServerIP {
+		t.Errorf("expected fallback %s, got %q", wgServerIP, got)
+	}
+}
+
+func TestValidateConfigVPNServerDNS(t *testing.T) {
+	for _, good := range []string{"", "192.168.1.1", "192.168.1.1, 10.8.0.1"} {
+		cfg := Config{}
+		cfg.VPNServer.DNS = good
+		if err := ValidateConfig(cfg); err != nil {
+			t.Errorf("expected valid DNS %q, got %v", good, err)
+		}
+	}
+	for _, bad := range []string{"2001:db8::1", "not-an-ip", "192.168.1.1\nPostUp = evil"} {
+		cfg := Config{}
+		cfg.VPNServer.DNS = bad
+		if err := ValidateConfig(cfg); err == nil {
+			t.Errorf("expected invalid DNS %q to fail validation", bad)
+		}
 	}
 }

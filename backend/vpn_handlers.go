@@ -130,7 +130,8 @@ func addVPNClient(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 5. The client file, ready to import without edits
-	clientConf := buildWGClientConfig(cleanPriv, clientAddr, serverPub, endpoint)
+	dnsAddr := resolveWireGuardDNS()
+	clientConf := buildWGClientConfig(cleanPriv, clientAddr, serverPub, endpoint, dnsAddr)
 	os.MkdirAll(wgClientsDir, 0750)
 	if err := os.WriteFile(clientConfPath, []byte(clientConf), 0600); err != nil {
 		// roll back so no orphan peer is left behind
@@ -140,7 +141,7 @@ func addVPNClient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp := map[string]interface{}{"status": "success", "config": clientConf, "endpoint": endpoint, "address": clientAddr, "live": live}
+	resp := map[string]interface{}{"status": "success", "config": clientConf, "endpoint": endpoint, "dns": dnsAddr, "address": clientAddr, "live": live}
 	if !live {
 		resp["warning"] = "Peer saved, but the WireGuard interface is not running. Start it (systemctl start wg-quick@wg0) and the peer will load."
 	}

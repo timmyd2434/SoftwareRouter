@@ -1,56 +1,104 @@
 package main
 
 import (
-	"log"
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
+var (
+	publicIPv4Endpoints = []string{"https://ifconfig.me/ip", "https://api.ipify.org"}
+	vpnPublicIPClient   = newIPv4HTTPClient(6 * time.Second)
+	detectPublicIPv4Fn  = fetchVPNPublicIPv4
+)
+
+func newIPv4HTTPClient(timeout time.Duration) *http.Client {
+	dialer := &net.Dialer{Timeout: timeout}
+	return &http.Client{
+		Timeout: timeout,
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+				return dialer.DialContext(ctx, "tcp4", addr)
+			},
+		},
+	}
+}
+
+func fetchVPNPublicIPv4() (string, error) {
+	// Force tcp4 dialing so dual-stack routers never return an IPv6 WAN address in auto mode.
+	var lastErr error
+	for _, endpointURL := range publicIPv4Endpoints {
+		req, err := http.NewRequest(http.MethodGet, endpointURL, nil)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		req.Header.Set("User-Agent", "SoftRouter/1.0")
+		resp, err := vpnPublicIPClient.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 128))
+		resp.Body.Close()
+		if readErr != nil {
+			lastErr = readErr
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			lastErr = fmt.Errorf("HTTP %d from %s", resp.StatusCode, endpointURL)
+			continue
+		}
+		raw := strings.TrimSpace(string(body))
+		parsed := net.ParseIP(raw)
+		if parsed == nil || parsed.To4() == nil {
+			lastErr = fmt.Errorf("expected IPv4 address from %s, got %q", endpointURL, raw)
+			continue
+		}
+		return parsed.To4().String(), nil
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("no public IPv4 lookup endpoints configured")
+	}
+	return "", fmt.Errorf("auto-detection failed: %v", lastErr)
+}
+
 // getVPNEndpoint resolves the VPN endpoint based on configuration
-// Supports: auto-detection, static IP, or hostname/DDNS
+// Supports: auto-detection (IPv4), static IP, or hostname/DDNS
 func getVPNEndpoint() (string, error) {
-	cfg := loadConfig()
+	cfg := loadVPNConfig()
 
 	switch cfg.VPNServer.EndpointType {
 	case "hostname":
-		if cfg.VPNServer.Endpoint == "" {
+		ep := strings.TrimSpace(cfg.VPNServer.Endpoint)
+		if ep == "" {
 			return "", fmt.Errorf("hostname configured but empty - please set VPN endpoint in settings")
 		}
-		// Allow hostname/DDNS without validation (it's user's responsibility)
-		return cfg.VPNServer.Endpoint, nil
+		return ep, nil
 
 	case "ip":
-		if cfg.VPNServer.Endpoint == "" {
+		ep := strings.TrimSpace(cfg.VPNServer.Endpoint)
+		if ep == "" {
 			return "", fmt.Errorf("static IP configured but empty - please set VPN endpoint in settings")
 		}
-		// Validate IP format
-		if net.ParseIP(cfg.VPNServer.Endpoint) == nil {
-			return "", fmt.Errorf("invalid IP address: %s", cfg.VPNServer.Endpoint)
+		parsed := net.ParseIP(ep)
+		if parsed == nil {
+			return "", fmt.Errorf("invalid IP address: %s", ep)
 		}
-		return cfg.VPNServer.Endpoint, nil
+		return ep, nil
 
 	case "auto":
 		fallthrough
 	default:
-		// Auto-detect using external service over HTTPS
-		outIP, err := runPrivilegedOutput("curl", "-s", "-m", "10", "https://ifconfig.me")
-		if err != nil {
-			return "", fmt.Errorf("auto-detection failed (network error): %v", err)
-		}
-		ip := strings.TrimSpace(string(outIP))
-		if ip == "" {
-			return "", fmt.Errorf("auto-detection returned empty response")
-		}
-		// Validate it's actually an IP
-		if net.ParseIP(ip) == nil {
-			return "", fmt.Errorf("auto-detection returned invalid IP: %s", ip)
-		}
-		return ip, nil
+		return detectPublicIPv4Fn()
 	}
 }
 

@@ -42,9 +42,94 @@ var (
 	wgPeerAddrRe       = regexp.MustCompile(`^10\.8\.0\.([0-9]{1,3})/32$`)
 )
 
-// resolveVPNEndpoint is a hook so tests can supply an endpoint without touching
-// the on-disk config or the network.
-var resolveVPNEndpoint = getVPNEndpoint
+// Hooks so tests can supply config, endpoint, or LAN IP without touching disk or network.
+var (
+	loadVPNConfig       = loadConfig
+	resolveVPNEndpoint  = getVPNEndpoint
+	detectLANIPv4       = detectRouterLANIPv4
+	resolveWireGuardDNS = getWireGuardDNS
+)
+
+func parseWireGuardDNSList(raw string) (string, error) {
+	parts := strings.Split(raw, ",")
+	var clean []string
+	for _, p := range parts {
+		tok := strings.TrimSpace(p)
+		if tok == "" {
+			continue
+		}
+		ip := net.ParseIP(tok)
+		if ip == nil || ip.To4() == nil {
+			return "", fmt.Errorf("invalid WireGuard DNS IPv4 address %q", tok)
+		}
+		clean = append(clean, ip.To4().String())
+	}
+	if len(clean) == 0 {
+		return "", fmt.Errorf("invalid WireGuard DNS setting")
+	}
+	return strings.Join(clean, ", "), nil
+}
+
+// detectRouterLANIPv4 returns the router's primary non-guest LAN IPv4 address (preferring br0).
+func detectRouterLANIPv4() string {
+	wanIfaces, lanIfaces, guestIfaces, err := classifyFirewallInterfaces()
+	if err != nil || len(lanIfaces) == 0 {
+		return ""
+	}
+	skip := make(map[string]bool, len(wanIfaces)+len(guestIfaces)+2)
+	skip["lo"] = true
+	skip["wg0"] = true
+	for _, w := range wanIfaces {
+		skip[w] = true
+	}
+	for _, g := range guestIfaces {
+		skip[g] = true
+	}
+
+	candidates := make([]string, 0, len(lanIfaces))
+	hasBr0 := false
+	for _, name := range lanIfaces {
+		if skip[name] {
+			continue
+		}
+		if name == "br0" {
+			hasBr0 = true
+			continue
+		}
+		candidates = append(candidates, name)
+	}
+	if hasBr0 {
+		candidates = append([]string{"br0"}, candidates...)
+	}
+
+	for _, name := range candidates {
+		ifc, ierr := net.InterfaceByName(name)
+		if ierr != nil || ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		ip, _, ok := interfaceIPv4Subnet(*ifc)
+		if !ok || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+			continue
+		}
+		return ip.String()
+	}
+	return ""
+}
+
+// getWireGuardDNS returns custom VPN DNS if configured, otherwise the router's LAN IPv4
+// address with a fallback to the WireGuard server tunnel IP (10.8.0.1).
+func getWireGuardDNS() string {
+	cfg := loadVPNConfig()
+	if raw := strings.TrimSpace(cfg.VPNServer.DNS); raw != "" {
+		if parsed, err := parseWireGuardDNSList(raw); err == nil {
+			return parsed
+		}
+	}
+	if lanIP := detectLANIPv4(); lanIP != "" {
+		return lanIP
+	}
+	return wgServerIP
+}
 
 type wgPeer struct {
 	Name       string
@@ -182,7 +267,10 @@ func formatWGEndpoint(host string, port int) string {
 	return fmt.Sprintf("%s:%d", host, port)
 }
 
-func buildWGClientConfig(clientPriv, addr, serverPub, endpointHost string) string {
-	return fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = %s\nDNS = 1.1.1.1\n\n[Peer]\nPublicKey = %s\nEndpoint = %s\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 25\n",
-		clientPriv, addr, serverPub, formatWGEndpoint(endpointHost, wgListenPort))
+func buildWGClientConfig(clientPriv, addr, serverPub, endpointHost, dnsAddr string) string {
+	if strings.TrimSpace(dnsAddr) == "" {
+		dnsAddr = wgServerIP
+	}
+	return fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = %s\nDNS = %s\n\n[Peer]\nPublicKey = %s\nEndpoint = %s\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 25\n",
+		clientPriv, addr, dnsAddr, serverPub, formatWGEndpoint(endpointHost, wgListenPort))
 }

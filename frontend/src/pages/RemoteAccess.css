@@ -266,6 +266,12 @@
         margin-top: var(--space-4);
     }
 
+    .endpoint-result-lines {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
     .vpn-container .form-hint {
         margin-top: var(--space-3);
         font-style: italic;

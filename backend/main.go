@@ -74,6 +74,7 @@ type Config struct {
 		EndpointType string `json:"endpoint_type"` // "auto", "ip", "hostname"
 		Port         int    `json:"port"`
 		Protocol     string `json:"protocol"`
+		DNS          string `json:"dns,omitempty"` // Empty = router LAN IP (fallback 10.8.0.1)
 	} `json:"vpn_server"`
 	IPSEnabled           bool     `json:"ips_enabled"`
 	FirewallEnabled      bool     `json:"firewall_enabled"`
@@ -1432,6 +1433,7 @@ func main() {
 		json.NewEncoder(w).Encode(map[string]interface{}{
 			"success":  true,
 			"endpoint": endpoint,
+			"dns":      resolveWireGuardDNS(),
 		})
 	}))
 
