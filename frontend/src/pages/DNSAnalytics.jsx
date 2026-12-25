@@ -72,7 +72,7 @@ const DNSAnalytics = () => {
                     <h2>Ad-Blocking Analytics 🚫</h2>
                     <span className="subtitle">Real-time DNS filtering and network privacy metrics</span>
                 </div>
-                <button className="refresh-btn" onClick={() => { setLoading(true); fetchStats(); }}>
+                <button type="button" className="btn btn-secondary" onClick={() => { setLoading(true); fetchStats(); }}>
                     <RefreshCw size={18} /> Refresh
                 </button>
             </div>
@@ -84,7 +84,7 @@ const DNSAnalytics = () => {
                     </div>
                     <div className="details">
                         <span className="label">Total Blocks</span>
-                        <h2 className="value text-error">{(stats?.blocked_filtering || 0).toLocaleString()}</h2>
+                        <h2 className="value text-danger">{(stats?.blocked_filtering || 0).toLocaleString()}</h2>
                         <span className="sub">Since last reset</span>
                     </div>
                 </div>
@@ -138,11 +138,11 @@ const DNSAnalytics = () => {
                         </div>
                         <div className="legend">
                             <div className="legend-row">
-                                <span className="dot blocked"></span>
+                                <span className="dns-dot blocked"></span>
                                 <span>Blocked Queries</span>
                             </div>
                             <div className="legend-row">
-                                <span className="dot allowed"></span>
+                                <span className="dns-dot allowed"></span>
                                 <span>Allowed Traffic</span>
                             </div>
                         </div>
@@ -158,7 +158,7 @@ const DNSAnalytics = () => {
                             stats.top_blocked.map((item, idx) => (
                                 <div key={idx} className="list-item">
                                     <span className="domain">{item.domain}</span>
-                                    <span className="hits text-error">{item.hits} blocks</span>
+                                    <span className="hits text-danger">{item.hits} blocks</span>
                                 </div>
                             ))
                         )}
@@ -190,7 +190,7 @@ const DNSAnalytics = () => {
                         href={adguardUrl || `http://${window.location.hostname}:3000`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="external-link-btn"
+                        className="btn btn-secondary"
                     >
                         Open AdGuard Home UI <ExternalLink size={16} />
                     </a>

@@ -105,14 +105,14 @@ const GeoBlocking = () => {
                     </h1>
                     <p className="page-subtitle">Block traffic from specific countries</p>
                 </div>
-                <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                    <label className="toggle-switch">
+                <div className="flex-center gap-sm">
+                    <label className="switch">
                         <input
                             type="checkbox"
                             checked={config.enabled}
                             onChange={toggleEnabled}
                         />
-                        <span className="toggle-slider"></span>
+                        <span className="slider"></span>
                     </label>
                     <span style={{ fontWeight: '500' }}>
                         {config.enabled ? 'Enabled' : 'Disabled'}
@@ -121,7 +121,7 @@ const GeoBlocking = () => {
             </div>
 
             {message && (
-                <div className={`alert-box ${message.type === 'success' ? 'success' : 'error'}`}>
+                <div className={`alert ${message.type === 'success' ? 'alert-success' : 'alert-danger'}`}>
                     {message.text}
                 </div>
             )}
@@ -203,7 +203,8 @@ const GeoBlocking = () => {
                                 style={{ maxWidth: '200px' }}
                             />
                             <button
-                                className="primary-btn"
+                                type="button"
+                                className="btn btn-primary"
                                 onClick={() => addCountry(customCountry)}
                                 disabled={!customCountry || customCountry.length !== 2}
                             >
@@ -211,7 +212,7 @@ const GeoBlocking = () => {
                                 Add
                             </button>
                         </div>
-                        <small style={{ color: '#888', fontSize: '12px', marginTop: '4px', display: 'block' }}>
+                        <small className="form-hint" style={{ marginTop: '4px' }}>
                             Use 2-letter ISO 3166-1 country codes (e.g., US, GB, CN, RU)
                         </small>
                     </div>
@@ -232,7 +233,7 @@ const GeoBlocking = () => {
                         <div style={{ marginTop: '12px' }}>
                             <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem' }}>Mode</label>
                             <select
-                                className="form-input"
+                                className="form-select"
                                 value={config.mode}
                                 onChange={(e) => setConfig({ ...config, mode: e.target.value })}
                                 style={{ maxWidth: '300px' }}
@@ -252,7 +253,8 @@ const GeoBlocking = () => {
                     {/* Save Button */}
                     <div style={{ marginTop: 'var(--space-6)', display: 'flex', gap: '12px' }}>
                         <button
-                            className="primary-btn"
+                            type="button"
+                            className="btn btn-primary"
                             onClick={saveConfig}
                             disabled={saving}
                             style={{ minWidth: '140px' }}
@@ -261,7 +263,8 @@ const GeoBlocking = () => {
                         </button>
                         {config.blockedCountries.length > 0 && (
                             <button
-                                className="secondary-btn"
+                                type="button"
+                                className="btn btn-secondary"
                                 onClick={() => setConfig({ ...config, blockedCountries: [] })}
                             >
                                 Clear All
@@ -273,7 +276,7 @@ const GeoBlocking = () => {
 
             {/* Warning Box */}
             {config.mode === 'allowlist' && (
-                <div className="warning-box">
+                <div className="alert alert-warning">
                     <strong>⚠️ Allowlist Mode Warning:</strong> In allowlist mode, ALL traffic except from selected countries will be blocked.
                     Make sure you include your own country to avoid locking yourself out!
                 </div>

@@ -153,24 +153,24 @@ const PortForwarding = () => {
                     <h1>Port Forwarding</h1>
                     <p className="subtitle">Manage DNAT rules for external access</p>
                 </div>
-                <button className="btn-primary" onClick={() => setShowAddModal(true)}>
+                <button type="button" className="btn btn-primary" onClick={() => setShowAddModal(true)}>
                     <Plus size={18} />
                     Add Rule
                 </button>
             </div>
 
-            {error && <div className="error-banner">{error}</div>}
+            {error && <div className="alert alert-danger">{error}</div>}
 
             <div className="rules-list">
                 {loading ? (
-                    <div className="loading">Loading rules...</div>
+                    <div className="loading-state">Loading rules...</div>
                 ) : rules.length === 0 ? (
                     <div className="empty-state">
                         <p>No port forwarding rules defined.</p>
                     </div>
                 ) : (
                     <div className="table-container">
-                        <table>
+                        <table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Protocol</th>
@@ -185,17 +185,10 @@ const PortForwarding = () => {
                             <tbody>
                                 {rules.map((rule) => (
                                     <tr key={rule.id}>
-                                        <td style={{
-                                            padding: '0.35rem 0.75rem',
-                                            borderRadius: '6px',
-                                            backgroundColor: rule.protocol === 'udp' ? 'rgba(249, 115, 22, 0.15)' : 'rgba(59, 130, 246, 0.15)',
-                                            color: rule.protocol === 'udp' ? '#fb923c' : '#60a5fa',
-                                            fontWeight: '600',
-                                            fontSize: '0.8rem',
-                                            whiteSpace: 'nowrap',
-                                            textAlign: 'center'
-                                        }}>
-                                            {(rule.protocol || 'tcp').toUpperCase()}
+                                        <td>
+                                            <span className={`badge ${rule.protocol === 'udp' ? 'udp' : 'tcp'}`}>
+                                                {(rule.protocol || 'tcp').toUpperCase()}
+                                            </span>
                                         </td>
                                         <td className="port-cell">{rule.external_port}</td>
                                         <td className="arrow-cell"><ArrowRight size={16} /></td>
@@ -204,17 +197,18 @@ const PortForwarding = () => {
                                         </td>
                                         <td>{rule.description || '-'}</td>
                                         <td>
-                                            <label className="toggle-switch">
+                                            <label className="switch switch-sm">
                                                 <input
                                                     type="checkbox"
                                                     checked={rule.enabled !== false}
                                                     onChange={() => handleToggle(rule)}
                                                 />
-                                                <span className="toggle-slider"></span>
+                                                <span className="slider"></span>
                                             </label>
                                         </td>
                                         <td>
                                             <button
+                                                type="button"
                                                 className="btn-icon"
                                                 onClick={() => handleEdit(rule)}
                                                 title="Edit rule"
@@ -222,6 +216,7 @@ const PortForwarding = () => {
                                                 <Edit2 size={16} />
                                             </button>
                                             <button
+                                                type="button"
                                                 className="btn-icon danger"
                                                 onClick={() => handleDelete(rule.id)}
                                                 title="Delete rule"
@@ -239,74 +234,81 @@ const PortForwarding = () => {
 
             {showAddModal && (
                 <div className="modal-overlay">
-                    <div className="modal">
+                    <div className="modal-content">
                         <div className="modal-header">
                             <h2>{editingRule ? 'Edit' : 'Add'} Port Forwarding Rule</h2>
-                            <button className="btn-icon" onClick={() => setShowAddModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowAddModal(false)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
-                        <form onSubmit={handleSubmit}>
-                            <div className="form-group">
-                                <label>Description</label>
-                                <input
-                                    type="text"
-                                    placeholder="e.g. Web Server"
-                                    value={newRule.description}
-                                    onChange={e => setNewRule({ ...newRule, description: e.target.value })}
-                                />
-                            </div>
-
-                            <div className="form-row">
+                        <form className="modal-form" onSubmit={handleSubmit}>
+                            <div className="modal-body">
                                 <div className="form-group">
-                                    <label>Protocol</label>
-                                    <select
-                                        value={newRule.protocol}
-                                        onChange={e => setNewRule({ ...newRule, protocol: e.target.value })}
-                                    >
-                                        <option value="tcp">TCP</option>
-                                        <option value="udp">UDP</option>
-                                    </select>
-                                </div>
-                                <div className="form-group">
-                                    <label>External Port (WAN)</label>
+                                    <label>Description</label>
                                     <input
-                                        type="number"
-                                        min="1" max="65535"
-                                        required
-                                        placeholder="80"
-                                        value={newRule.external_port}
-                                        onChange={e => setNewRule({ ...newRule, external_port: e.target.value })}
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="form-row">
-                                <div className="form-group">
-                                    <label>Internal IP</label>
-                                    <input
+                                        className="form-input"
                                         type="text"
-                                        required
-                                        placeholder="192.168.1.10"
-                                        value={newRule.internal_ip}
-                                        onChange={e => setNewRule({ ...newRule, internal_ip: e.target.value })}
+                                        placeholder="e.g. Web Server"
+                                        value={newRule.description}
+                                        onChange={e => setNewRule({ ...newRule, description: e.target.value })}
                                     />
                                 </div>
-                                <div className="form-group">
-                                    <label>Internal Port</label>
-                                    <input
-                                        type="number"
-                                        min="1" max="65535"
-                                        required
-                                        placeholder="8080"
-                                        value={newRule.internal_port}
-                                        onChange={e => setNewRule({ ...newRule, internal_port: e.target.value })}
-                                    />
+
+                                <div className="form-row">
+                                    <div className="form-group">
+                                        <label>Protocol</label>
+                                        <select
+                                            className="form-select"
+                                            value={newRule.protocol}
+                                            onChange={e => setNewRule({ ...newRule, protocol: e.target.value })}
+                                        >
+                                            <option value="tcp">TCP</option>
+                                            <option value="udp">UDP</option>
+                                        </select>
+                                    </div>
+                                    <div className="form-group">
+                                        <label>External Port (WAN)</label>
+                                        <input
+                                            className="form-input"
+                                            type="number"
+                                            min="1" max="65535"
+                                            required
+                                            placeholder="80"
+                                            value={newRule.external_port}
+                                            onChange={e => setNewRule({ ...newRule, external_port: e.target.value })}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="form-row">
+                                    <div className="form-group">
+                                        <label>Internal IP</label>
+                                        <input
+                                            className="form-input"
+                                            type="text"
+                                            required
+                                            placeholder="192.168.1.10"
+                                            value={newRule.internal_ip}
+                                            onChange={e => setNewRule({ ...newRule, internal_ip: e.target.value })}
+                                        />
+                                    </div>
+                                    <div className="form-group">
+                                        <label>Internal Port</label>
+                                        <input
+                                            className="form-input"
+                                            type="number"
+                                            min="1" max="65535"
+                                            required
+                                            placeholder="8080"
+                                            value={newRule.internal_port}
+                                            onChange={e => setNewRule({ ...newRule, internal_port: e.target.value })}
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
-                            <div className="modal-actions">
-                                <button type="button" className="btn-secondary" onClick={() => {
+                            <div className="modal-footer">
+                                <button type="button" className="btn btn-secondary" onClick={() => {
                                     setShowAddModal(false);
                                     setEditingRule(null);
                                     setNewRule({
@@ -320,7 +322,7 @@ const PortForwarding = () => {
                                     <X size={18} />
                                     Cancel
                                 </button>
-                                <button type="submit" className="btn-primary">
+                                <button type="submit" className="btn btn-primary">
                                     <Save size={18} />
                                     {editingRule ? 'Update' : 'Create'} Rule
                                 </button>

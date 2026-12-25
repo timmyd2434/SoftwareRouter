@@ -182,13 +182,13 @@ const ParentalControls = () => {
                     </div>
                 </div>
                 <div className="header-actions">
-                    <button className="primary-btn" onClick={openCreateModal}>
+                    <button type="button" className="btn btn-primary" onClick={openCreateModal}>
                         <Plus size={16} /> New Policy
                     </button>
                 </div>
             </div>
 
-            {error && <div className="alert alert-error"><AlertTriangle size={16} /> {error}</div>}
+            {error && <div className="alert alert-danger"><AlertTriangle size={16} /> {error}</div>}
             {successMsg && <div className="alert alert-success">{successMsg}</div>}
 
             <div className="policies-grid">
@@ -196,10 +196,10 @@ const ParentalControls = () => {
                     <div className="loading-state">Loading policies...</div>
                 ) : policies.length === 0 ? (
                     <div className="empty-state">
-                        <Users size={48} className="text-secondary" style={{ opacity: 0.5, marginBottom: '1rem' }} />
+                        <Users size={48} className="text-muted" style={{ opacity: 0.5, marginBottom: '1rem' }} />
                         <h3>No Policies Found</h3>
                         <p>Create a policy to manage access for your kids' devices.</p>
-                        <button className="primary-btn mt" onClick={openCreateModal}>
+                        <button type="button" className="btn btn-primary mt" onClick={openCreateModal}>
                             Create First Policy
                         </button>
                     </div>
@@ -212,7 +212,7 @@ const ParentalControls = () => {
                                     {p.active ? (
                                         <span className="badge badge-danger">BLOCKING</span>
                                     ) : (
-                                        <span className="badge badge-idle">WATCHING</span>
+                                        <span className="badge badge-neutral">WATCHING</span>
                                     )}
                                 </div>
                                 <div className="header-right">
@@ -253,8 +253,8 @@ const ParentalControls = () => {
                                 )}
                             </div>
                             <div className="policy-card-actions">
-                                <button className="icon-btn" onClick={() => openEditModal(p)} title="Edit"><Edit2 size={16} /></button>
-                                <button className="icon-btn text-danger" onClick={() => deletePolicy(p.id)} title="Delete"><Trash2 size={16} /></button>
+                                <button type="button" className="btn-icon bordered" onClick={() => openEditModal(p)} title="Edit"><Edit2 size={16} /></button>
+                                <button type="button" className="btn-icon bordered danger" onClick={() => deletePolicy(p.id)} title="Delete"><Trash2 size={16} /></button>
                             </div>
                         </div>
                     ))
@@ -265,21 +265,21 @@ const ParentalControls = () => {
             {isEditing && currentPolicy && (
                 <dialog
                     ref={dialogRef}
-                    className="policy-dialog"
+                    className="modal-dialog"
                     aria-labelledby="policy-dialog-title"
                     onClose={() => {
                         setIsEditing(false);
                         setFormError('');
                     }}
                 >
-                    <form className="policy-form" onSubmit={saveCurrentPolicy} noValidate>
+                    <form className="modal-form" onSubmit={saveCurrentPolicy} noValidate>
                         <div className="modal-header">
                             <h3 id="policy-dialog-title">
                                 {policies.some(p => p.id === currentPolicy.id) ? 'Edit Policy' : 'Create Policy'}
                             </h3>
                             <button
                                 type="button"
-                                className="modal-close-btn"
+                                className="modal-close"
                                 aria-label="Close modal"
                                 onClick={closeModal}
                             >
@@ -307,7 +307,7 @@ const ParentalControls = () => {
                                     aria-describedby={formError ? 'policy-name-error' : undefined}
                                 />
                                 {formError && (
-                                    <span id="policy-name-error" className="field-error" role="alert">
+                                    <span id="policy-name-error" className="form-error" role="alert">
                                         {formError}
                                     </span>
                                 )}
@@ -333,7 +333,7 @@ const ParentalControls = () => {
                                             />
                                             <button
                                                 type="button"
-                                                className="mac-remove-btn"
+                                                className="btn-icon bordered danger"
                                                 aria-label={`Remove device MAC ${idx + 1}`}
                                                 onClick={() => removeMAC(idx)}
                                             >
@@ -341,7 +341,7 @@ const ParentalControls = () => {
                                             </button>
                                         </div>
                                     ))}
-                                    <button type="button" className="secondary-btn btn-sm" onClick={addMAC}>
+                                    <button type="button" className="btn btn-secondary btn-sm" onClick={addMAC}>
                                         <Plus size={14} /> Add Device MAC
                                     </button>
                                 </div>
@@ -365,7 +365,7 @@ const ParentalControls = () => {
 
                                 {currentPolicy.scheduled && (
                                     <div className="schedule-fields">
-                                        <p className="hint">Devices will only be BLOCKED during this window.</p>
+                                        <p className="form-hint">Devices will only be BLOCKED during this window.</p>
                                         <div className="time-inputs">
                                             <div className="time-field">
                                                 <label htmlFor="policy-start-time" className="field-sublabel">
@@ -418,8 +418,8 @@ const ParentalControls = () => {
                         </div>
 
                         <div className="modal-footer">
-                            <button type="button" className="secondary-btn" onClick={closeModal}>Cancel</button>
-                            <button type="submit" className="primary-btn" disabled={saving}>
+                            <button type="button" className="btn btn-secondary" onClick={closeModal}>Cancel</button>
+                            <button type="submit" className="btn btn-primary" disabled={saving}>
                                 {saving ? 'Saving...' : <><Save size={16} /> Save Policy</>}
                             </button>
                         </div>

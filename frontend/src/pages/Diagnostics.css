@@ -1,226 +1,189 @@
-.diagnostics-container {
-    padding: 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-    height: 100%;
-}
-
-.diag-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-}
-
-.tools-panel,
-.logs-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.console-output {
-    background: var(--bg-app);
-    border: 1px solid var(--glass-border);
-    border-radius: 6px;
-    padding: 1rem;
-    font-family: 'Fira Code', monospace;
-    font-size: 0.85rem;
-    color: var(--text-main);
-    white-space: pre-wrap;
-    overflow-y: auto;
-    flex: 1;
-    min-height: 200px;
-}
-
-.input-group {
-    display: flex;
-    gap: 0.5rem;
-}
-
-.input-group input {
-    flex: 1;
-}
-
-.tool-tabs {
-    display: flex;
-    gap: 1rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    padding-bottom: 0.5rem;
-    margin-bottom: 1rem;
-}
-
-.tool-tab {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-    padding: 0.5rem 1rem;
-    font-weight: 500;
-    transition: all 0.2s;
-}
-
-.tool-tab.active {
-    color: var(--primary);
-    border-bottom: 2px solid var(--primary);
-}
-
-.tool-tab:hover {
-    color: var(--text-main);
-}
-
-.logs-controls {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-/* Speed Test Panel */
-.speedtest-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.speedtest-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.speedtest-header h3 {
-    margin: 0;
-    display: flex;
-    align-items: center;
-}
-
-.speedtest-results {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1rem;
-}
-
-.speed-card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 1.5rem 1rem;
-    border-radius: 12px;
-    background: var(--bg-app);
-    border: 1px solid var(--glass-border);
-    gap: 0.5rem;
-}
-
-.speed-card.download {
-    border-color: rgba(74, 222, 128, 0.2);
-    color: #4ade80;
-}
-
-.speed-card.upload {
-    border-color: rgba(96, 165, 250, 0.2);
-    color: #60a5fa;
-}
-
-.speed-card.latency {
-    border-color: rgba(250, 204, 21, 0.2);
-    color: #facc15;
-}
-
-.speed-value {
-    font-size: 1.6rem;
-    font-weight: 700;
-    color: var(--text-primary, #e2e8f0);
-}
-
-.speed-label {
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    opacity: 0.7;
-}
-
-.speedtest-progress {
-    text-align: center;
-    padding: 1.5rem;
-}
-
-.speedtest-progress p {
-    margin: 0.75rem 0 0;
-    font-size: 0.85rem;
-    color: var(--text-secondary, #94a3b8);
-}
-
-.progress-bar {
-    width: 100%;
-    height: 4px;
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 2px;
-    overflow: hidden;
-}
-
-.progress-fill {
-    width: 30%;
-    height: 100%;
-    background: linear-gradient(90deg, #4f8ff7, #4ade80);
-    border-radius: 2px;
-    animation: progressSlide 2s ease-in-out infinite;
-}
-
+/* Diagnostics.css — Headers, buttons, tabs, forms, alerts, and tables live in src/index.css */
 @keyframes progressSlide {
     0% { width: 5%; margin-left: 0; }
     50% { width: 40%; margin-left: 30%; }
     100% { width: 5%; margin-left: 95%; }
 }
 
-.speedtest-error {
-    padding: 1rem;
-    background: rgba(239, 68, 68, 0.1);
-    border: 1px solid rgba(239, 68, 68, 0.2);
-    border-radius: 8px;
-    color: #fca5a5;
-    font-size: 0.9rem;
-}
+@layer pages {
+    .diagnostics-container {
+        padding: var(--space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-6);
+        height: 100%;
+    }
 
-.speedtest-server {
-    font-size: 0.8rem;
-    color: var(--text-secondary, #94a3b8);
-    text-align: center;
-}
-
-.speedtest-history {
-    margin-top: 0.5rem;
-}
-
-.speedtest-history h4 {
-    margin: 0 0 0.75rem;
-    font-size: 0.9rem;
-    color: var(--text-secondary, #94a3b8);
-}
-
-.speedtest-history table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.85rem;
-}
-
-.speedtest-history th {
-    text-align: left;
-    padding: 0.5rem 0.75rem;
-    color: var(--text-secondary, #94a3b8);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    font-weight: 500;
-    font-size: 0.8rem;
-}
-
-.speedtest-history td {
-    padding: 0.5rem 0.75rem;
-    color: var(--text-primary, #e2e8f0);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-}
-
-@media (max-width: 768px) {
-    .speedtest-results {
+    .diag-grid {
+        display: grid;
         grid-template-columns: 1fr;
+        gap: var(--space-6);
+    }
+
+    .tools-panel,
+    .logs-panel,
+    .speedtest-panel {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+    }
+
+    .console-output {
+        background: var(--surface-input);
+        border: 1px solid var(--glass-border);
+        border-radius: var(--radius-md);
+        padding: var(--space-4);
+        font-family: var(--font-mono);
+        font-size: 0.85rem;
+        color: var(--text-main);
+        white-space: pre-wrap;
+        overflow-y: auto;
+        flex: 1;
+        min-height: 200px;
+    }
+
+    .diag-input-group {
+        display: flex;
+        gap: var(--space-2);
+        align-items: center;
+    }
+
+    .diag-input-group .form-input {
+        flex: 1;
+    }
+
+    .input-icon-wrapper {
+        position: relative;
+        display: flex;
+        align-items: center;
+        flex: 1;
+    }
+
+    .input-icon-wrapper .input-icon {
+        position: absolute;
+        left: 0.75rem;
+        color: var(--text-muted);
+        pointer-events: none;
+    }
+
+    .input-icon-wrapper .form-input {
+        padding-left: 2.35rem;
+    }
+
+    .logs-controls {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+    }
+
+    .speedtest-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+    }
+
+    .speedtest-header h3 {
+        margin: 0;
+        display: flex;
+        align-items: center;
+    }
+
+    .speedtest-results {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: var(--space-4);
+    }
+
+    .speed-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: var(--space-6) var(--space-4);
+        border-radius: var(--radius-lg);
+        background: var(--bg-app);
+        border: 1px solid var(--glass-border);
+        gap: var(--space-2);
+    }
+
+    .speed-card.download {
+        border-color: var(--success-border);
+        color: var(--success-text);
+    }
+
+    .speed-card.upload {
+        border-color: var(--info-border);
+        color: var(--info-text);
+    }
+
+    .speed-card.latency {
+        border-color: var(--warning-border);
+        color: var(--warning-text);
+    }
+
+    .speed-value {
+        font-size: 1.6rem;
+        font-weight: 700;
+        color: var(--text-main);
+    }
+
+    .speed-label {
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        opacity: 0.8;
+    }
+
+    .speedtest-progress {
+        text-align: center;
+        padding: var(--space-6);
+    }
+
+    .speedtest-progress p {
+        margin: var(--space-3) 0 0;
+        font-size: 0.85rem;
+        color: var(--text-muted);
+    }
+
+    .progress-bar {
+        width: 100%;
+        height: 4px;
+        background: var(--surface-hover);
+        border-radius: 2px;
+        overflow: hidden;
+    }
+
+    .progress-fill {
+        width: 30%;
+        height: 100%;
+        background: linear-gradient(90deg, var(--info), var(--success));
+        border-radius: 2px;
+        animation: progressSlide 2s ease-in-out infinite;
+    }
+
+    .speedtest-server {
+        font-size: 0.8rem;
+        color: var(--text-muted);
+        text-align: center;
+    }
+
+    .speedtest-history {
+        margin-top: var(--space-2);
+    }
+
+    .speedtest-history h4 {
+        margin: 0 0 var(--space-3);
+        font-size: 0.9rem;
+        color: var(--text-muted);
+    }
+
+    @media (max-width: 768px) {
+        .speedtest-results {
+            grid-template-columns: 1fr;
+        }
     }
 }

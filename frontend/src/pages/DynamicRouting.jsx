@@ -111,11 +111,11 @@ const DynamicRouting = () => {
                         <p className="subtitle">Configure OSPF and BGP protocols via FRR</p>
                     </div>
                 </div>
-                <div className="actions">
-                    <button className="icon-btn" onClick={fetchConfig} title="Refresh">
+                <div className="header-actions">
+                    <button type="button" className="btn-icon" onClick={fetchConfig} title="Refresh">
                         <RefreshCw size={20} className={loading ? "spin" : ""} />
                     </button>
-                    <button className="primary-btn" onClick={handleSave} disabled={saving}>
+                    <button type="button" className="btn btn-primary" onClick={handleSave} disabled={saving}>
                         <Save size={18} />
                         {saving ? 'Applying...' : 'Apply Config'}
                     </button>
@@ -134,14 +134,14 @@ const DynamicRouting = () => {
                     <div className="animate-fade-in">
                         <div className="config-header">
                             <h3>OSPF Settings</h3>
-                            <div className="toggle-switch">
+                            <div className="dr-toggle-row">
                                 <label className="switch">
                                     <input
                                         type="checkbox"
                                         checked={config.ospf.enabled}
                                         onChange={(e) => updateOSPF('enabled', e.target.checked)}
                                     />
-                                    <span className="slider round"></span>
+                                    <span className="slider"></span>
                                 </label>
                                 <span className={config.ospf.enabled ? "text-success" : "text-muted"}>
                                     {config.ospf.enabled ? "Enabled" : "Disabled"}
@@ -163,14 +163,14 @@ const DynamicRouting = () => {
                             <div className="form-group">
                                 <label>Redistribute</label>
                                 <div className="checkbox-group">
-                                    <label><input type="checkbox" checked={config.ospf.redistribute?.includes('connected')} onChange={() => toggleRedistribute('connected')} /> Connected</label>
-                                    <label><input type="checkbox" checked={config.ospf.redistribute?.includes('static')} onChange={() => toggleRedistribute('static')} /> Static</label>
-                                    <label><input type="checkbox" checked={config.ospf.redistribute?.includes('kernel')} onChange={() => toggleRedistribute('kernel')} /> Kernel</label>
+                                    <label className="checkbox-label"><input type="checkbox" checked={config.ospf.redistribute?.includes('connected')} onChange={() => toggleRedistribute('connected')} /> Connected</label>
+                                    <label className="checkbox-label"><input type="checkbox" checked={config.ospf.redistribute?.includes('static')} onChange={() => toggleRedistribute('static')} /> Static</label>
+                                    <label className="checkbox-label"><input type="checkbox" checked={config.ospf.redistribute?.includes('kernel')} onChange={() => toggleRedistribute('kernel')} /> Kernel</label>
                                 </div>
                             </div>
                         </div>
 
-                        <h4 className="mt-4">Networks to Advertise</h4>
+                        <h4 className="dr-section-heading">Networks to Advertise</h4>
                         <div className="network-list">
                             {config.ospf.networks?.map((net, idx) => (
                                 <div key={idx} className="network-row">
@@ -188,10 +188,10 @@ const DynamicRouting = () => {
                                         value={net.area}
                                         onChange={(e) => updateOSPFNetwork(idx, 'area', e.target.value)}
                                     />
-                                    <button className="icon-btn danger" onClick={() => removeOSPFNetwork(idx)}>×</button>
+                                    <button type="button" className="btn-icon danger" onClick={() => removeOSPFNetwork(idx)}>×</button>
                                 </div>
                             ))}
-                            <button className="btn-dashed" onClick={addOSPFNetwork}>+ Add Network</button>
+                            <button type="button" className="btn btn-dashed dr-add-btn" onClick={addOSPFNetwork}>+ Add Network</button>
                         </div>
                     </div>
                 )}
@@ -201,14 +201,14 @@ const DynamicRouting = () => {
                     <div className="animate-fade-in">
                         <div className="config-header">
                             <h3>BGP Settings</h3>
-                            <div className="toggle-switch">
+                            <div className="dr-toggle-row">
                                 <label className="switch">
                                     <input
                                         type="checkbox"
                                         checked={config.bgp.enabled}
                                         onChange={(e) => updateBGP('enabled', e.target.checked)}
                                     />
-                                    <span className="slider round"></span>
+                                    <span className="slider"></span>
                                 </label>
                                 <span className={config.bgp.enabled ? "text-success" : "text-muted"}>
                                     {config.bgp.enabled ? "Enabled" : "Disabled"}
@@ -238,7 +238,7 @@ const DynamicRouting = () => {
                             </div>
                         </div>
 
-                        <h4 className="mt-4">Neighbors (Peers)</h4>
+                        <h4 className="dr-section-heading">Neighbors (Peers)</h4>
                         <div className="network-list">
                             {config.bgp.neighbors?.map((nbr, idx) => (
                                 <div key={idx} className="network-row">
@@ -256,10 +256,10 @@ const DynamicRouting = () => {
                                         value={nbr.remote_asn}
                                         onChange={(e) => updateBGPNeighbor(idx, 'remote_asn', parseInt(e.target.value))}
                                     />
-                                    <button className="icon-btn danger" onClick={() => removeBGPNeighbor(idx)}>×</button>
+                                    <button type="button" className="btn-icon danger" onClick={() => removeBGPNeighbor(idx)}>×</button>
                                 </div>
                             ))}
-                            <button className="btn-dashed" onClick={addBGPNeighbor}>+ Add Neighbor</button>
+                            <button type="button" className="btn btn-dashed dr-add-btn" onClick={addBGPNeighbor}>+ Add Neighbor</button>
                         </div>
                     </div>
                 )}

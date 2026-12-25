@@ -94,7 +94,7 @@ const Traffic = () => {
                     <span className="subtitle">Real-time network statistics and active connections</span>
                 </div>
                 <div className="header-actions">
-                    <button className="icon-btn" onClick={() => { fetchStats(); fetchConnections(); }} title="Refresh">
+                    <button type="button" className="btn-icon" onClick={() => { fetchStats(); fetchConnections(); }} title="Refresh">
                         <RefreshCw size={20} className={loading ? "spin" : ""} />
                     </button>
                 </div>
@@ -202,8 +202,8 @@ const Traffic = () => {
                     {/* Active Connections Table */}
                     <div className="connections-section">
                         <h3>Active Connections ({connections.length})</h3>
-                        <div className="connections-table-container glass-panel">
-                            <table className="connections-table">
+                        <div className="connections-table-container table-container glass-panel">
+                            <table className="data-table table-sticky connections-table">
                                 <thead>
                                     <tr>
                                         <th>Protocol</th>
@@ -221,12 +221,12 @@ const Traffic = () => {
                                         connections.slice(0, 50).map((conn, idx) => (
                                             <tr key={idx}>
                                                 <td>
-                                                    <span className={`protocol-badge ${conn.protocol}`}>
+                                                    <span className={`badge ${conn.protocol === 'udp' ? 'badge-success' : 'badge-info'}`}>
                                                         {conn.protocol}
                                                     </span>
                                                 </td>
                                                 <td>
-                                                    <span className={`state-badge ${conn.state.toLowerCase()}`}>
+                                                    <span className={`badge ${conn.state.toLowerCase().includes('estab') ? 'badge-success' : conn.state.toLowerCase() === 'listen' ? 'badge-info' : conn.state.toLowerCase().includes('time') ? 'badge-warning' : 'badge-danger'}`}>
                                                         {conn.state}
                                                     </span>
                                                 </td>

@@ -78,7 +78,7 @@ const Services = () => {
                     <h2>System Services</h2>
                     <span className="subtitle">Manage DHCP, DNS, and VPN modules</span>
                 </div>
-                <button className="icon-btn" onClick={fetchServices} title="Refresh Services">
+                <button type="button" className="btn-icon" onClick={fetchServices} title="Refresh Services">
                     <RotateCw size={20} className={loading ? "spin" : ""} />
                 </button>
             </div>
@@ -113,7 +113,8 @@ const Services = () => {
 
                                 <div className="svc-controls">
                                     <button
-                                        className={`control-btn ${isRunning ? 'stop' : 'start'}`}
+                                        type="button"
+                                        className={`btn btn-sm ${isRunning ? 'btn-outline-danger' : 'btn-success'}`}
                                         onClick={() => handleServiceAction(svc.service_id, svc.name, isRunning ? 'stop' : 'start')}
                                         disabled={isLoading}
                                     >
@@ -127,7 +128,8 @@ const Services = () => {
                                         {!isLoading && (isRunning ? 'Stop' : 'Start')}
                                     </button>
                                     <button
-                                        className="control-btn icon-only"
+                                        type="button"
+                                        className="btn-icon bordered"
                                         onClick={() => handleServiceAction(svc.service_id, svc.name, 'restart')}
                                         disabled={isLoading || !isRunning}
                                         title="Restart Service"
@@ -212,7 +214,7 @@ const UPnPConfig = () => {
     };
 
     if (loading) return <div style={{ padding: '1.5rem' }}>Loading UPnP settings...</div>;
-    if (error) return <div style={{ padding: '1.5rem', color: 'var(--color-error, #f87171)' }}>Failed to load UPnP settings: {error}</div>;
+    if (error) return <div style={{ padding: '1.5rem', color: 'var(--danger-text)' }}>Failed to load UPnP settings: {error}</div>;
     if (!config) return <div style={{ padding: '1.5rem' }}>No UPnP configuration found.</div>;
 
     return (
@@ -260,7 +262,7 @@ const UPnPConfig = () => {
                 )}
             </div>
             
-            <button className="primary-btn" onClick={handleSave} disabled={saving}>
+            <button type="button" className="btn btn-primary" onClick={handleSave} disabled={saving}>
                 {saving ? 'Saving & Restarting...' : 'Save & Apply Configuration'}
             </button>
         </div>

@@ -87,7 +87,7 @@ const DeviceTraffic = () => {
                     </div>
                 </div>
                 <div className="header-actions">
-                    <button className="primary-btn" onClick={() => { setLoading(true); fetchDevices(); }}>
+                    <button type="button" className="btn btn-primary" onClick={() => { setLoading(true); fetchDevices(); }}>
                         <RefreshCw size={16} className={loading ? "spin" : ""} />
                         Refresh
                     </button>
@@ -118,13 +118,13 @@ const DeviceTraffic = () => {
                 </div>
             </div>
 
-            <div className="glass-panel table-container">
+            <div className="glass-panel traffic-table-panel">
                 <div className="table-toolbar">
-                    <div className="search-bar">
+                    <div className="search-box">
                         <Search size={16} />
-                        <input 
-                            type="text" 
-                            placeholder="Search by device, IP, or MAC..." 
+                        <input
+                            type="text"
+                            placeholder="Search by device, IP, or MAC..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                         />
@@ -134,8 +134,8 @@ const DeviceTraffic = () => {
                     </div>
                 </div>
 
-                <div className="table-responsive">
-                    <table className="traffic-table">
+                <div className="table-container">
+                    <table className="data-table traffic-table">
                         <thead>
                             <tr>
                                 <th onClick={() => handleSort('hostname')} className="sortable">

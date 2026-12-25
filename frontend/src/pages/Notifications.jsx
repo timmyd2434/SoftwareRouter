@@ -142,16 +142,16 @@ const Notifications = () => {
     const getTestButton = (key, channel, id) => {
         const status = testResults[key];
         if (status === 'sending') {
-            return <button className="btn btn-sm btn-test" disabled><span className="spinner-sm"></span> Sending...</button>;
+            return <button type="button" className="btn btn-sm btn-test" disabled><span className="spinner-sm"></span> Sending...</button>;
         }
         if (status === 'success') {
-            return <button className="btn btn-sm btn-success-state" disabled><CheckCircle size={14} /> Sent!</button>;
+            return <button type="button" className="btn btn-sm btn-success" disabled><CheckCircle size={14} /> Sent!</button>;
         }
         if (status === 'error') {
-            return <button className="btn btn-sm btn-error-state" disabled><AlertCircle size={14} /> Failed</button>;
+            return <button type="button" className="btn btn-sm btn-outline-danger" disabled><AlertCircle size={14} /> Failed</button>;
         }
         return (
-            <button className="btn btn-sm btn-test" onClick={() => handleTest(channel, id, key)}>
+            <button type="button" className="btn btn-sm btn-test" onClick={() => handleTest(channel, id, key)}>
                 <Send size={14} /> Test
             </button>
         );
@@ -185,7 +185,7 @@ const Notifications = () => {
             </div>
 
             {/* Master Toggle */}
-            <div className="card master-toggle">
+            <div className="glass-panel notif-card master-toggle">
                 <div className="toggle-row">
                     <div className="toggle-info">
                         <h3>Enable Notifications</h3>
@@ -206,6 +206,7 @@ const Notifications = () => {
                         <div className="setting-row">
                             <label>Minimum Severity</label>
                             <select
+                                className="form-select"
                                 value={config.min_severity}
                                 onChange={(e) => updateField('min_severity', e.target.value)}
                             >
@@ -217,13 +218,14 @@ const Notifications = () => {
                         <div className="setting-row">
                             <label>Cooldown (minutes)</label>
                             <input
+                                className="form-input"
                                 type="number"
                                 min="1"
                                 max="60"
                                 value={config.cooldown_minutes}
                                 onChange={(e) => updateField('cooldown_minutes', parseInt(e.target.value) || 5)}
                             />
-                            <span className="hint">Prevent duplicate alerts for the same event type</span>
+                            <span className="form-hint">Prevent duplicate alerts for the same event type</span>
                         </div>
                     </div>
                 )}
@@ -232,7 +234,7 @@ const Notifications = () => {
             {config.enabled && (
                 <>
                     {/* Email Configuration */}
-                    <div className="card">
+                    <div className="glass-panel notif-card">
                         <div className="card-header">
                             <div className="card-title-row">
                                 <Mail size={20} />
@@ -254,6 +256,7 @@ const Notifications = () => {
                                     <div className="form-group">
                                         <label>SMTP Server</label>
                                         <input
+                                            className="form-input"
                                             type="text"
                                             placeholder="smtp.gmail.com"
                                             value={config.email.smtp_server}
@@ -263,6 +266,7 @@ const Notifications = () => {
                                     <div className="form-group">
                                         <label>SMTP Port</label>
                                         <input
+                                            className="form-input"
                                             type="number"
                                             placeholder="587"
                                             value={config.email.smtp_port}
@@ -272,6 +276,7 @@ const Notifications = () => {
                                     <div className="form-group">
                                         <label>Username</label>
                                         <input
+                                            className="form-input"
                                             type="text"
                                             placeholder="your-email@gmail.com"
                                             value={config.email.username}
@@ -281,6 +286,7 @@ const Notifications = () => {
                                     <div className="form-group">
                                         <label>Password / App Password</label>
                                         <input
+                                            className="form-input"
                                             type="password"
                                             placeholder="••••••••"
                                             value={config.email.password}
@@ -290,6 +296,7 @@ const Notifications = () => {
                                     <div className="form-group">
                                         <label>From Address</label>
                                         <input
+                                            className="form-input"
                                             type="email"
                                             placeholder="router@yourdomain.com"
                                             value={config.email.from}
@@ -299,6 +306,7 @@ const Notifications = () => {
                                     <div className="form-group">
                                         <label>To Address</label>
                                         <input
+                                            className="form-input"
                                             type="email"
                                             placeholder="you@yourdomain.com"
                                             value={config.email.to}
@@ -314,13 +322,13 @@ const Notifications = () => {
                     </div>
 
                     {/* Webhooks */}
-                    <div className="card">
+                    <div className="glass-panel notif-card">
                         <div className="card-header">
                             <div className="card-title-row">
                                 <Globe size={20} />
                                 <h3>Webhook Notifications</h3>
                             </div>
-                            <button className="btn btn-sm btn-secondary" onClick={addWebhook}>
+                            <button type="button" className="btn btn-sm btn-secondary" onClick={addWebhook}>
                                 <Plus size={14} /> Add Webhook
                             </button>
                         </div>
@@ -346,7 +354,7 @@ const Notifications = () => {
                                                 <select
                                                     value={wh.type}
                                                     onChange={(e) => updateWebhook(idx, 'type', e.target.value)}
-                                                    className="type-select"
+                                                    className="form-select"
                                                 >
                                                     <option value="discord">Discord</option>
                                                     <option value="slack">Slack</option>
@@ -357,14 +365,15 @@ const Notifications = () => {
                                                     placeholder="Webhook Name"
                                                     value={wh.name}
                                                     onChange={(e) => updateWebhook(idx, 'name', e.target.value)}
-                                                    className="name-input"
+                                                    className="form-input"
                                                 />
-                                                <button className="btn btn-sm btn-danger" onClick={() => removeWebhook(idx)}>
+                                                <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => removeWebhook(idx)}>
                                                     <Trash2 size={14} />
                                                 </button>
                                             </div>
                                             <div className="webhook-url-row">
                                                 <input
+                                                    className="form-input"
                                                     type="url"
                                                     placeholder={
                                                         wh.type === 'discord' ? 'https://discord.com/api/webhooks/...' :
@@ -384,14 +393,14 @@ const Notifications = () => {
                     </div>
 
                     {/* Event Types Reference */}
-                    <div className="card">
+                    <div className="glass-panel notif-card">
                         <div className="card-header">
                             <div className="card-title-row">
                                 <h3>Supported Events</h3>
                             </div>
                         </div>
-                        <div className="card-body">
-                            <table className="events-table">
+                        <div className="card-body table-container">
+                            <table className="data-table events-table">
                                 <thead>
                                     <tr>
                                         <th>Event</th>
@@ -402,27 +411,27 @@ const Notifications = () => {
                                 <tbody>
                                     <tr>
                                         <td><code>wan_state_change</code></td>
-                                        <td><span className="severity-badge critical">Critical</span></td>
+                                        <td><span className="badge badge-danger">Critical</span></td>
                                         <td>WAN interface goes online or offline</td>
                                     </tr>
                                     <tr>
                                         <td><code>brute_force_detected</code></td>
-                                        <td><span className="severity-badge critical">Critical</span></td>
+                                        <td><span className="badge badge-danger">Critical</span></td>
                                         <td>IP address banned after 5+ failed login attempts</td>
                                     </tr>
                                     <tr>
                                         <td><code>vpn_state_change</code></td>
-                                        <td><span className="severity-badge warning">Warning</span></td>
+                                        <td><span className="badge badge-warning">Warning</span></td>
                                         <td>VPN tunnel connected or disconnected</td>
                                     </tr>
                                     <tr>
                                         <td><code>ids_alert</code></td>
-                                        <td><span className="severity-badge critical">Critical</span></td>
+                                        <td><span className="badge badge-danger">Critical</span></td>
                                         <td>Intrusion detection system flagged traffic</td>
                                     </tr>
                                     <tr>
                                         <td><code>system_health</code></td>
-                                        <td><span className="severity-badge warning">Warning</span></td>
+                                        <td><span className="badge badge-warning">Warning</span></td>
                                         <td>CPU, RAM, or disk usage exceeds thresholds</td>
                                     </tr>
                                 </tbody>

@@ -210,7 +210,7 @@ const Settings = () => {
                     <span className="subtitle">Configure security, networking, and authentication</span>
                 </div>
                 {message.text && (
-                    <div className={`status-banner ${message.type}`}>
+                    <div className={`alert ${message.type === 'success' ? 'alert-success' : 'alert-danger'}`}>
                         {message.type === 'success' ? <CheckCircle size={18} /> : <AlertCircle size={18} />}
                         {message.text}
                     </div>
@@ -278,7 +278,7 @@ const Settings = () => {
                                 />
                             </div>
                         </div>
-                        <button type="submit" className="save-btn" disabled={saving}>
+                        <button type="submit" className="btn btn-primary btn-block" disabled={saving}>
                             {saving === 'creds' ? <Loader2 size={18} className="spin" /> : <Save size={18} />}
                             Update Access
                         </button>
@@ -304,7 +304,7 @@ const Settings = () => {
                                     required
                                 />
                             </div>
-                            <span className="hint">Full URL including protocol (http:// or https://)</span>
+                            <span className="form-hint">Full URL including protocol (http:// or https://)</span>
                         </div>
                         <div className="input-group">
                             <label>Username</label>
@@ -329,9 +329,9 @@ const Settings = () => {
                                     placeholder="Enter password"
                                 />
                             </div>
-                            <span className="hint">Leave as **** to keep existing password</span>
+                            <span className="form-hint">Leave as **** to keep existing password</span>
                         </div>
-                        <button type="submit" className="save-btn" disabled={saving}>
+                        <button type="submit" className="btn btn-primary btn-block" disabled={saving}>
                             {saving === 'adguard' ? <Loader2 size={18} className="spin" /> : <Save size={18} />}
                             Save AdGuard Settings
                         </button>
@@ -356,11 +356,11 @@ const Settings = () => {
                                     placeholder={`https://${window.location.hostname}:8443`}
                                 />
                             </div>
-                            <span className="hint">
+                            <span className="form-hint">
                                 Custom URL (e.g. https://192.168.1.10:8443) used for the sidebar shortcut when behind a proxy. Leave blank for default.
                             </span>
                         </div>
-                        <button type="submit" className="save-btn" disabled={saving}>
+                        <button type="submit" className="btn btn-primary btn-block" disabled={saving}>
                             {saving === 'unifi' ? <Loader2 size={18} className="spin" /> : <Save size={18} />}
                             Save UniFi URL
                         </button>
@@ -375,7 +375,7 @@ const Settings = () => {
                     </div>
                     <form onSubmit={handleSaveConfig} className="card-form">
                         <div className="form-group checkbox-group">
-                            <label className="checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                            <label className="checkbox-label">
                                 <input
                                     type="checkbox"
                                     checked={config.web_access?.allow_wan || false}
@@ -386,7 +386,7 @@ const Settings = () => {
                                 />
                                 Allow WAN Access to WebUI
                             </label>
-                            <p className="hint" style={{ marginTop: '0.5rem' }}>
+                            <p className="form-hint">
                                 If enabled, the WebUI will be accessible from the WAN IP on the specified ports.
                                 <strong> Use with caution.</strong>
                             </p>
@@ -426,7 +426,7 @@ const Settings = () => {
                                 </div>
                             </div>
                         )}
-                        <button type="submit" className="save-btn" disabled={saving}>
+                        <button type="submit" className="btn btn-primary btn-block" disabled={saving}>
                             {saving === 'config' ? <Loader2 size={18} className="spin" /> : <Save size={18} />}
                             Save Access Settings
                         </button>
@@ -486,7 +486,7 @@ const Settings = () => {
                                     placeholder="Paste eye-ball token"
                                 />
                             </div>
-                            <span className="hint">The token provided in your Cloudflare Zero Trust dashboard.</span>
+                            <span className="form-hint">The token provided in your Cloudflare Zero Trust dashboard.</span>
                         </div>
                         <div className="input-group">
                             <label>Protected Subnet Path</label>
@@ -499,9 +499,9 @@ const Settings = () => {
                                     placeholder="192.168.10.0/24"
                                 />
                             </div>
-                            <span className="hint">This subnet will be routed exclusively through the tunnel.</span>
+                            <span className="form-hint">This subnet will be routed exclusively through the tunnel.</span>
                         </div>
-                        <button type="submit" className="save-btn" disabled={saving}>
+                        <button type="submit" className="btn btn-primary btn-block" disabled={saving}>
                             {saving === 'config' ? <Loader2 size={18} className="spin" /> : <Save size={18} />}
                             Deploy Tunnel Config
                         </button>
@@ -514,8 +514,8 @@ const Settings = () => {
                         <h3>DNS Privacy (DoT/DoH)</h3>
                     </div>
                     <form onSubmit={handleSaveConfig} className="card-form">
-                        <div className="form-group checkbox-group mb">
-                            <label className="checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                        <div className="form-group checkbox-group">
+                            <label className="checkbox-label">
                                 <input
                                     type="checkbox"
                                     checked={config.dns_privacy?.enabled || false}
@@ -526,7 +526,7 @@ const Settings = () => {
                                 />
                                 Enable DNS Encryption (System-wide)
                             </label>
-                            <p className="hint" style={{ marginTop: '0.5rem' }}>
+                            <p className="form-hint">
                                 Encrypts upstream DNS using DNS-over-TLS (DoT) via Unbound &amp; systemd-resolved.
                                 When AdGuard Home or Pi-hole is enabled, Unbound automatically runs on <code>127.0.0.1:5335</code> — set your ad-blocker&apos;s upstream DNS to <code>127.0.0.1:5335</code>.
                             </p>
@@ -536,14 +536,13 @@ const Settings = () => {
                             <>
                                 <div className="input-group">
                                     <label>DNS Provider</label>
-                                    <select 
-                                        className="form-input"
+                                    <select
+                                        className="form-select"
                                         value={config.dns_privacy?.provider || 'cloudflare'}
                                         onChange={e => setConfig({
                                             ...config,
                                             dns_privacy: { ...config.dns_privacy, provider: e.target.value }
                                         })}
-                                        style={{ width: '100%', padding: '0.75rem', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', borderRadius: '8px' }}
                                     >
                                         <option value="cloudflare">Cloudflare (1.1.1.1)</option>
                                         <option value="quad9">Quad9 (9.9.9.9)</option>
@@ -552,14 +551,13 @@ const Settings = () => {
                                 </div>
                                 <div className="input-group">
                                     <label>Strict Mode</label>
-                                    <select 
-                                        className="form-input"
+                                    <select
+                                        className="form-select"
                                         value={config.dns_privacy?.mode || 'opportunistic'}
                                         onChange={e => setConfig({
                                             ...config,
                                             dns_privacy: { ...config.dns_privacy, mode: e.target.value }
                                         })}
-                                        style={{ width: '100%', padding: '0.75rem', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', borderRadius: '8px' }}
                                     >
                                         <option value="opportunistic">Opportunistic (Fallback to unencrypted)</option>
                                         <option value="strict">Strict (Fail if encryption fails)</option>
@@ -568,7 +566,7 @@ const Settings = () => {
                             </>
                         )}
                         
-                        <button type="submit" className="save-btn" disabled={saving}>
+                        <button type="submit" className="btn btn-primary btn-block" disabled={saving}>
                             {saving === 'config' ? <Loader2 size={18} className="spin" /> : <Save size={18} />}
                             Save DNS Privacy Config
                         </button>
@@ -621,7 +619,7 @@ const Settings = () => {
                                 <span>The classic standard for network-wide ad blocking.</span>
                             </div>
                         </label>
-                        <button onClick={handleSaveConfig} className="save-btn" disabled={saving}>
+                        <button type="button" onClick={handleSaveConfig} className="btn btn-primary btn-block" disabled={saving}>
                             {saving === 'config' ? <Loader2 size={18} className="spin" /> : <Save size={18} />}
                             Apply DNS Choice
                         </button>
@@ -819,19 +817,19 @@ const BackupRestore = () => {
     return (
         <div className="backup-section">
             {message.text && (
-                <div className={`alert ${message.type}`}>
+                <div className={`alert ${message.type === 'success' ? 'alert-success' : message.type === 'error' ? 'alert-danger' : 'alert-info'}`}>
                     {message.type === 'success' ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
                     {message.text}
                 </div>
             )}
 
             <div className="backup-actions">
-                <button onClick={() => { setCreatePassword(''); setShowCreateModal(true); }} className="btn-primary" disabled={loading}>
+                <button type="button" onClick={() => { setCreatePassword(''); setShowCreateModal(true); }} className="btn btn-primary" disabled={loading}>
                     {loading ? <Loader2 size={18} className="spin" /> : <Save size={18} />}
                     Create Backup
                 </button>
 
-                <label className="btn-secondary file-upload-btn">
+                <label className="btn btn-secondary file-upload-btn">
                     <input
                         type="file"
                         accept=".enc,.json"
@@ -851,9 +849,9 @@ const BackupRestore = () => {
             </div>
 
             {backups.length > 0 && (
-                <div className="backup-list">
+                <div className="backup-list table-container">
                     <h4>Available Backups</h4>
-                    <table className="backup-table">
+                    <table className="data-table">
                         <thead>
                             <tr>
                                 <th>Filename</th>
@@ -870,7 +868,8 @@ const BackupRestore = () => {
                                     <td>{(backup.size / 1024).toFixed(1)} KB</td>
                                     <td className="actions-cell">
                                         <button
-                                            className="btn-action restore-btn"
+                                            type="button"
+                                            className="btn-icon primary"
                                             onClick={() => {
                                                 setSelectedLocalBackup(backup);
                                                 setSelectedFile(null);
@@ -882,10 +881,10 @@ const BackupRestore = () => {
                                             <RotateCcw size={14} />
                                         </button>
                                         <button
-                                            className="btn-action"
+                                            type="button"
+                                            className="btn-icon danger"
                                             onClick={() => handleDeleteBackup(backup.filename)}
                                             title="Delete this backup"
-                                            style={{ color: 'var(--danger, #ef4444)' }}
                                         >
                                             <Trash2 size={14} />
                                         </button>
@@ -900,31 +899,33 @@ const BackupRestore = () => {
             {/* Create Backup Modal */}
             {showCreateModal && createPortal(
                 <div className="modal-overlay">
-                    <div className="modal-content settings-modal" style={{ width: '420px' }}>
+                    <div className="modal-content modal-sm">
                         <div className="modal-header">
                             <h3>Create Encrypted Backup</h3>
-                            <button type="button" className="close-btn" onClick={() => setShowCreateModal(false)}>✕</button>
+                            <button type="button" className="modal-close" onClick={() => setShowCreateModal(false)} aria-label="Close">✕</button>
                         </div>
-                        <form onSubmit={handleCreateBackup} className="modal-body">
-                            <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                Enter a password to encrypt this system backup (AES-256-GCM). You will need this password to restore the backup.
-                            </p>
-                            <div className="form-group">
-                                <label>Encryption Password</label>
-                                <input
-                                    type="password"
-                                    className="form-input"
-                                    placeholder="Enter password"
-                                    autoComplete="new-password"
-                                    value={createPassword}
-                                    onChange={(e) => setCreatePassword(e.target.value)}
-                                    required
-                                    autoFocus
-                                />
+                        <form className="modal-form" onSubmit={handleCreateBackup}>
+                            <div className="modal-body">
+                                <p>
+                                    Enter a password to encrypt this system backup (AES-256-GCM). You will need this password to restore the backup.
+                                </p>
+                                <div className="form-group">
+                                    <label>Encryption Password</label>
+                                    <input
+                                        type="password"
+                                        className="form-input"
+                                        placeholder="Enter password"
+                                        autoComplete="new-password"
+                                        value={createPassword}
+                                        onChange={(e) => setCreatePassword(e.target.value)}
+                                        required
+                                        autoFocus
+                                    />
+                                </div>
                             </div>
-                            <div className="modal-footer" style={{ marginTop: '1rem' }}>
-                                <button type="button" className="cancel-btn" onClick={() => setShowCreateModal(false)}>Cancel</button>
-                                <button type="submit" className="btn-primary" disabled={loading || !createPassword}>
+                            <div className="modal-footer">
+                                <button type="button" className="btn btn-secondary" onClick={() => setShowCreateModal(false)}>Cancel</button>
+                                <button type="submit" className="btn btn-primary" disabled={loading || !createPassword}>
                                     {loading ? <Loader2 size={16} className="spin" /> : <Save size={16} />}
                                     Encrypt & Download
                                 </button>
@@ -938,39 +939,41 @@ const BackupRestore = () => {
             {/* Restore Backup Modal */}
             {showRestoreModal && createPortal(
                 <div className="modal-overlay">
-                    <div className="modal-content settings-modal" style={{ width: '420px' }}>
+                    <div className="modal-content modal-sm">
                         <div className="modal-header">
                             <h3>Restore Backup</h3>
-                            <button type="button" className="close-btn" onClick={() => {
+                            <button type="button" className="modal-close" onClick={() => {
                                 setShowRestoreModal(false);
                                 setSelectedFile(null);
                                 setSelectedLocalBackup(null);
-                            }}>✕</button>
+                            }} aria-label="Close">✕</button>
                         </div>
-                        <form onSubmit={handleRestoreBackup} className="modal-body">
-                            <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                Restoring from: <strong>{selectedLocalBackup ? selectedLocalBackup.filename : selectedFile?.name}</strong>
-                            </p>
-                            <div className="form-group">
-                                <label>Decryption Password</label>
-                                <input
-                                    type="password"
-                                    className="form-input"
-                                    placeholder="Enter backup password"
-                                    autoComplete="new-password"
-                                    value={restorePassword}
-                                    onChange={(e) => setRestorePassword(e.target.value)}
-                                    required
-                                    autoFocus
-                                />
+                        <form className="modal-form" onSubmit={handleRestoreBackup}>
+                            <div className="modal-body">
+                                <p>
+                                    Restoring from: <strong>{selectedLocalBackup ? selectedLocalBackup.filename : selectedFile?.name}</strong>
+                                </p>
+                                <div className="form-group">
+                                    <label>Decryption Password</label>
+                                    <input
+                                        type="password"
+                                        className="form-input"
+                                        placeholder="Enter backup password"
+                                        autoComplete="new-password"
+                                        value={restorePassword}
+                                        onChange={(e) => setRestorePassword(e.target.value)}
+                                        required
+                                        autoFocus
+                                    />
+                                </div>
                             </div>
-                            <div className="modal-footer" style={{ marginTop: '1rem' }}>
-                                <button type="button" className="cancel-btn" onClick={() => {
+                            <div className="modal-footer">
+                                <button type="button" className="btn btn-secondary" onClick={() => {
                                     setShowRestoreModal(false);
                                     setSelectedFile(null);
                                     setSelectedLocalBackup(null);
                                 }}>Cancel</button>
-                                <button type="submit" className="btn-primary" style={{ background: 'var(--warning, #d97706)' }} disabled={loading || !restorePassword}>
+                                <button type="submit" className="btn btn-warning" disabled={loading || !restorePassword}>
                                     {loading ? <Loader2 size={16} className="spin" /> : <RotateCcw size={16} />}
                                     Confirm Restore
                                 </button>
@@ -1046,7 +1049,7 @@ const SessionManagement = () => {
     return (
         <div className="session-section">
             {message.text && (
-                <div className={`alert ${message.type}`}>
+                <div className={`alert ${message.type === 'success' ? 'alert-success' : message.type === 'error' ? 'alert-danger' : 'alert-info'}`}>
                     {message.type === 'success' ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
                     {message.text}
                 </div>
@@ -1055,7 +1058,8 @@ const SessionManagement = () => {
             {sessions.length === 0 ? (
                 <div className="empty-state-sm">No active sessions</div>
             ) : (
-                <table className="session-table">
+                <div className="table-container">
+                <table className="data-table">
                     <thead>
                         <tr>
                             <th>IP Address</th>
@@ -1069,18 +1073,19 @@ const SessionManagement = () => {
                             <tr key={idx} className={session.is_current ? 'current-session' : ''}>
                                 <td>
                                     {session.ip_address}
-                                    {session.is_current && <span className="current-badge">Current</span>}
+                                    {session.is_current && <span className="badge badge-info" style={{ marginLeft: '0.5rem' }}>Current</span>}
                                 </td>
                                 <td>{new Date(session.last_used).toLocaleString()}</td>
                                 <td>{new Date(session.expires_at).toLocaleString()}</td>
                                 <td>
                                     {!session.is_current && (
                                         <button
+                                            type="button"
                                             onClick={() => {
                                                 setSessionToRevoke(session);
                                                 setShowRevokeModal(true);
                                             }}
-                                            className="btn-revoke"
+                                            className="btn btn-sm btn-outline-danger"
                                         >
                                             Revoke
                                         </button>
@@ -1090,6 +1095,7 @@ const SessionManagement = () => {
                         ))}
                     </tbody>
                 </table>
+                </div>
             )}
 
             <ConfirmModal
@@ -1210,7 +1216,7 @@ const SystemUpdate = () => {
     return (
         <div className="update-section">
             {message.text && (
-                <div className={`alert ${message.type}`}>
+                <div className={`alert ${message.type === 'success' ? 'alert-success' : message.type === 'error' ? 'alert-danger' : 'alert-info'}`}>
                     {message.type === 'success' ? <CheckCircle size={16} /> : message.type === 'error' ? <AlertCircle size={16} /> : <Loader2 size={16} className="spin" />}
                     {message.text}
                 </div>
@@ -1261,7 +1267,7 @@ const SystemUpdate = () => {
                         )}
                     </div>
                     {status.last_checked && (
-                        <span className="hint">Last checked: {new Date(status.last_checked).toLocaleTimeString()}</span>
+                        <span className="form-hint">Last checked: {new Date(status.last_checked).toLocaleTimeString()}</span>
                     )}
                 </div>
             )}
@@ -1269,7 +1275,7 @@ const SystemUpdate = () => {
             <div className="update-actions">
                 <button
                     type="button"
-                    className="btn-secondary"
+                    className="btn btn-secondary"
                     onClick={() => fetchStatus(selectedBranch)}
                     disabled={checking || updating}
                 >
@@ -1278,7 +1284,7 @@ const SystemUpdate = () => {
                 </button>
                 <button
                     type="button"
-                    className="btn-primary"
+                    className="btn btn-primary"
                     onClick={() => setShowUpdateModal(true)}
                     disabled={checking || updating}
                 >

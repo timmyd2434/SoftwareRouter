@@ -83,19 +83,19 @@ const Routing = () => {
                         <p className="subtitle">Manage custom routing table entries</p>
                     </div>
                 </div>
-                <div className="actions">
-                    <button className="icon-btn" onClick={fetchRoutes}>
+                <div className="header-actions">
+                    <button type="button" className="btn-icon" onClick={fetchRoutes} title="Refresh">
                         <RefreshCw size={20} className={loading ? "spin" : ""} />
                     </button>
-                    <button className="primary-btn" onClick={() => setShowModal(true)}>
+                    <button type="button" className="btn btn-primary" onClick={() => setShowModal(true)}>
                         <Plus size={18} />
                         Add Route
                     </button>
                 </div>
             </div>
 
-            <div className="glass-panel table-container">
-                <table className="routing-table">
+            <div className="glass-panel routing-table-panel table-container">
+                <table className="data-table">
                     <thead>
                         <tr>
                             <th>Destination</th>
@@ -118,7 +118,7 @@ const Routing = () => {
                                     <td>{route.metric}</td>
                                     <td className="text-muted">{route.comment || '-'}</td>
                                     <td>
-                                        <button className="icon-btn-sm danger" onClick={() => handleDelete(route.id)}>
+                                        <button type="button" className="btn-icon danger" onClick={() => handleDelete(route.id)} title="Delete route">
                                             <Trash2 size={16} />
                                         </button>
                                     </td>
@@ -134,7 +134,7 @@ const Routing = () => {
                     <div className="modal-content">
                         <div className="modal-header">
                             <h3>Add Static Route</h3>
-                            <button className="close-btn" onClick={() => setShowModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowModal(false)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
@@ -180,8 +180,8 @@ const Routing = () => {
                             </div>
                         </div>
                         <div className="modal-footer">
-                            <button className="cancel-btn" onClick={() => setShowModal(false)}>Cancel</button>
-                            <button className="primary-btn" onClick={handleSubmit}>Add Route</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+                            <button type="button" className="btn btn-primary" onClick={handleSubmit}>Add Route</button>
                         </div>
                     </div>
                 </div>

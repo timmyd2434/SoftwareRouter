@@ -167,11 +167,11 @@ const MultiWAN = () => {
                         <p className="subtitle">Manage internet connection priorities and health checks</p>
                     </div>
                 </div>
-                <div className="actions">
-                    <button className="icon-btn" onClick={fetchInterfaces} title="Refresh Status">
+                <div className="header-actions">
+                    <button type="button" className="btn-icon" onClick={fetchInterfaces} title="Refresh Status">
                         <RefreshCw size={20} className={loading ? "spin" : ""} />
                     </button>
-                    <button className="primary-btn" onClick={handleSave} disabled={saving}>
+                    <button type="button" className="btn btn-primary" onClick={handleSave} disabled={saving}>
                         {saveStatus === 'success'
                             ? <><CheckCircle size={18} /> Saved!</>
                             : <><Save size={18} /> {saving ? 'Saving...' : 'Save Configuration'}</>
@@ -235,23 +235,24 @@ const MultiWAN = () => {
                                         onChange={(e) => updateInterface(idx, 'name', e.target.value)}
                                     />
                                 </div>
-                                <div className="wan-toggle">
+                                <div className="flex-center gap-sm">
                                     <button
-                                        className={`toggle-btn ${iface.enabled ? 'active' : ''}`}
+                                        type="button"
+                                        className={`wan-toggle-btn ${iface.enabled ? 'active' : ''}`}
                                         onClick={() => toggleEnabled(idx)}
                                         title={iface.enabled ? "Enabled" : "Disabled"}
                                     >
                                         <Power size={16} />
                                     </button>
-                                    <button className="delete-btn" onClick={() => removeInterface(idx)}>×</button>
+                                    <button type="button" className="btn-icon danger" onClick={() => removeInterface(idx)} aria-label="Remove WAN">×</button>
                                 </div>
                             </div>
 
                             <div className="wan-body">
-                                <div className="field-group">
+                                <div className="form-group">
                                     <label>Interface</label>
                                     <select
-                                        className="form-input"
+                                        className="form-select"
                                         value={iface.interface}
                                         onChange={(e) => updateInterface(idx, 'interface', e.target.value)}
                                     >
@@ -267,7 +268,7 @@ const MultiWAN = () => {
                                         )}
                                     </select>
                                 </div>
-                                <div className="field-group">
+                                <div className="form-group">
                                     <label>Gateway IP</label>
                                     <input
                                         type="text"
@@ -277,7 +278,7 @@ const MultiWAN = () => {
                                         placeholder="e.g. 192.168.1.1"
                                     />
                                 </div>
-                                <div className="field-group">
+                                <div className="form-group">
                                     <label>Check Target</label>
                                     <input
                                         type="text"
@@ -288,8 +289,8 @@ const MultiWAN = () => {
                                     />
                                 </div>
 
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                                    <div className="field-group">
+                                <div className="form-row">
+                                    <div className="form-group">
                                         <label>Priority</label>
                                         <input
                                             type="number"
@@ -300,7 +301,7 @@ const MultiWAN = () => {
                                             title="Lower number = higher priority"
                                         />
                                     </div>
-                                    <div className="field-group">
+                                    <div className="form-group">
                                         <label>Weight</label>
                                         <input
                                             type="number"
@@ -315,13 +316,13 @@ const MultiWAN = () => {
                                 </div>
                             </div>
                             <div className="wan-footer">
-                                <span className="state-badge">{(iface.state || 'unknown').toUpperCase()}</span>
-                                {iface.enabled ? <span className="enabled-badge">Monitoring</span> : <span className="disabled-badge">Disabled</span>}
+                                <span className={`badge ${iface.state === 'online' ? 'badge-success' : 'badge-neutral'}`}>{(iface.state || 'unknown').toUpperCase()}</span>
+                                {iface.enabled ? <span className="badge badge-primary">Monitoring</span> : <span className="badge badge-neutral">Disabled</span>}
                             </div>
                         </div>
                     ))}
 
-                    <button className="add-wan-btn" onClick={addInterface}>
+                    <button type="button" className="btn btn-dashed add-wan-btn" onClick={addInterface}>
                         + Add WAN Interface
                     </button>
                 </div>

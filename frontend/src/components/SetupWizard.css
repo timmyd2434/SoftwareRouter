@@ -1,35 +1,89 @@
-.setup-wizard-header {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
-}
+/* SetupWizard.css — Modal, alert, form-check, and button styles live in src/index.css */
+@layer pages {
+    .setup-wizard-header {
+        background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
+        border-bottom-color: transparent;
+    }
 
-.setup-wizard-header .modal-title {
-    font-weight: 600;
-}
+    .setup-wizard-header .modal-title {
+        color: var(--text-on-primary);
+    }
 
-.interface-radio,
-.interface-checkbox {
-    padding: 12px;
-    margin-bottom: 10px;
-    border: 2px solid #e9ecef;
-    border-radius: 8px;
-    transition: all 0.2s;
-}
+    .setup-wizard-loading {
+        text-align: center;
+        padding: var(--space-8) 0;
+        color: var(--text-muted);
+    }
 
-.interface-radio:hover,
-.interface-checkbox:hover {
-    background-color: #f8f9fa;
-    border-color: #dee2e6;
-}
+    .setup-wizard-loading p {
+        margin-top: var(--space-3);
+    }
 
-.interface-radio .form-check-input:checked ~ .form-check-label,
-.interface-checkbox .form-check-input:checked ~ .form-check-label {
-    color: #0d6efd;
-    font-weight: 500;
-}
+    .setup-wizard-section {
+        border: 1px solid var(--glass-border);
+        border-radius: var(--radius-md);
+        overflow: hidden;
+        background: var(--surface-subtle);
+    }
 
-.interface-radio .form-check-label,
-.interface-checkbox .form-check-label {
-    width: 100%;
-    cursor: pointer;
+    .setup-wizard-section-header {
+        padding: var(--space-3) var(--space-4);
+        font-size: 0.92rem;
+        font-weight: 600;
+        border-bottom: 1px solid var(--glass-border);
+    }
+
+    .setup-wizard-section-header.wan {
+        background: var(--primary-soft);
+        color: var(--primary-text);
+    }
+
+    .setup-wizard-section-header.lan {
+        background: var(--success-soft);
+        color: var(--success-text);
+    }
+
+    .setup-wizard-section-body {
+        padding: var(--space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+    }
+
+    .setup-wizard-option {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        padding: var(--space-3);
+        border: 1px solid var(--glass-border);
+        border-radius: var(--radius-md);
+        cursor: pointer;
+        transition: background-color 0.2s, border-color 0.2s;
+    }
+
+    .setup-wizard-option:hover {
+        background-color: var(--surface-hover);
+        border-color: var(--border-strong);
+    }
+
+    .setup-wizard-option:has(input:checked) {
+        background-color: var(--primary-soft);
+        border-color: var(--primary-border);
+    }
+
+    .setup-wizard-option-content {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        width: 100%;
+        gap: var(--space-3);
+    }
+
+    .setup-wizard-summary ul {
+        margin: var(--space-2) 0 0 var(--space-4);
+    }
+
+    .setup-wizard-alert-dismiss {
+        margin-left: auto;
+    }
 }

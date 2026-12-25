@@ -563,10 +563,10 @@ const Firewall = () => {
             {/* Inject Confirmation Modal */}
             {deleteTarget && (
                 <div className="modal-overlay">
-                    <div className="modal-content" style={{ width: '400px' }}>
+                    <div className="modal-content modal-sm">
                         <div className="modal-header">
                             <h3>Confirm Delete</h3>
-                            <button className="close-btn" onClick={() => setDeleteTarget(null)}>
+                            <button type="button" className="modal-close" onClick={() => setDeleteTarget(null)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
@@ -577,8 +577,8 @@ const Firewall = () => {
                             </div>
                         </div>
                         <div className="modal-footer">
-                            <button className="cancel-btn" onClick={() => setDeleteTarget(null)}>Cancel</button>
-                            <button className="primary-btn" style={{ background: 'var(--danger, #ef4444)' }} onClick={confirmDelete}>
+                            <button type="button" className="btn btn-secondary" onClick={() => setDeleteTarget(null)}>Cancel</button>
+                            <button type="button" className="btn btn-danger" onClick={confirmDelete}>
                                 Delete
                             </button>
                         </div>
@@ -597,10 +597,10 @@ const Firewall = () => {
                 </div>
             )}
 
-            <div className="fw-header">
+            <div className="page-header">
 
-                <div className="fw-title">
-                    <Shield size={28} className="text-secondary" />
+                <div className="title-area">
+                    <Shield size={28} className="text-primary" />
                     <div>
                         <h2>NFTables Policies</h2>
                         <p className="subtitle">Manage network filtering tables and chains</p>
@@ -618,17 +618,18 @@ const Firewall = () => {
                         <span className="fw-toggle-label">{firewallEnabled ? 'Enabled' : 'Disabled'}</span>
                     </label>
                     <button
-                        className="icon-btn cleanup-btn"
+                        type="button"
+                        className="btn-icon cleanup-btn"
                         onClick={handleCleanup}
                         disabled={cleaningUp}
                         title="Remove duplicate & stale rules"
                     >
                         <Sparkles size={20} className={cleaningUp ? 'spin' : ''} />
                     </button>
-                    <button className="icon-btn" onClick={fetchRules} title="Refresh Rules">
+                    <button type="button" className="btn-icon" onClick={fetchRules} title="Refresh Rules">
                         <RefreshCw size={20} className={loading ? "spin" : ""} />
                     </button>
-                    <button className="primary-btn" onClick={openAddModal}>
+                    <button type="button" className="btn btn-primary" onClick={openAddModal}>
                         <Plus size={18} />
                         Add Rule
                     </button>
@@ -636,13 +637,13 @@ const Firewall = () => {
             </div>
 
             {errorHeader && (
-                <div className="alert-box warning">
+                <div className="alert alert-warning">
                     <strong>Note:</strong> {errorHeader}
                 </div>
             )}
 
             {/* Aliases Section */}
-            <div className="glass-panel" style={{ marginBottom: 'var(--space-6)' }}>
+            <div className="glass-panel" style={{ marginBottom: 'var(--space-6)', padding: 0 }}>
                 <div style={{ padding: 'var(--space-6)', borderBottom: '1px solid var(--glass-border)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div>
@@ -651,14 +652,14 @@ const Firewall = () => {
                                 Named groups of IPs, networks, or ports (use $ALIAS_NAME in rules)
                             </p>
                         </div>
-                        <button className="primary-btn" onClick={openAddAliasModal}>
+                        <button type="button" className="btn btn-primary" onClick={openAddAliasModal}>
                             <Plus size={18} />
                             Add Alias
                         </button>
                     </div>
                 </div>
-                <div style={{ overflowX: 'auto' }}>
-                    <table className="fw-table">
+                <div className="table-container">
+                    <table className="data-table table-sticky fw-table">
                         <thead>
                             <tr>
                                 <th style={{ width: '200px' }}>Name</th>
@@ -678,7 +679,7 @@ const Firewall = () => {
                             ) : (
                                 aliases.map((alias) => (
                                     <tr key={alias.name}>
-                                        <td className="monospace" style={{ color: '#a78bfa', fontWeight: '600' }}>
+                                        <td className="monospace text-primary" style={{ fontWeight: '600' }}>
                                             ${alias.name}
                                         </td>
                                         <td>
@@ -693,14 +694,16 @@ const Firewall = () => {
                                         <td>
                                             <div style={{ display: 'flex', gap: '4px', justifyContent: 'center' }}>
                                                 <button
-                                                    className="icon-btn-sm"
+                                                    type="button"
+                                                    className="btn-icon"
                                                     title="Edit Alias"
                                                     onClick={() => openEditAliasModal(alias)}
                                                 >
                                                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
                                                 </button>
                                                 <button
-                                                    className="icon-btn-sm"
+                                                    type="button"
+                                                    className="btn-icon danger"
                                                     title="Delete Alias"
                                                     onClick={() => handleDeleteAlias(alias.name)}
                                                 >
@@ -717,7 +720,7 @@ const Firewall = () => {
             </div>
 
             <div className="firewall-table-container glass-panel">
-                <table className="fw-table">
+                <table className="data-table table-sticky fw-table">
                     <thead>
                         <tr>
                             <th className="col-table">Table</th>
@@ -742,15 +745,16 @@ const Firewall = () => {
                                 <tr key={rule.handle || idx}>
                                     <td>{rule.table}</td>
                                     <td><span className="chain-badge">{rule.chain}</span></td>
-                                    <td className="monospace muted">{rule.handle}</td>
+                                    <td className="monospace text-muted">{rule.handle}</td>
                                     <td className="monospace code-block" title={rule.raw}>
                                         {formatRule(rule.raw)}
                                     </td>
                                     <td className="text-muted">{rule.comment || '-'}</td>
                                     <td>
-                                        <div style={{ display: 'flex', gap: '4px' }}>
+                                        <div style={{ display: 'flex', gap: '4px', justifyContent: 'center' }}>
                                             <button
-                                                className="icon-btn-sm"
+                                                type="button"
+                                                className="btn-icon"
                                                 title="Edit Rule"
                                                 style={{ position: 'relative', zIndex: 30 }}
                                                 onClick={() => openEditModal(rule)}
@@ -759,7 +763,8 @@ const Firewall = () => {
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
                                             </button>
                                             <button
-                                                className="icon-btn-sm"
+                                                type="button"
+                                                className="btn-icon danger"
                                                 title="Delete Rule"
                                                 onClick={() => handleDeleteRule(rule)}
                                             >
@@ -777,27 +782,17 @@ const Firewall = () => {
             {/* Add/Edit Rule Modal */}
             {showModal && (
                 <div className="modal-overlay">
-                    <div className="modal-content">
+                    <div className="modal-content modal-lg">
                         <div className="modal-header">
                             <h3>{isEditing ? 'Edit Rule' : 'Add New Rule'}</h3>
-                            <button className="close-btn" onClick={() => setShowModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowModal(false)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
                         <div className="modal-body">
                             {/* Debug Box */}
-                            <div style={{
-                                background: '#111', color: '#4ade80',
-                                padding: '12px', fontSize: '13px',
-                                fontFamily: 'monospace', borderRadius: '4px',
-                                marginBottom: '12px', minHeight: '100px',
-                                maxHeight: '150px',
-                                overflowY: 'auto', border: '1px solid #333',
-                                lineHeight: '1.5',
-                                whiteSpace: 'pre-wrap',
-                                wordBreak: 'break-word'
-                            }}>
-                                <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>Status Log:</div>
+                            <div className="fw-debug-log">
+                                <div className="fw-debug-log-title">Status Log:</div>
                                 {debugLog.length === 0 ? <div style={{ opacity: 0.5 }}>- Waiting -</div> : debugLog.map((l, i) => <div key={i}>{l}</div>)}
                             </div>
 
@@ -816,7 +811,7 @@ const Firewall = () => {
                                         <option value="ip">ip (IPv4 only)</option>
                                         <option value="ip6">ip6 (IPv6 only)</option>
                                     </select>
-                                    <small style={{ color: '#888', fontSize: '12px' }}>Use 'inet' for rules that apply to both IP versions</small>
+                                    <small className="form-hint">Use 'inet' for rules that apply to both IP versions</small>
                                 </div>
                                 <div className="form-group">
                                     <label>Table</label>
@@ -861,51 +856,42 @@ const Firewall = () => {
                             </div>
 
                             {/* IPv6 Examples Section */}
-                            <div style={{ marginTop: '16px', padding: '12px', background: '#1a1a2e', borderRadius: '6px', border: '1px solid #333' }}>
-                                <strong style={{ color: '#a78bfa', fontSize: '13px' }}>IPv6 Rule Examples:</strong>
-                                <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                    <code style={{ fontSize: '11px', padding: '4px 6px', background: '#0d0d1a', borderRadius: '3px', color: '#4ade80' }}>
+                            <div className="fw-examples-box">
+                                <strong className="fw-examples-title">IPv6 Rule Examples:</strong>
+                                <div className="fw-examples-list">
+                                    <code>
                                         ip6 saddr 2001:db8::/32 accept
                                     </code>
-                                    <code style={{ fontSize: '11px', padding: '4px 6px', background: '#0d0d1a', borderRadius: '3px', color: '#4ade80' }}>
+                                    <code>
                                         tcp dport 80 accept comment "works with inet family"
                                     </code>
-                                    <code style={{ fontSize: '11px', padding: '4px 6px', background: '#0d0d1a', borderRadius: '3px', color: '#4ade80' }}>
+                                    <code>
                                         ip6 nexthdr icmpv6 accept comment "ICMPv6"
                                     </code>
                                 </div>
-                                <small style={{ color: '#888', fontSize: '11px', marginTop: '6px', display: 'block' }}>
+                                <small className="form-hint" style={{ marginTop: '6px' }}>
                                     Note: ICMPv6 is already allowed by default (required for IPv6)
                                 </small>
                             </div>
                         </div>
-                        <div className="modal-footer">
+                        <div className="modal-footer fw-modal-footer">
                             {duplicateDetected && (
-                                <div style={{
-                                    width: '100%',
-                                    padding: '8px 12px',
-                                    marginBottom: '8px',
-                                    background: 'rgba(234,179,8,0.12)',
-                                    border: '1px solid rgba(234,179,8,0.4)',
-                                    borderRadius: '6px',
-                                    color: '#fbbf24',
-                                    fontSize: '13px',
-                                }}>
+                                <div className="alert alert-warning w-full">
                                     ⚠ A rule with this expression already exists. Add it anyway?
                                 </div>
                             )}
-                            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', width: '100%' }}>
-                                <button className="cancel-btn" onClick={() => setShowModal(false)}>Cancel</button>
+                            <div className="fw-modal-footer-actions">
+                                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
                                 {duplicateDetected && (
                                     <button
-                                        className="primary-btn"
-                                        style={{ background: 'var(--warning, #d97706)' }}
+                                        type="button"
+                                        className="btn btn-warning"
                                         onClick={() => handleSubmitRule(true)}
                                     >
                                         Add Anyway
                                     </button>
                                 )}
-                                <button className="primary-btn" onClick={() => handleSubmitRule(false)}>
+                                <button type="button" className="btn btn-primary" onClick={() => handleSubmitRule(false)}>
                                     {isEditing ? 'CONFIRM EDIT' : 'CONFIRM ADD'}
                                 </button>
                             </div>
@@ -920,7 +906,7 @@ const Firewall = () => {
                     <div className="modal-content">
                         <div className="modal-header">
                             <h3>{editingAlias ? 'Edit Alias' : 'Add New Alias'}</h3>
-                            <button className="close-btn" onClick={() => setShowAliasModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowAliasModal(false)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
@@ -935,7 +921,7 @@ const Firewall = () => {
                                     onChange={e => setAliasForm({ ...aliasForm, name: e.target.value.toUpperCase() })}
                                     disabled={editingAlias !== null}
                                 />
-                                <small style={{ color: '#888', fontSize: '12px' }}>Uppercase letters, numbers, and underscores only</small>
+                                <small className="form-hint">Uppercase letters, numbers, and underscores only</small>
                             </div>
 
                             <div className="form-group">
@@ -954,7 +940,7 @@ const Firewall = () => {
                             <div className="form-group">
                                 <label>Values (one per line)</label>
                                 <textarea
-                                    className="form-input"
+                                    className="form-textarea"
                                     rows="6"
                                     placeholder={aliasForm.type === 'ip' ? '192.168.1.10\n192.168.1.20' : aliasForm.type === 'network' ? '192.168.0.0/24\n10.0.0.0/8' : '80\n443\n8080-8090'}
                                     value={aliasForm.values}
@@ -974,8 +960,8 @@ const Firewall = () => {
                             </div>
                         </div>
                         <div className="modal-footer">
-                            <button className="cancel-btn" onClick={() => setShowAliasModal(false)}>Cancel</button>
-                            <button className="primary-btn" onClick={handleSaveAlias}>
+                            <button type="button" className="btn btn-secondary" onClick={() => setShowAliasModal(false)}>Cancel</button>
+                            <button type="button" className="btn btn-primary" onClick={handleSaveAlias}>
                                 {editingAlias ? 'SAVE CHANGES' : 'CREATE ALIAS'}
                             </button>
                         </div>
@@ -985,10 +971,10 @@ const Firewall = () => {
             {/* Cleanup Results Modal */}
             {cleanupResult && (
                 <div className="modal-overlay">
-                    <div className="modal-content" style={{ width: '480px' }}>
+                    <div className="modal-content modal-sm">
                         <div className="modal-header">
                             <h3>Cleanup Results</h3>
-                            <button className="close-btn" onClick={() => setCleanupResult(null)}>
+                            <button type="button" className="modal-close" onClick={() => setCleanupResult(null)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
@@ -1009,7 +995,7 @@ const Firewall = () => {
                                     <div className="cleanup-detail-list">
                                         {cleanupResult.details.map((d, i) => (
                                             <div key={i} className="cleanup-detail-item">
-                                                <span className={`detail-badge ${d.reason}`}>{d.reason}</span>
+                                                <span className={`badge ${d.reason === 'duplicate' ? 'badge-warning' : 'badge-danger'}`}>{d.reason}</span>
                                                 <span className="monospace">{d.table}/{d.chain} handle {d.handle}</span>
                                             </div>
                                         ))}
@@ -1023,7 +1009,7 @@ const Firewall = () => {
                             )}
                         </div>
                         <div className="modal-footer">
-                            <button className="primary-btn" onClick={() => setCleanupResult(null)}>Close</button>
+                            <button type="button" className="btn btn-primary" onClick={() => setCleanupResult(null)}>Close</button>
                         </div>
                     </div>
                 </div>

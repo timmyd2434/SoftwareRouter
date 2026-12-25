@@ -198,13 +198,13 @@ const GuestAccess = () => {
                     <h1>Guest / IoT Access</h1>
                     <p className="subtitle">Isolated networks reach the internet only. Allow specific internal services here.</p>
                 </div>
-                <button className="btn-primary" onClick={openAdd} disabled={busy}>
+                <button type="button" className="btn btn-primary" onClick={openAdd} disabled={busy}>
                     <Plus size={18} />
                     Add Exception
                 </button>
             </div>
 
-            {error && <div className="guest-error">{error}</div>}
+            {error && <div className="alert alert-danger">{error}</div>}
 
             {!loading && (guestInterfaces.length > 0 ? (
                 <div className="guest-status ok">
@@ -263,14 +263,14 @@ const GuestAccess = () => {
                             <strong>{item.title}</strong>
                             <span className="guest-hint">{item.text}</span>
                         </div>
-                        <label className="toggle-switch">
+                        <label className="switch switch-sm">
                             <input
                                 type="checkbox"
                                 checked={!!settings[item.key]}
                                 disabled={busy}
                                 onChange={() => handleSetting(item.key)}
                             />
-                            <span className="toggle-slider"></span>
+                            <span className="slider"></span>
                         </label>
                     </div>
                 ))}
@@ -278,7 +278,7 @@ const GuestAccess = () => {
 
             <div className="rules-list">
                 {loading ? (
-                    <div className="loading">Loading exceptions...</div>
+                    <div className="loading-state">Loading exceptions...</div>
                 ) : rules.length === 0 ? (
                     <div className="empty-state">
                         <p>No exceptions. Isolated devices can reach the internet and nothing else.</p>
@@ -286,7 +286,7 @@ const GuestAccess = () => {
                     </div>
                 ) : (
                     <div className="table-container">
-                        <table>
+                        <table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Name</th>
@@ -309,21 +309,21 @@ const GuestAccess = () => {
                                             ? rule.interfaces.map((name) => <span className="guest-chip" key={name}>{name}</span>)
                                             : 'All'}</td>
                                         <td>
-                                            <label className="toggle-switch">
+                                            <label className="switch switch-sm">
                                                 <input
                                                     type="checkbox"
                                                     checked={rule.enabled}
                                                     disabled={busy}
                                                     onChange={() => handleToggle(rule)}
                                                 />
-                                                <span className="toggle-slider"></span>
+                                                <span className="slider"></span>
                                             </label>
                                         </td>
                                         <td>
-                                            <button className="btn-icon" onClick={() => openEdit(rule)} disabled={busy} title="Edit exception">
+                                            <button type="button" className="btn-icon" onClick={() => openEdit(rule)} disabled={busy} title="Edit exception">
                                                 <Edit2 size={16} />
                                             </button>
-                                            <button className="btn-icon danger" onClick={() => handleDelete(rule)} disabled={busy} title="Remove exception">
+                                            <button type="button" className="btn-icon danger" onClick={() => handleDelete(rule)} disabled={busy} title="Remove exception">
                                                 <Trash2 size={16} />
                                             </button>
                                         </td>
@@ -337,88 +337,94 @@ const GuestAccess = () => {
 
             {showModal && (
                 <div className="modal-overlay">
-                    <div className="modal">
+                    <div className="modal-content">
                         <div className="modal-header">
                             <h2>{editingRule ? 'Edit' : 'Add'} Exception</h2>
-                            <button className="btn-icon" onClick={closeModal} aria-label="Close">
+                            <button type="button" className="modal-close" onClick={closeModal} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
-                        <form onSubmit={handleSubmit}>
-                            <div className="form-group">
-                                <label>Name</label>
-                                <input
-                                    type="text"
-                                    maxLength={64}
-                                    placeholder="e.g. Jellyfin via reverse proxy"
-                                    value={form.name}
-                                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                                />
-                            </div>
-
-                            <div className="form-group">
-                                <label>Destination</label>
-                                <input
-                                    type="text"
-                                    required
-                                    placeholder="192.168.3.102"
-                                    value={form.destination}
-                                    onChange={(e) => setForm({ ...form, destination: e.target.value })}
-                                />
-                                <span className="guest-hint">An IPv4 address, or a network such as 192.168.3.0/24.</span>
-                            </div>
-
-                            <div className="form-row">
+                        <form className="modal-form" onSubmit={handleSubmit}>
+                            <div className="modal-body">
                                 <div className="form-group">
-                                    <label>Protocol</label>
-                                    <select
-                                        value={form.protocol}
-                                        onChange={(e) => setForm({ ...form, protocol: e.target.value })}
-                                    >
-                                        <option value="tcp">TCP</option>
-                                        <option value="udp">UDP</option>
-                                    </select>
-                                </div>
-                                <div className="form-group">
-                                    <label>Ports</label>
+                                    <label>Name</label>
                                     <input
+                                        className="form-input"
+                                        type="text"
+                                        maxLength={64}
+                                        placeholder="e.g. Jellyfin via reverse proxy"
+                                        value={form.name}
+                                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+                                    />
+                                </div>
+
+                                <div className="form-group">
+                                    <label>Destination</label>
+                                    <input
+                                        className="form-input"
                                         type="text"
                                         required
-                                        placeholder="443"
-                                        value={form.ports}
-                                        onChange={(e) => setForm({ ...form, ports: e.target.value })}
+                                        placeholder="192.168.3.102"
+                                        value={form.destination}
+                                        onChange={(e) => setForm({ ...form, destination: e.target.value })}
                                     />
-                                    <span className="guest-hint">Separate several with commas: 80, 443</span>
+                                    <span className="form-hint">An IPv4 address, or a network such as 192.168.3.0/24.</span>
                                 </div>
+
+                                <div className="form-row">
+                                    <div className="form-group">
+                                        <label>Protocol</label>
+                                        <select
+                                            className="form-select"
+                                            value={form.protocol}
+                                            onChange={(e) => setForm({ ...form, protocol: e.target.value })}
+                                        >
+                                            <option value="tcp">TCP</option>
+                                            <option value="udp">UDP</option>
+                                        </select>
+                                    </div>
+                                    <div className="form-group">
+                                        <label>Ports</label>
+                                        <input
+                                            className="form-input"
+                                            type="text"
+                                            required
+                                            placeholder="443"
+                                            value={form.ports}
+                                            onChange={(e) => setForm({ ...form, ports: e.target.value })}
+                                        />
+                                        <span className="form-hint">Separate several with commas: 80, 443</span>
+                                    </div>
+                                </div>
+
+                                {networkChoices.length > 1 && (
+                                    <div className="form-group">
+                                        <label>Applies to</label>
+                                        <div className="guest-checks">
+                                            {networkChoices.map((name) => (
+                                                <label className="guest-check" key={name}>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={form.interfaces.includes(name)}
+                                                        onChange={() => toggleNetwork(name)}
+                                                    />
+                                                    <span className="guest-chip">{name}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                        <span className="form-hint">Leave all unticked to apply to every isolated network.</span>
+                                    </div>
+                                )}
+
+                                {formError && <div className="alert alert-danger" role="alert">{formError}</div>}
                             </div>
 
-                            {networkChoices.length > 1 && (
-                                <div className="form-group">
-                                    <label>Applies to</label>
-                                    <div className="guest-checks">
-                                        {networkChoices.map((name) => (
-                                            <label className="guest-check" key={name}>
-                                                <input
-                                                    type="checkbox"
-                                                    checked={form.interfaces.includes(name)}
-                                                    onChange={() => toggleNetwork(name)}
-                                                />
-                                                <span className="guest-chip">{name}</span>
-                                            </label>
-                                        ))}
-                                    </div>
-                                    <span className="guest-hint">Leave all unticked to apply to every isolated network.</span>
-                                </div>
-                            )}
-
-                            {formError && <div className="guest-error" role="alert">{formError}</div>}
-
-                            <div className="modal-actions">
-                                <button type="button" className="btn-secondary" onClick={closeModal}>
+                            <div className="modal-footer">
+                                <button type="button" className="btn btn-secondary" onClick={closeModal}>
                                     <X size={18} />
                                     Cancel
                                 </button>
-                                <button type="submit" className="btn-primary" disabled={busy}>
+                                <button type="submit" className="btn btn-primary" disabled={busy}>
                                     <Save size={18} />
                                     {busy ? 'Applying...' : editingRule ? 'Update' : 'Add'}
                                 </button>

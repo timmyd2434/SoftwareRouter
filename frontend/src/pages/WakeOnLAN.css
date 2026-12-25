@@ -1,157 +1,93 @@
-.wol-container {
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: var(--space-6);
-}
-
-.wol-container .card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    flex-wrap: wrap;
-    padding: var(--space-6) var(--space-6) 0;
-}
-
-.wol-container .form-group {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-}
-
-.wol-container .form-input {
-    background: rgba(15, 23, 42, 0.65);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-md);
-    padding: 0.55rem 0.85rem;
-    color: var(--text-main);
-    font-size: 0.92rem;
-    outline: none;
-}
-
-.wol-container .form-input:focus {
-    border-color: var(--primary);
-}
-
-.devices-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: var(--space-4);
-    padding: var(--space-6);
-}
-
-.device-card {
-    background: var(--glass-bg);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-lg);
-    padding: var(--space-4);
-    transition: all 0.2s ease;
-}
-
-.device-card:hover {
-    transform: translateY(-2px);
-    border-color: var(--primary-color);
-    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.15);
-}
-
-.device-info h4 {
-    margin: 0 0 8px 0;
-    font-size: 1rem;
-    color: var(--text-primary);
-}
-
-.device-mac {
-    font-family: 'Courier New', monospace;
-    font-size: 0.85rem;
-    color: var(--primary-color);
-    margin-bottom: 4px;
-}
-
-.device-ip {
-    font-size: 0.85rem;
-    color: var(--text-muted);
-}
-
-.device-actions {
-    display: flex;
-    gap: 8px;
-    margin-top: var(--space-3);
-    align-items: center;
-}
-
-.device-actions .primary-btn {
-    flex: 1;
-    justify-content: center;
-}
-
-.empty-state {
-    grid-column: 1 / -1;
-    text-align: center;
-    padding: var(--space-8);
-    color: var(--text-muted);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-}
-
-.loading-state {
-    grid-column: 1 / -1;
-    text-align: center;
-    padding: var(--space-8);
-    color: var(--text-muted);
-}
-
-.quick-wake-form {
-    display: flex;
-    gap: var(--space-4);
-    align-items: flex-end;
-}
-
-.info-box {
-    background: rgba(99, 102, 241, 0.1);
-    border: 1px solid rgba(99, 102, 241, 0.3);
-    border-radius: var(--radius-md);
-    padding: var(--space-3);
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-}
-
-.alert-box {
-    padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-md);
-    margin-bottom: var(--space-4);
-    font-size: 0.9rem;
-}
-
-.alert-box.success {
-    background: rgba(74, 222, 128, 0.1);
-    border: 1px solid rgba(74, 222, 128, 0.3);
-    color: #4ade80;
-}
-
-.alert-box.error {
-    background: rgba(248, 113, 113, 0.1);
-    border: 1px solid rgba(248, 113, 113, 0.3);
-    color: #f87171;
-}
-
-/* Responsive Design */
-@media (max-width: 768px) {
+/* WakeOnLAN.css — Headers, buttons, modals, forms, alerts, and states live in src/index.css */
+@layer pages {
     .wol-container {
-        padding: var(--space-4);
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: var(--space-6);
+    }
+
+    .wol-container .card-header {
+        padding: var(--space-6) var(--space-6) 0;
     }
 
     .devices-grid {
-        grid-template-columns: 1fr;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: var(--space-4);
+        padding: var(--space-6);
+    }
+
+    .device-card {
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-border);
+        border-radius: var(--radius-lg);
         padding: var(--space-4);
+        transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .device-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--primary);
+        box-shadow: var(--shadow-glow);
+    }
+
+    .device-info h4 {
+        margin: 0 0 var(--space-2);
+        font-size: 1rem;
+        color: var(--text-main);
+    }
+
+    .device-mac {
+        font-family: var(--font-mono);
+        font-size: 0.85rem;
+        color: var(--primary-text);
+        margin-bottom: 4px;
+    }
+
+    .device-ip {
+        font-size: 0.85rem;
+        color: var(--text-muted);
+    }
+
+    .device-actions {
+        display: flex;
+        gap: var(--space-2);
+        margin-top: var(--space-3);
+        align-items: center;
+    }
+
+    .device-actions .btn-primary {
+        flex: 1;
+    }
+
+    .wol-container .empty-state,
+    .wol-container .loading-state {
+        grid-column: 1 / -1;
     }
 
     .quick-wake-form {
-        flex-direction: column;
-        align-items: stretch;
+        display: flex;
+        gap: var(--space-4);
+        align-items: flex-end;
     }
 
-    .quick-wake-form .primary-btn {
-        margin-top: 0 !important;
+    .wol-container .alert {
+        margin-bottom: var(--space-4);
+    }
+
+    @media (max-width: 768px) {
+        .wol-container {
+            padding: var(--space-4);
+        }
+
+        .devices-grid {
+            grid-template-columns: 1fr;
+            padding: var(--space-4);
+        }
+
+        .quick-wake-form {
+            flex-direction: column;
+            align-items: stretch;
+        }
     }
 }

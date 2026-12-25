@@ -88,174 +88,168 @@ export default function SetupWizard({ show, onComplete }) {
     if (!show) return null;
 
     return (
-        <div className="modal show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-            <div className="modal-dialog modal-lg modal-dialog-centered">
-                <div className="modal-content">
-                    <div className="modal-header setup-wizard-header">
-                        <h5 className="modal-title">
-                            <i className="bi bi-router me-2"></i>
-                            Initial Setup Wizard
-                        </h5>
-                    </div>
-                    <div className="modal-body">
-                        {loading && !interfaces.length ? (
-                            <div className="text-center py-5">
-                                <Loader2 className="spin" size={40} />
-                                <p className="mt-3">Loading network interfaces...</p>
+        <div className="modal-overlay">
+            <div className="modal-content modal-lg">
+                <div className="modal-header setup-wizard-header">
+                    <h5 className="modal-title">
+                        Initial Setup Wizard
+                    </h5>
+                </div>
+                <div className="modal-body">
+                    {loading && !interfaces.length ? (
+                        <div className="setup-wizard-loading">
+                            <Loader2 className="spin" size={40} />
+                            <p>Loading network interfaces...</p>
+                        </div>
+                    ) : (
+                        <>
+                            <div className="alert alert-info">
+                                <div>
+                                    <strong>Welcome to SoftRouter!</strong>
+                                    <br />
+                                    Please identify your WAN (internet) and LAN (internal network) interfaces.
+                                    This is required to configure firewall rules correctly.
+                                </div>
                             </div>
-                        ) : (
-                            <>
-                                <div className="alert alert-info d-flex align-items-start">
-                                    <i className="bi bi-info-circle-fill me-2 mt-1"></i>
+
+                            {error && (
+                                <div className="alert alert-danger">
+                                    <span>{error}</span>
+                                    <button
+                                        type="button"
+                                        className="modal-close setup-wizard-alert-dismiss"
+                                        onClick={() => setError('')}
+                                        aria-label="Dismiss error"
+                                    >
+                                        &times;
+                                    </button>
+                                </div>
+                            )}
+
+                            <label className="form-check" htmlFor="lockdown-after-setup">
+                                <input
+                                    className="form-check-input"
+                                    type="checkbox"
+                                    id="lockdown-after-setup"
+                                    checked={lockdown}
+                                    onChange={(e) => setLockdown(e.target.checked)}
+                                />
+                                <span className="form-check-label">
+                                    <strong>Lock down WAN access after setup</strong> (recommended).
+                                    Closes SSH and DNS on the internet-facing interface. They stay open on your LAN.
+                                </span>
+                            </label>
+
+                            <div className="setup-wizard-section">
+                                <div className="setup-wizard-section-header wan">
+                                    <strong>Step 1:</strong> Select WAN Interface (Internet Connection)
+                                </div>
+                                <div className="setup-wizard-section-body">
+                                    {upInterfaces.length === 0 ? (
+                                        <div className="alert alert-warning">
+                                            No active interfaces found. Please ensure at least one interface is connected.
+                                        </div>
+                                    ) : (
+                                        upInterfaces.map(iface => (
+                                            <label key={iface.name} className="setup-wizard-option" htmlFor={`wan-${iface.name}`}>
+                                                <input
+                                                    className="form-check-input"
+                                                    type="radio"
+                                                    name="wan"
+                                                    id={`wan-${iface.name}`}
+                                                    value={iface.name}
+                                                    checked={selectedWAN === iface.name}
+                                                    onChange={(e) => {
+                                                        setSelectedWAN(e.target.value);
+                                                        setSelectedLANs(selectedLANs.filter(n => n !== e.target.value));
+                                                    }}
+                                                />
+                                                <span className="setup-wizard-option-content">
+                                                    <span>
+                                                        <strong>{iface.name}</strong>
+                                                        {iface.ipv4 && <span className="text-muted"> ({iface.ipv4})</span>}
+                                                    </span>
+                                                    <small className="text-muted monospace">{iface.mac}</small>
+                                                </span>
+                                            </label>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="setup-wizard-section">
+                                <div className="setup-wizard-section-header lan">
+                                    <strong>Step 2:</strong> Select LAN Interfaces (Internal Network)
+                                </div>
+                                <div className="setup-wizard-section-body">
+                                    {!selectedWAN ? (
+                                        <div className="alert alert-info">
+                                            Please select a WAN interface first
+                                        </div>
+                                    ) : availableLANs.length === 0 ? (
+                                        <div className="alert alert-warning">
+                                            No additional interfaces available for LAN
+                                        </div>
+                                    ) : (
+                                        availableLANs.map(iface => (
+                                            <label key={iface.name} className="setup-wizard-option" htmlFor={`lan-${iface.name}`}>
+                                                <input
+                                                    className="form-check-input"
+                                                    type="checkbox"
+                                                    id={`lan-${iface.name}`}
+                                                    value={iface.name}
+                                                    checked={selectedLANs.includes(iface.name)}
+                                                    onChange={(e) => {
+                                                        if (e.target.checked) {
+                                                            setSelectedLANs([...selectedLANs, iface.name]);
+                                                        } else {
+                                                            setSelectedLANs(selectedLANs.filter(n => n !== iface.name));
+                                                        }
+                                                    }}
+                                                />
+                                                <span className="setup-wizard-option-content">
+                                                    <span>
+                                                        <strong>{iface.name}</strong>
+                                                        {iface.ipv4 && <span className="text-muted"> ({iface.ipv4})</span>}
+                                                    </span>
+                                                    <small className="text-muted monospace">{iface.mac}</small>
+                                                </span>
+                                            </label>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
+
+                            {selectedWAN && selectedLANs.length > 0 && (
+                                <div className="alert alert-success setup-wizard-summary">
                                     <div>
-                                        <strong>Welcome to SoftRouter!</strong>
-                                        <br />
-                                        Please identify your WAN (internet) and LAN (internal network) interfaces.
-                                        This is required to configure firewall rules correctly.
-                                    </div>
-                                </div>
-
-                                {error && (
-                                    <div className="alert alert-danger alert-dismissible fade show">
-                                        <i className="bi bi-exclamation-triangle-fill me-2"></i>
-                                        {error}
-                                        <button type="button" className="btn-close" onClick={() => setError('')}></button>
-                                    </div>
-                                )}
-
-                                <div className="form-check mb-3">
-                                    <input
-                                        className="form-check-input"
-                                        type="checkbox"
-                                        id="lockdown-after-setup"
-                                        checked={lockdown}
-                                        onChange={(e) => setLockdown(e.target.checked)}
-                                    />
-                                    <label className="form-check-label" htmlFor="lockdown-after-setup">
-                                        <strong>Lock down WAN access after setup</strong> (recommended).
-                                        Closes SSH and DNS on the internet-facing interface. They stay open on your LAN.
-                                    </label>
-                                </div>
-
-                                <div className="card mb-4">
-                                    <div className="card-header bg-primary text-white">
-                                        <i className="bi bi-globe me-2"></i>
-                                        <strong>Step 1:</strong> Select WAN Interface (Internet Connection)
-                                    </div>
-                                    <div className="card-body">
-                                        {upInterfaces.length === 0 ? (
-                                            <div className="alert alert-warning">
-                                                No active interfaces found. Please ensure at least one interface is connected.
-                                            </div>
-                                        ) : (
-                                            <div>
-                                                {upInterfaces.map(iface => (
-                                                    <div key={iface.name} className="form-check mb-2">
-                                                        <input
-                                                            className="form-check-input"
-                                                            type="radio"
-                                                            name="wan"
-                                                            id={`wan-${iface.name}`}
-                                                            value={iface.name}
-                                                            checked={selectedWAN === iface.name}
-                                                            onChange={(e) => {
-                                                                setSelectedWAN(e.target.value);
-                                                                setSelectedLANs(selectedLANs.filter(n => n !== e.target.value));
-                                                            }}
-                                                        />
-                                                        <label className="form-check-label d-flex justify-content-between w-100" htmlFor={`wan-${iface.name}`}>
-                                                            <div>
-                                                                <strong>{iface.name}</strong>
-                                                                {iface.ipv4 && <span className="text-muted ms-2">({iface.ipv4})</span>}
-                                                            </div>
-                                                            <small className="text-muted">{iface.mac}</small>
-                                                        </label>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="card">
-                                    <div className="card-header bg-success text-white">
-                                        <i className="bi bi-hdd-network me-2"></i>
-                                        <strong>Step 2:</strong> Select LAN Interfaces (Internal Network)
-                                    </div>
-                                    <div className="card-body">
-                                        {!selectedWAN ? (
-                                            <div className="alert alert-info">
-                                                <i className="bi bi-arrow-up me-2"></i>
-                                                Please select a WAN interface first
-                                            </div>
-                                        ) : availableLANs.length === 0 ? (
-                                            <div className="alert alert-warning">
-                                                No additional interfaces available for LAN
-                                            </div>
-                                        ) : (
-                                            <div>
-                                                {availableLANs.map(iface => (
-                                                    <div key={iface.name} className="form-check mb-2">
-                                                        <input
-                                                            className="form-check-input"
-                                                            type="checkbox"
-                                                            id={`lan-${iface.name}`}
-                                                            value={iface.name}
-                                                            checked={selectedLANs.includes(iface.name)}
-                                                            onChange={(e) => {
-                                                                if (e.target.checked) {
-                                                                    setSelectedLANs([...selectedLANs, iface.name]);
-                                                                } else {
-                                                                    setSelectedLANs(selectedLANs.filter(n => n !== iface.name));
-                                                                }
-                                                            }}
-                                                        />
-                                                        <label className="form-check-label d-flex justify-content-between w-100" htmlFor={`lan-${iface.name}`}>
-                                                            <div>
-                                                                <strong>{iface.name}</strong>
-                                                                {iface.ipv4 && <span className="text-muted ms-2">({iface.ipv4})</span>}
-                                                            </div>
-                                                            <small className="text-muted">{iface.mac}</small>
-                                                        </label>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-
-                                {selectedWAN && selectedLANs.length > 0 && (
-                                    <div className="alert alert-success mt-3">
-                                        <i className="bi bi-check-circle-fill me-2"></i>
                                         <strong>Configuration Summary:</strong>
-                                        <ul className="mb-0 mt-2">
+                                        <ul>
                                             <li><strong>WAN:</strong> {selectedWAN}</li>
                                             <li><strong>LAN:</strong> {selectedLANs.join(', ')}</li>
                                         </ul>
                                     </div>
-                                )}
-                            </>
-                        )}
-                    </div>
-                    <div className="modal-footer">
-                        <button
-                            className="btn btn-primary btn-lg w-100"
-                            onClick={handleComplete}
-                            disabled={!selectedWAN || selectedLANs.length === 0 || loading}
-                        >
-                            {loading ? (
-                                <>
-                                    <Loader2 className="spin me-2" size={18} />
-                                    Applying Configuration...
-                                </>
-                            ) : (
-                                <>
-                                    <i className="bi bi-check-lg me-2"></i>
-                                    Complete Setup
-                                </>
+                                </div>
                             )}
-                        </button>
-                    </div>
+                        </>
+                    )}
+                </div>
+                <div className="modal-footer">
+                    <button
+                        type="button"
+                        className="btn btn-primary btn-lg btn-block"
+                        onClick={handleComplete}
+                        disabled={!selectedWAN || selectedLANs.length === 0 || loading}
+                    >
+                        {loading ? (
+                            <>
+                                <Loader2 className="spin" size={18} />
+                                Applying Configuration...
+                            </>
+                        ) : (
+                            'Complete Setup'
+                        )}
+                    </button>
                 </div>
             </div>
         </div>

@@ -511,13 +511,13 @@ const DeviceAccess = () => {
                         control them (starting with Roku remote control). Everything stays isolated unless enabled.
                     </p>
                 </div>
-                <button className="btn-primary" onClick={openAdd} disabled={busy || noNetworks}>
+                <button type="button" className="btn btn-primary" onClick={openAdd} disabled={busy || noNetworks}>
                     <Plus size={18} />
                     Add Device
                 </button>
             </div>
 
-            {error && <div className="guest-error">{error}</div>}
+            {error && <div className="alert alert-danger">{error}</div>}
             {wakeNotice && <div className="guest-hint" style={{ marginBottom: '0.75rem' }}>{wakeNotice}</div>}
 
             {noNetworks && (
@@ -535,7 +535,7 @@ const DeviceAccess = () => {
 
             <div className="rules-list">
                 {loading ? (
-                    <div className="loading">Loading devices...</div>
+                    <div className="loading-state">Loading devices...</div>
                 ) : devices.length === 0 ? (
                     !noNetworks && (
                         <div className="empty-state">
@@ -545,7 +545,7 @@ const DeviceAccess = () => {
                     )
                 ) : (
                     <div className="table-container">
-                        <table>
+                        <table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Device</th>
@@ -640,14 +640,15 @@ const DeviceAccess = () => {
 
             {modal && (
                 <div className="modal-overlay">
-                    <div className="modal">
+                    <div className="modal-content">
                         <div className="modal-header">
                             <h2>{modal === 'access' ? `Configure ${form.original_label || form.label || 'device'}` : 'Add device'}</h2>
-                            <button className="btn-icon" onClick={closeModal} aria-label="Close">
+                            <button type="button" className="modal-close" onClick={closeModal} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
-                        <form onSubmit={submit}>
+                        <form className="modal-form" onSubmit={submit}>
+                            <div className="modal-body">
                             {modal === 'access' && (
                                 <div className="form-group">
                                     <div className="info-tip-label">
@@ -655,6 +656,7 @@ const DeviceAccess = () => {
                                         <InfoTip text="The name you will see everywhere in the dashboard." label="Label info" />
                                     </div>
                                     <input
+                                        className="form-input"
                                         type="text"
                                         required
                                         maxLength={64}
@@ -712,8 +714,8 @@ const DeviceAccess = () => {
                                     <div className="form-group">
                                         <button
                                             type="button"
-                                            className="btn-secondary"
-                                            style={{ width: '100%', justifyContent: 'space-between' }}
+                                            className="btn btn-secondary btn-block"
+                                            style={{ justifyContent: 'space-between' }}
                                             onClick={() => setForm({ ...form, show_advanced: !form.show_advanced })}
                                         >
                                             <span>Advanced (Custom ports & Controller filter)</span>
@@ -730,6 +732,7 @@ const DeviceAccess = () => {
                                                         />
                                                     </div>
                                                     <input
+                                                        className="form-input"
                                                         type="text"
                                                         placeholder="e.g. 192.168.1.50"
                                                         value={form.allowed_source_ips_text}
@@ -745,6 +748,7 @@ const DeviceAccess = () => {
                                                         />
                                                     </div>
                                                     <input
+                                                        className="form-input"
                                                         type="text"
                                                         placeholder="e.g. fd00:20::24"
                                                         value={form.reserved_ipv6}
@@ -771,6 +775,7 @@ const DeviceAccess = () => {
                                                     ))}
                                                     <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 0.8fr 0.8fr 0.8fr auto', gap: '0.35rem', alignItems: 'center', marginTop: '0.4rem' }}>
                                                         <select
+                                                            className="form-select"
                                                             value={form.new_rule.direction}
                                                             onChange={(e) => setForm({ ...form, new_rule: { ...form.new_rule, direction: e.target.value } })}
                                                         >
@@ -778,6 +783,7 @@ const DeviceAccess = () => {
                                                             <option value="device_to_source">Dev -&gt; LAN</option>
                                                         </select>
                                                         <select
+                                                            className="form-select"
                                                             value={form.new_rule.proto}
                                                             onChange={(e) => setForm({ ...form, new_rule: { ...form.new_rule, proto: e.target.value } })}
                                                         >
@@ -785,6 +791,7 @@ const DeviceAccess = () => {
                                                             <option value="udp">UDP</option>
                                                         </select>
                                                         <input
+                                                            className="form-input"
                                                             type="number"
                                                             min={1}
                                                             max={65535}
@@ -793,6 +800,7 @@ const DeviceAccess = () => {
                                                             onChange={(e) => setForm({ ...form, new_rule: { ...form.new_rule, port: e.target.value } })}
                                                         />
                                                         <input
+                                                            className="form-input"
                                                             type="number"
                                                             min={1}
                                                             max={65535}
@@ -800,7 +808,7 @@ const DeviceAccess = () => {
                                                             value={form.new_rule.port_end}
                                                             onChange={(e) => setForm({ ...form, new_rule: { ...form.new_rule, port_end: e.target.value } })}
                                                         />
-                                                        <button type="button" className="btn-secondary" onClick={addCustomRule} style={{ padding: '0.5rem 0.65rem' }}>
+                                                        <button type="button" className="btn btn-sm btn-secondary" onClick={addCustomRule}>
                                                             Add
                                                         </button>
                                                     </div>
@@ -814,7 +822,7 @@ const DeviceAccess = () => {
                             {modal === 'add' && !form.manual && (
                                 <div className="form-group">
                                     <label>Device</label>
-                                    <select required value={form.mac} onChange={(e) => pickCandidate(e.target.value)}>
+                                    <select className="form-select" required value={form.mac} onChange={(e) => pickCandidate(e.target.value)}>
                                         <option value="">Choose a device seen on an isolated network...</option>
                                         {candidates.map((c) => (
                                             <option key={c.mac} value={c.mac}>
@@ -836,6 +844,7 @@ const DeviceAccess = () => {
                                     <div className="form-group">
                                         <label>MAC address</label>
                                         <input
+                                            className="form-input"
                                             type="text"
                                             required
                                             placeholder="aa:bb:cc:dd:ee:ff"
@@ -845,7 +854,7 @@ const DeviceAccess = () => {
                                     </div>
                                     <div className="form-group">
                                         <label>Network</label>
-                                        <select required value={form.interface} onChange={(e) => setForm({ ...form, interface: e.target.value })}>
+                                        <select className="form-select" required value={form.interface} onChange={(e) => setForm({ ...form, interface: e.target.value })}>
                                             {networks.map((n) => (
                                                 <option key={n.interface} value={n.interface}>{n.interface} ({n.network})</option>
                                             ))}
@@ -858,6 +867,7 @@ const DeviceAccess = () => {
                                 <div className="form-group">
                                     <label>Label</label>
                                     <input
+                                        className="form-input"
                                         type="text"
                                         required
                                         maxLength={64}
@@ -875,14 +885,15 @@ const DeviceAccess = () => {
                                 </div>
                             )}
 
-                            {formError && <div className="guest-error" role="alert">{formError}</div>}
+                            {formError && <div className="alert alert-danger" role="alert">{formError}</div>}
+                            </div>
 
-                            <div className="modal-actions">
-                                <button type="button" className="btn-secondary" onClick={closeModal}>
+                            <div className="modal-footer">
+                                <button type="button" className="btn btn-secondary" onClick={closeModal}>
                                     <X size={18} />
                                     Cancel
                                 </button>
-                                <button type="submit" className="btn-primary" disabled={busy}>
+                                <button type="submit" className="btn btn-primary" disabled={busy}>
                                     <Save size={18} />
                                     {busy ? 'Saving...' : modal === 'access' ? 'Save' : 'Add'}
                                 </button>
@@ -894,33 +905,33 @@ const DeviceAccess = () => {
 
             {learnDevice && (
                 <div className="modal-overlay">
-                    <div className="modal">
+                    <div className="modal-content modal-lg">
                         <div className="modal-header">
                             <h2>Learn blocked flows: {learnDevice.label}</h2>
-                            <button className="btn-icon" onClick={closeLearn} aria-label="Close">
+                            <button type="button" className="modal-close" onClick={closeLearn} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
-                        <div style={{ padding: '0 1.5rem 1.5rem' }}>
-                            <p className="guest-hint" style={{ marginBottom: '0.75rem' }}>
+                        <div className="modal-body">
+                            <p className="guest-hint">
                                 Logs blocked traffic for 5 minutes between {learnDevice.reserved_ip} ({learnDevice.interface}) and your selected LAN networks without opening extra ports. Use Private Listening in your Roku app while active to measure the exact ports needed.
                             </p>
 
                             {(!learnDevice.enabled || !(learnDevice.source_networks || []).length) && (
-                                <div className="guest-error" role="alert">
+                                <div className="alert alert-danger" role="alert">
                                     Configure access and select at least one LAN network first.
                                 </div>
                             )}
 
-                            {learnError && <div className="guest-error" role="alert">{learnError}</div>}
+                            {learnError && <div className="alert alert-danger" role="alert">{learnError}</div>}
                             {learnData && learnData.log_warning && (
-                                <div className="guest-error" role="alert">{learnData.log_warning}</div>
+                                <div className="alert alert-danger" role="alert">{learnData.log_warning}</div>
                             )}
 
-                            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
                                 {learnData && learnData.active ? (
                                     <>
-                                        <button type="button" className="btn-secondary" onClick={stopLearn} disabled={learnBusy}>
+                                        <button type="button" className="btn btn-secondary" onClick={stopLearn} disabled={learnBusy}>
                                             <Power size={16} />
                                             {learnBusy ? 'Stopping...' : `Stop (${formatCountdown(learnData.remaining_seconds)} left)`}
                                         </button>
@@ -929,7 +940,7 @@ const DeviceAccess = () => {
                                 ) : (
                                     <button
                                         type="button"
-                                        className="btn-primary"
+                                        className="btn btn-primary"
                                         onClick={startLearn}
                                         disabled={learnBusy || !learnDevice.enabled || !(learnDevice.source_networks || []).length}
                                     >
@@ -938,7 +949,7 @@ const DeviceAccess = () => {
                                     </button>
                                 )}
                                 {learnData && (learnData.flows || []).length > 0 && (
-                                    <button type="button" className="btn-secondary" onClick={copyLearnSummary}>
+                                    <button type="button" className="btn btn-secondary" onClick={copyLearnSummary}>
                                         <FileText size={16} />
                                         {learnCopied ? 'Copied!' : 'Copy summary'}
                                     </button>
@@ -954,7 +965,7 @@ const DeviceAccess = () => {
                                     </div>
                                 ) : (
                                     <div className="table-container">
-                                        <table>
+                                        <table className="data-table">
                                             <thead>
                                                 <tr>
                                                     <th>Direction</th>
@@ -983,8 +994,7 @@ const DeviceAccess = () => {
                                                                     ) : (
                                                                         <button
                                                                             type="button"
-                                                                            className="btn-secondary"
-                                                                            style={{ padding: '0.25rem 0.6rem', fontSize: '0.8rem' }}
+                                                                            className="btn btn-sm btn-secondary"
                                                                             disabled={learnBusy}
                                                                             onClick={() => promoteLearnFlow(f)}
                                                                         >

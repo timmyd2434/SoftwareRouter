@@ -1,576 +1,250 @@
-.parental-page {
-    padding: 1rem;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-}
-
-.parental-page .page-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    flex-wrap: wrap;
-}
-
-.parental-page .title-area {
-    display: flex;
-    align-items: center;
-    gap: 0.9rem;
-}
-
-.parental-page .title-area h2 {
-    margin: 0;
-    font-size: 1.5rem;
-    color: var(--text-main);
-}
-
-.parental-page .subtitle {
-    margin: 0.15rem 0 0;
-    font-size: 0.9rem;
-    color: var(--text-muted);
-}
-
-.parental-page .header-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-}
-
-.parental-page .text-danger {
-    color: var(--danger, #ef4444);
-}
-
-.parental-page .text-secondary,
-.parental-page .text-muted {
-    color: var(--text-muted);
-}
-
-.parental-page .mt {
-    margin-top: 1rem;
-}
-
-.parental-page .btn-sm {
-    padding: 0.42rem 0.8rem;
-    font-size: 0.82rem;
-}
-
-.parental-page .alert {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.75rem 1rem;
-    border-radius: var(--radius-md, 8px);
-    font-size: 0.9rem;
-}
-
-.parental-page .alert-error {
-    background: color-mix(in srgb, var(--danger, #ef4444) 12%, transparent);
-    border: 1px solid color-mix(in srgb, var(--danger, #ef4444) 35%, transparent);
-    color: var(--danger, #ef4444);
-}
-
-.parental-page .alert-success {
-    background: color-mix(in srgb, var(--success, #10b981) 12%, transparent);
-    border: 1px solid color-mix(in srgb, var(--success, #10b981) 35%, transparent);
-    color: var(--success, #10b981);
-}
-
-.policies-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-    gap: 1.5rem;
-}
-
-.parental-page .loading-state,
-.parental-page .empty-state {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    padding: 3rem 1.5rem;
-    border-radius: var(--radius-lg, 12px);
-    background: var(--glass-bg);
-    border: 1px solid var(--glass-border);
-    color: var(--text-muted);
-}
-
-.parental-page .empty-state h3 {
-    margin: 0 0 0.35rem;
-    font-size: 1.15rem;
-    color: var(--text-main);
-}
-
-.parental-page .empty-state p {
-    margin: 0;
-    font-size: 0.9rem;
-}
-
-.policy-card {
-    display: flex;
-    flex-direction: column;
-    border-radius: var(--radius-lg, 12px);
-    background: var(--glass-bg);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid var(--glass-border);
-    padding: 0;
-    transition: all 0.2s;
-    overflow: hidden;
-}
-
-.policy-card.is-active {
-    border-color: rgba(239, 68, 68, 0.4);
-    box-shadow: 0 0 15px rgba(239, 68, 68, 0.1);
-}
-
-.policy-card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 1.25rem;
-    border-bottom: 1px solid var(--glass-border);
-    background: rgba(255, 255, 255, 0.02);
-}
-
-.parental-page .header-left {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    min-width: 0;
-}
-
-.parental-page .header-left h3 {
-    margin: 0;
-    font-size: 1.1rem;
-    color: var(--text-main);
-}
-
-/* Override MainLayout's global top-bar .badge positioning inside Parental Controls cards */
-.parental-page .badge {
-    position: static;
-    display: inline-flex;
-    align-items: center;
-    padding: 0.2rem 0.55rem;
-    height: auto;
-    border-radius: 4px;
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-}
-
-.parental-page .badge-danger {
-    background: rgba(239, 68, 68, 0.2);
-    color: #ef4444;
-    border: 1px solid rgba(239, 68, 68, 0.3);
-}
-
-.parental-page .badge-idle {
-    background: color-mix(in srgb, var(--text-main) 8%, transparent);
-    color: var(--text-muted);
-    border: 1px solid var(--glass-border);
-}
-
-.policy-card-body {
-    padding: 1.25rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    flex: 1;
-}
-
-.info-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 0.9rem;
-}
-
-.info-row .label {
-    color: var(--text-muted);
-}
-
-.info-row .value {
-    color: var(--text-main);
-    font-weight: 500;
-}
-
-.days-row {
-    display: flex;
-    gap: 0.35rem;
-    margin-top: 0.5rem;
-}
-
-.day-pill {
-    width: 24px;
-    height: 24px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    font-size: 0.75rem;
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
-    color: var(--text-muted);
-    font-weight: 600;
-}
-
-.day-pill.active {
-    background: var(--primary);
-    color: #fff;
-}
-
-.policy-card-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    padding: 0.75rem 1.25rem;
-    border-top: 1px solid var(--glass-border);
-    background: color-mix(in srgb, var(--text-main) 2%, transparent);
-}
-
-.policy-card-actions .icon-btn,
-.parental-page .mac-remove-btn,
-.parental-page .modal-close-btn {
-    width: 34px;
-    height: 34px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 8px;
-    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.1));
-    background: color-mix(in srgb, var(--text-main) 5%, transparent);
-    color: var(--text-muted, #94a3b8);
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background-color 0.2s, border-color 0.2s, color 0.2s;
-}
-
-.policy-card-actions .icon-btn:hover,
-.parental-page .modal-close-btn:hover {
-    background: color-mix(in srgb, var(--text-main) 10%, transparent);
-    color: var(--text-main, #f8fafc);
-}
-
-.parental-page .mac-remove-btn {
-    color: var(--danger, #ef4444);
-}
-
-.policy-card-actions .icon-btn.text-danger:hover,
-.parental-page .mac-remove-btn:hover {
-    background: rgba(239, 68, 68, 0.12);
-    border-color: rgba(239, 68, 68, 0.35);
-    color: #ef4444;
-}
-
-/* Native Modal Dialog */
-.parental-page dialog.policy-dialog {
-    padding: 0;
-    margin: auto;
-    width: min(500px, calc(100vw - 2rem));
-    max-height: 90dvh;
-    background: var(--bg-panel);
-    color: var(--text-main);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-lg, 12px);
-    box-shadow: var(--shadow-lg);
-    overflow: hidden;
-}
-
-.parental-page dialog.policy-dialog[open] {
-    display: flex;
-    flex-direction: column;
-}
-
-.parental-page dialog.policy-dialog:modal {
-    overscroll-behavior: contain;
-}
-
-.parental-page dialog.policy-dialog::backdrop {
-    background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(4px);
-    overflow: hidden;
-    overscroll-behavior: contain;
-}
-
-.parental-page .policy-form {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-}
-
-.parental-page .modal-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    padding: 1.15rem 1.5rem;
-    border-bottom: 1px solid var(--glass-border);
-    flex-shrink: 0;
-}
-
-.parental-page .modal-header h3 {
-    margin: 0;
-    font-size: 1.15rem;
-    color: var(--text-main);
-}
-
-.parental-page .modal-close-btn {
-    border-color: transparent;
-    background: transparent;
-}
-
-.parental-page .modal-body {
-    padding: 1.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-    flex: 1 1 auto;
-    overflow-y: auto;
-}
-
-.parental-page .form-group {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-}
-
-.parental-page .form-fieldset {
-    border: none;
-    padding: 0;
-    margin: 0;
-    min-width: 0;
-}
-
-.parental-page .form-group > label,
-.parental-page .form-fieldset > legend {
-    font-size: 0.88rem;
-    font-weight: 500;
-    color: var(--text-muted);
-    padding: 0;
-}
-
-.parental-page .form-fieldset > legend {
-    margin-bottom: 0.5rem;
-}
-
-.parental-page .form-input {
-    width: 100%;
-    background: var(--bg-app);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-md, 8px);
-    padding: 0.6rem 0.85rem;
-    color: var(--text-main);
-    font: inherit;
-    font-size: 1rem;
-    line-height: 1.4;
-    transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.parental-page .form-input::placeholder {
-    color: var(--text-muted);
-    opacity: 0.7;
-}
-
-.parental-page .form-input:focus {
-    outline: none;
-    border-color: var(--primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 25%, transparent);
-}
-
-.parental-page .form-input:focus-visible,
-.parental-page .day-btn:focus-visible,
-.parental-page .modal-close-btn:focus-visible,
-.parental-page .mac-remove-btn:focus-visible,
-.parental-page .policy-card-actions .icon-btn:focus-visible,
-.parental-page .primary-btn:focus-visible,
-.parental-page .secondary-btn:focus-visible,
-.parental-page .switch input:focus-visible + .slider {
-    outline: 2px solid var(--primary);
-    outline-offset: 2px;
-}
-
-.parental-page .form-input[aria-invalid="true"] {
-    border-color: var(--danger, #ef4444);
-}
-
-.parental-page .field-error {
-    font-size: 0.82rem;
-    color: var(--danger, #ef4444);
-}
-
-.parental-page .mac-list {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.55rem;
-}
-
-.parental-page .mac-row {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.parental-page .mac-input {
-    flex: 1;
-    min-width: 0;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
-
-.parental-page .mac-remove-btn {
-    width: 40px;
-    height: 40px;
-}
-
-/* Schedule Card in Modal */
-.parental-page .schedule-card {
-    background: color-mix(in srgb, var(--text-main) 4%, transparent);
-    border: 1px solid var(--glass-border);
-    padding: 1rem;
-    border-radius: var(--radius-md, 8px);
-}
-
-.parental-page .schedule-toggle-label {
-    font-size: 0.92rem;
-    font-weight: 500;
-    color: var(--text-main);
-    cursor: pointer;
-}
-
-.parental-page .schedule-fields {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    margin-top: 0.85rem;
-    padding-top: 0.85rem;
-    border-top: 1px solid var(--glass-border);
-}
-
-.parental-page .hint {
-    margin: 0;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-}
-
-.parental-page .time-inputs {
-    display: flex;
-    align-items: flex-end;
-    gap: 0.75rem;
-}
-
-.parental-page .time-field {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-}
-
-.parental-page .field-sublabel {
-    font-size: 0.78rem;
-    font-weight: 500;
-    color: var(--text-muted);
-    padding: 0;
-}
-
-.parental-page .time-input {
-    min-height: 42px;
-}
-
-.parental-page .time-separator {
-    padding-bottom: 0.6rem;
-    font-size: 0.9rem;
-    color: var(--text-muted);
-    flex-shrink: 0;
-}
-
-.parental-page .days-fieldset {
-    border: none;
-    padding: 0;
-    margin: 0;
-    min-width: 0;
-}
-
-.parental-page .days-fieldset > legend {
-    margin-bottom: 0.45rem;
-}
-
-.parental-page .days-selector {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 0.45rem;
-}
-
-.parental-page .day-btn {
-    padding: 0.48rem 0.25rem;
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
-    border: 1px solid var(--glass-border);
-    color: var(--text-muted);
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 0.8rem;
-    font-weight: 500;
-    transition: background-color 0.2s, border-color 0.2s, color 0.2s;
-}
-
-.parental-page .day-btn:hover {
-    background: color-mix(in srgb, var(--text-main) 12%, transparent);
-    color: var(--text-main);
-}
-
-.parental-page .day-btn.active {
-    background: color-mix(in srgb, var(--primary) 22%, transparent);
-    border-color: var(--primary);
-    color: var(--text-main);
-    font-weight: 600;
-}
-
-.parental-page .modal-footer {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 1rem 1.5rem;
-    border-top: 1px solid var(--glass-border);
-    background: rgba(255, 255, 255, 0.02);
-    flex-shrink: 0;
-}
-
-/* Shared card helpers */
-.parental-page .flex-center {
-    display: flex;
-    align-items: center;
-}
-
-.parental-page .flex-between {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.75rem;
-}
-
-.parental-page .gap-sm {
-    gap: 0.5rem;
-}
-
-@media (max-width: 480px) {
-    .parental-page .time-inputs {
+/* ParentalControls.css — Headers, buttons, switches, modals/dialogs, forms, badges, and alerts live in src/index.css */
+@layer pages {
+    .parental-page {
+        padding: var(--space-4);
+        height: 100%;
+        display: flex;
         flex-direction: column;
-        align-items: stretch;
+        gap: var(--space-6);
+    }
+
+    .parental-page .mt {
+        margin-top: var(--space-4);
+    }
+
+    .policies-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+        gap: var(--space-6);
+    }
+
+    .parental-page .loading-state,
+    .parental-page .empty-state {
+        grid-column: 1 / -1;
+        border-radius: var(--radius-lg);
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-border);
+    }
+
+    .parental-page .empty-state h3 {
+        color: var(--text-main);
+        font-size: 1.15rem;
+    }
+
+    .policy-card {
+        display: flex;
+        flex-direction: column;
+        padding: 0;
+        overflow: hidden;
+    }
+
+    .policy-card.is-active {
+        border-color: var(--danger-border);
+        box-shadow: 0 0 15px var(--danger-soft);
+    }
+
+    .policy-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-3);
+        padding: var(--space-5);
+        border-bottom: 1px solid var(--glass-border);
+        background: var(--surface-subtle);
+    }
+
+    .parental-page .header-left {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--space-3);
+        min-width: 0;
+    }
+
+    .parental-page .header-left h3 {
+        margin: 0;
+        font-size: 1.1rem;
+    }
+
+    .policy-card-body {
+        padding: var(--space-5);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+        flex: 1;
+    }
+
+    .parental-page .info-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.9rem;
+    }
+
+    .parental-page .info-row .label {
+        color: var(--text-muted);
+    }
+
+    .parental-page .info-row .value {
+        color: var(--text-main);
+        font-weight: 500;
+    }
+
+    .days-row {
+        display: flex;
+        gap: 0.35rem;
+        margin-top: var(--space-2);
+    }
+
+    .day-pill {
+        width: 24px;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        font-size: 0.75rem;
+        background: var(--surface-hover);
+        color: var(--text-muted);
+        font-weight: 600;
+    }
+
+    .day-pill.active {
+        background: var(--primary);
+        color: var(--text-on-primary);
+    }
+
+    .policy-card-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: var(--space-2);
+        padding: var(--space-3) var(--space-5);
+        border-top: 1px solid var(--glass-border);
+        background: var(--surface-subtle);
+    }
+
+    .parental-page .mac-list {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--space-2);
+    }
+
+    .parental-page .mac-row {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+    }
+
+    .parental-page .mac-input {
+        flex: 1;
+        min-width: 0;
+        font-family: var(--font-mono);
+    }
+
+    .parental-page .schedule-card {
+        background: var(--surface-subtle);
+        border: 1px solid var(--glass-border);
+        padding: var(--space-4);
+        border-radius: var(--radius-md);
+    }
+
+    .parental-page .schedule-toggle-label {
+        font-size: 0.92rem;
+        font-weight: 500;
+        color: var(--text-main);
+        cursor: pointer;
+    }
+
+    .parental-page .schedule-fields {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+        margin-top: var(--space-3);
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--glass-border);
+    }
+
+    .parental-page .time-inputs {
+        display: flex;
+        align-items: flex-end;
+        gap: var(--space-3);
+    }
+
+    .parental-page .time-field {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+    }
+
+    .parental-page .field-sublabel {
+        font-size: 0.78rem;
+        font-weight: 500;
+        color: var(--text-muted);
+    }
+
+    .parental-page .time-input {
+        min-height: 42px;
     }
 
     .parental-page .time-separator {
-        padding-bottom: 0;
-        text-align: center;
+        padding-bottom: 0.6rem;
+        font-size: 0.9rem;
+        color: var(--text-muted);
+        flex-shrink: 0;
     }
 
     .parental-page .days-selector {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 0.45rem;
+    }
+
+    .parental-page .day-btn {
+        padding: 0.48rem 0.25rem;
+        background: var(--surface-subtle);
+        border: 1px solid var(--glass-border);
+        color: var(--text-muted);
+        border-radius: var(--radius-md);
+        cursor: pointer;
+        font-size: 0.8rem;
+        font-weight: 500;
+        transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+    }
+
+    .parental-page .day-btn:hover {
+        background: var(--surface-hover);
+        color: var(--text-main);
+    }
+
+    .parental-page .day-btn.active {
+        background: var(--primary-soft);
+        border-color: var(--primary);
+        color: var(--text-main);
+        font-weight: 600;
+    }
+
+    .parental-page .day-btn:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+    }
+
+    @media (max-width: 480px) {
+        .parental-page .time-inputs {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .parental-page .time-separator {
+            padding-bottom: 0;
+            text-align: center;
+        }
+
+        .parental-page .days-selector {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
     }
 }

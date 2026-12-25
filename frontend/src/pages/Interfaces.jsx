@@ -591,18 +591,18 @@ const Interfaces = () => {
                     <span className="subtitle">Physical and Virtual Adapters</span>
                 </div>
                 <div className="header-actions">
-                    <button className="icon-btn" onClick={fetchInterfaces} title="Refresh">
+                    <button type="button" className="btn-icon" onClick={fetchInterfaces} title="Refresh">
                         <RefreshCw size={20} className={loading ? "spin" : ""} />
                     </button>
-                    <button className="primary-btn" onClick={openLeasesModal} style={{ marginRight: '1rem' }}>
+                    <button type="button" className="btn btn-primary" onClick={openLeasesModal}>
                         <Network size={18} />
                         Active Leases
                     </button>
-                    <button className="primary-btn" onClick={() => setShowVLANModal(true)} style={{ marginRight: '1rem' }}>
+                    <button type="button" className="btn btn-primary" onClick={() => setShowVLANModal(true)}>
                         <Plus size={18} />
                         Create VLAN
                     </button>
-                    <button className="primary-btn" onClick={() => setShowBridgeModal(true)}>
+                    <button type="button" className="btn btn-primary" onClick={() => setShowBridgeModal(true)}>
                         <Plus size={18} />
                         Create Bridge
                     </button>
@@ -677,7 +677,7 @@ const Interfaces = () => {
                                                     )}
                                                 </div>
                                             </div>
-                                            <div className={`status-badge ${bridge.isUp ? 'up' : 'down'}`}>
+                                            <div className={`badge ${bridge.isUp ? 'badge-success' : 'badge-neutral'}`}>
                                                 {bridge.isUp ? 'UP' : 'DOWN'}
                                             </div>
                                         </div>
@@ -716,7 +716,7 @@ const Interfaces = () => {
                                             </div>
                                             <div className="detail-row">
                                                 <span className="label">STP</span>
-                                                <span className="value" style={{ color: bridge.stp ? '#10b981' : '#6b7280' }}>
+                                                <span className={`value ${bridge.stp ? 'text-success' : 'text-muted'}`}>
                                                     {bridge.stp ? '✓ Enabled' : 'Disabled'}
                                                 </span>
                                             </div>
@@ -736,7 +736,8 @@ const Interfaces = () => {
 
                                         <div className="iface-actions">
                                             <button
-                                                className="action-btn"
+                                                type="button"
+                                                className="btn btn-sm btn-secondary"
                                                 onClick={() => openLabelModal(bridge.name)}
                                                 title="Set Label"
                                             >
@@ -744,7 +745,8 @@ const Interfaces = () => {
                                                 Label
                                             </button>
                                             <button
-                                                className="action-btn"
+                                                type="button"
+                                                className="btn btn-sm btn-secondary"
                                                 onClick={() => openIPModal(bridge.name)}
                                                 title="Configure IP"
                                             >
@@ -752,7 +754,8 @@ const Interfaces = () => {
                                                 IP
                                             </button>
                                             <button
-                                                className={`action-btn ${dhcpConfigs[bridge.name]?.enabled ? 'active-dhcp' : ''}`}
+                                                type="button"
+                                                className={`btn btn-sm btn-secondary ${dhcpConfigs[bridge.name]?.enabled ? 'active-dhcp' : ''}`}
                                                 onClick={() => openDHCPModal(bridge.name)}
                                                 title="Configure DHCP"
                                             >
@@ -761,7 +764,8 @@ const Interfaces = () => {
                                                 {dhcpConfigs[bridge.name]?.enabled && <span className="status-dot"></span>}
                                             </button>
                                             <button
-                                                className="action-btn danger"
+                                                type="button"
+                                                className="btn btn-sm btn-outline-danger"
                                                 onClick={() => handleDeleteBridge(bridge.name)}
                                                 title="Delete Bridge"
                                             >
@@ -783,7 +787,7 @@ const Interfaces = () => {
                     <div className="modal-content">
                         <div className="modal-header">
                             <h3>Create VLAN Interface</h3>
-                            <button className="close-btn" onClick={() => setShowVLANModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowVLANModal(false)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
@@ -819,8 +823,8 @@ const Interfaces = () => {
                             </div>
                         </div>
                         <div className="modal-footer">
-                            <button className="cancel-btn" onClick={() => setShowVLANModal(false)}>Cancel</button>
-                            <button className="primary-btn" onClick={handleCreateVLAN}>Create VLAN</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => setShowVLANModal(false)}>Cancel</button>
+                            <button type="button" className="btn btn-primary" onClick={handleCreateVLAN}>Create VLAN</button>
                         </div>
                     </div>
                 </div>
@@ -832,7 +836,7 @@ const Interfaces = () => {
                     <div className="modal-content">
                         <div className="modal-header">
                             <h3>Create Bridge Interface</h3>
-                            <button className="close-btn" onClick={() => setShowBridgeModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowBridgeModal(false)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
@@ -846,7 +850,7 @@ const Interfaces = () => {
                                     onChange={e => setBridgeForm({ ...bridgeForm, name: e.target.value })}
                                     placeholder="e.g., br0, br1"
                                 />
-                                <small style={{ color: '#888', marginTop: '0.5rem', display: 'block' }}>
+                                <small className="form-hint" style={{ marginTop: '0.5rem' }}>
                                     Must match format: br[0-9]+
                                 </small>
                             </div>
@@ -877,7 +881,7 @@ const Interfaces = () => {
                                     />
                                     Enable STP (Spanning Tree Protocol)
                                 </label>
-                                <small style={{ color: '#888', marginTop: '0.25rem', display: 'block' }}>
+                                <small className="form-hint" style={{ marginTop: '0.25rem' }}>
                                     Prevents network loops - recommended for redundant connections
                                 </small>
                             </div>
@@ -890,8 +894,8 @@ const Interfaces = () => {
                             </div>
                         </div>
                         <div className="modal-footer">
-                            <button className="cancel-btn" onClick={() => setShowBridgeModal(false)}>Cancel</button>
-                            <button className="primary-btn" onClick={handleCreateBridge}>Create Bridge</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => setShowBridgeModal(false)}>Cancel</button>
+                            <button type="button" className="btn btn-primary" onClick={handleCreateBridge}>Create Bridge</button>
                         </div>
                     </div>
                 </div>
@@ -903,7 +907,7 @@ const Interfaces = () => {
                     <div className="modal-content">
                         <div className="modal-header">
                             <h3>Configure IP Address</h3>
-                            <button className="close-btn" onClick={() => setShowIPModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowIPModal(false)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
@@ -913,8 +917,8 @@ const Interfaces = () => {
                             </div>
 
                             {/* IPv4 Section */}
-                            <div style={{ marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid #374151' }}>
-                                <h4 style={{ marginBottom: '1rem', color: '#10b981' }}>IPv4 Configuration</h4>
+                            <div style={{ marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--glass-border)' }}>
+                                <h4 style={{ marginBottom: '1rem', color: 'var(--success-text)' }}>IPv4 Configuration</h4>
                                 <div className="form-group">
                                     <label>Action</label>
                                     <select
@@ -936,14 +940,14 @@ const Interfaces = () => {
                                         placeholder="e.g., 192.168.10.1/24"
                                     />
                                 </div>
-                                <button className="primary-btn" onClick={handleConfigureIP} style={{ width: '100%' }}>
+                                <button type="button" className="btn btn-primary btn-block" onClick={handleConfigureIP}>
                                     Apply IPv4 Configuration
                                 </button>
                             </div>
 
                             {/* IPv6 Section */}
                             <div>
-                                <h4 style={{ marginBottom: '1rem', color: '#818cf8' }}>IPv6 Configuration</h4>
+                                <h4 style={{ marginBottom: '1rem', color: 'var(--primary-text)' }}>IPv6 Configuration</h4>
                                 <div className="form-group">
                                     <label>Action</label>
                                     <select
@@ -965,14 +969,14 @@ const Interfaces = () => {
                                         placeholder="e.g., 2001:db8::1/64"
                                     />
                                 </div>
-                                <button className="primary-btn" onClick={handleConfigureIPv6} style={{ width: '100%' }}>
+                                <button type="button" className="btn btn-primary btn-block" onClick={handleConfigureIPv6}>
                                     Apply IPv6 Configuration
                                 </button>
                             </div>
 
                             {/* Router Advertisement Section */}
-                            <div style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid #374151' }}>
-                                <h4 style={{ marginBottom: '1rem', color: '#06b6d4' }}>Router Advertisement (SLAAC)</h4>
+                            <div style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--glass-border)' }}>
+                                <h4 style={{ marginBottom: '1rem', color: 'var(--info-text)' }}>Router Advertisement (SLAAC)</h4>
                                 <div className="form-group checkbox-group">
                                     <label className="checkbox-label">
                                         <input
@@ -982,7 +986,7 @@ const Interfaces = () => {
                                         />
                                         Enable Router Advertisement
                                     </label>
-                                    <small style={{ color: '#888', marginTop: '0.25rem', display: 'block' }}>
+                                    <small className="form-hint">
                                         Allow clients to auto-configure IPv6 addresses (SLAAC)
                                     </small>
                                 </div>
@@ -996,12 +1000,12 @@ const Interfaces = () => {
                                             onChange={e => setRaForm({ ...raForm, prefix: e.target.value })}
                                             placeholder="e.g., 2001:db8::/64"
                                         />
-                                        <small style={{ color: '#888', marginTop: '0.25rem', display: 'block' }}>
+                                        <small className="form-hint">
                                             Clients will auto-configure addresses from this prefix
                                         </small>
                                     </div>
                                 )}
-                                <button className="primary-btn" onClick={handleApplyRA} style={{ width: '100%' }}>
+                                <button type="button" className="btn btn-primary btn-block" onClick={handleApplyRA}>
                                     Apply Router Advertisement
                                 </button>
                             </div>
@@ -1012,7 +1016,7 @@ const Interfaces = () => {
                             </div>
                         </div>
                         <div className="modal-footer">
-                            <button className="cancel-btn" onClick={() => setShowIPModal(false)}>Close</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => setShowIPModal(false)}>Close</button>
                         </div>
                     </div>
                 </div>
@@ -1024,7 +1028,7 @@ const Interfaces = () => {
                     <div className="modal-content">
                         <div className="modal-header">
                             <h3>Set Interface Label</h3>
-                            <button className="close-btn" onClick={() => setShowLabelModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowLabelModal(false)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
@@ -1064,8 +1068,8 @@ const Interfaces = () => {
                             </div>
                         </div>
                         <div className="modal-footer">
-                            <button className="cancel-btn" onClick={() => setShowLabelModal(false)}>Cancel</button>
-                            <button className="primary-btn" onClick={handleSetLabel}>Set Label</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => setShowLabelModal(false)}>Cancel</button>
+                            <button type="button" className="btn btn-primary" onClick={handleSetLabel}>Set Label</button>
                         </div>
                     </div>
                 </div>
@@ -1076,7 +1080,7 @@ const Interfaces = () => {
                     <div className="modal-content">
                         <div className="modal-header">
                             <h3>Configure DHCP Server</h3>
-                            <button className="close-btn" onClick={() => setShowDHCPModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowDHCPModal(false)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
@@ -1157,7 +1161,7 @@ const Interfaces = () => {
                             )}
 
                             {/* DHCPv6 Section */}
-                            <div style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid #374151' }}>
+                            <div style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--glass-border)' }}>
                                 <div className="form-group checkbox-group">
                                     <label className="checkbox-label">
                                         <input
@@ -1167,7 +1171,7 @@ const Interfaces = () => {
                                         />
                                         Enable DHCPv6 Server
                                     </label>
-                                    <small style={{ color: '#888', marginTop: '0.25rem', display: 'block' }}>
+                                    <small className="form-hint" style={{ marginTop: '0.25rem' }}>
                                         Provide stateful IPv6 addresses to devices
                                     </small>
                                 </div>
@@ -1227,8 +1231,8 @@ const Interfaces = () => {
                             </div>
                         </div>
                         <div className="modal-footer">
-                            <button className="cancel-btn" onClick={() => setShowDHCPModal(false)}>Cancel</button>
-                            <button className="primary-btn" onClick={handleSetDhcpConfig}>Save Configuration</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => setShowDHCPModal(false)}>Cancel</button>
+                            <button type="button" className="btn btn-primary" onClick={handleSetDhcpConfig}>Save Configuration</button>
                         </div>
                     </div>
                 </div>
@@ -1237,15 +1241,15 @@ const Interfaces = () => {
             {/* Leases Modal */}
             {showLeasesModal && (
                 <div className="modal-overlay">
-                    <div className="modal-content large-modal">
+                    <div className="modal-content modal-xl">
                         <div className="modal-header">
                             <h3>Active DHCP Leases</h3>
-                            <button className="close-btn" onClick={() => setShowLeasesModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowLeasesModal(false)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
                         <div className="modal-body">
-                            <div className="leases-table-container">
+                            <div className="leases-table-container table-container">
                                 {leases.length === 0 ? (
                                     <div className="empty-state">No active leases found</div>
                                 ) : (
@@ -1273,10 +1277,10 @@ const Interfaces = () => {
                             </div>
                         </div>
                         <div className="modal-footer">
-                            <button className="primary-btn" onClick={fetchLeases}>
+                            <button type="button" className="btn btn-primary" onClick={fetchLeases}>
                                 <RefreshCw size={16} /> Refresh
                             </button>
-                            <button className="cancel-btn" onClick={() => setShowLeasesModal(false)}>Close</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => setShowLeasesModal(false)}>Close</button>
                         </div>
                     </div>
                 </div>
@@ -1304,7 +1308,7 @@ const InterfaceCard = ({ iface, metadata, dhcpConfig, onToggle, onConfigureIP, o
                         )}
                     </div>
                 </div>
-                <div className={`status-badge ${iface.is_up ? 'up' : 'down'}`}>
+                <div className={`badge ${iface.is_up ? 'badge-success' : 'badge-neutral'}`}>
                     {iface.is_up ? 'UP' : 'DOWN'}
                 </div>
             </div>
@@ -1341,7 +1345,7 @@ const InterfaceCard = ({ iface, metadata, dhcpConfig, onToggle, onConfigureIP, o
                         <span className="label">IPv6 Addresses</span>
                         <div className="ip-list">
                             {iface.ipv6_addresses.map((ip, idx) => (
-                                <span key={idx} className="ip-tag" style={{ backgroundColor: '#7c3aed', color: '#ffffff' }}>{ip}</span>
+                                <span key={idx} className="ip-tag" style={{ backgroundColor: 'var(--primary)', color: 'var(--text-on-primary)' }}>{ip}</span>
                             ))}
                         </div>
                     </div>
@@ -1350,7 +1354,8 @@ const InterfaceCard = ({ iface, metadata, dhcpConfig, onToggle, onConfigureIP, o
 
             <div className="iface-actions">
                 <button
-                    className="action-btn"
+                    type="button"
+                    className="btn btn-sm btn-secondary"
                     onClick={() => onSetLabel(iface.name)}
                     title="Set Label"
                 >
@@ -1358,7 +1363,8 @@ const InterfaceCard = ({ iface, metadata, dhcpConfig, onToggle, onConfigureIP, o
                     Label
                 </button>
                 <button
-                    className="action-btn"
+                    type="button"
+                    className="btn btn-sm btn-secondary"
                     onClick={() => onConfigureIP(iface.name)}
                     title="Configure IP"
                 >
@@ -1366,7 +1372,8 @@ const InterfaceCard = ({ iface, metadata, dhcpConfig, onToggle, onConfigureIP, o
                     IP
                 </button>
                 <button
-                    className={`action-btn ${dhcpConfig?.enabled || dhcpConfig?.enabledIPv6 ? 'active-dhcp' : ''}`}
+                    type="button"
+                    className={`btn btn-sm btn-secondary ${dhcpConfig?.enabled || dhcpConfig?.enabledIPv6 ? 'active-dhcp' : ''}`}
                     onClick={() => onConfigureDHCP(iface.name)}
                     title="Configure DHCP"
                 >
@@ -1375,7 +1382,8 @@ const InterfaceCard = ({ iface, metadata, dhcpConfig, onToggle, onConfigureIP, o
                     {(dhcpConfig?.enabled || dhcpConfig?.enabledIPv6) && <span className="status-dot"></span>}
                 </button>
                 <button
-                    className={`action-btn ${iface.is_up ? 'danger' : 'success'}`}
+                    type="button"
+                    className={`btn btn-sm ${iface.is_up ? 'btn-outline-danger' : 'btn-success'}`}
                     onClick={() => onToggle(iface.name, iface.is_up)}
                     title={iface.is_up ? 'Bring Down' : 'Bring Up'}
                 >
@@ -1384,7 +1392,8 @@ const InterfaceCard = ({ iface, metadata, dhcpConfig, onToggle, onConfigureIP, o
                 </button>
                 {onDelete && (
                     <button
-                        className="action-btn danger icon-only"
+                        type="button"
+                        className="btn-icon bordered danger"
                         onClick={() => onDelete(iface.name)}
                         title="Delete VLAN"
                     >

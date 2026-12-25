@@ -171,7 +171,7 @@ const Scheduling = () => {
             </div>
 
             {message && (
-                <div className={`sched-alert ${message.type}`}>{message.text}</div>
+                <div className={`alert ${message.type === 'success' ? 'alert-success' : 'alert-danger'}`}>{message.text}</div>
             )}
 
             {/* Schedules Table */}
@@ -203,7 +203,8 @@ const Scheduling = () => {
                             </p>
                         </div>
                         <button
-                            className="primary-btn"
+                            type="button"
+                            className="btn btn-primary"
                             onClick={() => {
                                 setEditingId(null);
                                 setForm(emptyForm);
@@ -216,17 +217,17 @@ const Scheduling = () => {
                     </div>
                 </div>
 
-                <div style={{ padding: 'var(--space-4)', overflowX: 'auto' }}>
+                <div className="table-container" style={{ padding: 'var(--space-4)' }}>
                     {loading ? (
-                        <div className="schedule-empty">Loading schedules...</div>
+                        <div className="loading-state">Loading schedules...</div>
                     ) : schedules.length === 0 ? (
-                        <div className="schedule-empty">
+                        <div className="empty-state">
                             <Clock size={48} style={{ opacity: 0.3 }} />
                             <p>No schedules configured</p>
                             <p>Create a schedule to automatically bring an interface down during specific hours</p>
                         </div>
                     ) : (
-                        <table className="schedule-table">
+                        <table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Interface</th>
@@ -272,26 +273,28 @@ const Scheduling = () => {
                                             </span>
                                         </td>
                                         <td>
-                                            <label className="toggle-switch">
+                                            <label className="switch switch-sm">
                                                 <input
                                                     type="checkbox"
                                                     checked={s.enabled}
                                                     onChange={() => toggleEnabled(s)}
                                                 />
-                                                <span className="toggle-slider" />
+                                                <span className="slider" />
                                             </label>
                                         </td>
                                         <td>
                                             <div className="schedule-actions">
                                                 <button
-                                                    className="icon-btn-sm"
+                                                    type="button"
+                                                    className="btn-icon"
                                                     title="Edit"
                                                     onClick={() => openEdit(s)}
                                                 >
                                                     <Edit2 size={16} />
                                                 </button>
                                                 <button
-                                                    className="icon-btn-sm"
+                                                    type="button"
+                                                    className="btn-icon danger"
                                                     title="Delete"
                                                     onClick={() => deleteSchedule(s.id)}
                                                 >
@@ -307,10 +310,10 @@ const Scheduling = () => {
                 </div>
 
                 <div style={{ padding: '0 var(--space-6) var(--space-4)' }}>
-                    <div className="sched-info-box">
-                        <strong>How it works:</strong> The scheduler checks every 30 seconds. During
+                    <div className="info-box">
+                        <span><strong>How it works:</strong> The scheduler checks every 30 seconds. During
                         the down window the interface is brought offline; outside the window it is
-                        restored. Disabling a schedule immediately restores the interface.
+                        restored. Disabling a schedule immediately restores the interface.</span>
                     </div>
                 </div>
             </div>
@@ -322,8 +325,10 @@ const Scheduling = () => {
                         <div className="modal-header">
                             <h3>{editingId ? 'Edit Schedule' : 'Add Schedule'}</h3>
                             <button
-                                className="close-btn"
+                                type="button"
+                                className="modal-close"
                                 onClick={() => setShowModal(false)}
+                                aria-label="Close"
                             >
                                 <X size={20} />
                             </button>
@@ -334,7 +339,7 @@ const Scheduling = () => {
                             <div className="form-group">
                                 <label>Interface *</label>
                                 <select
-                                    className="form-input"
+                                    className="form-select"
                                     value={form.interface_name}
                                     onChange={(e) =>
                                         setForm({ ...form, interface_name: e.target.value })
@@ -416,12 +421,13 @@ const Scheduling = () => {
 
                         <div className="modal-footer">
                             <button
-                                className="cancel-btn"
+                                type="button"
+                                className="btn btn-secondary"
                                 onClick={() => setShowModal(false)}
                             >
                                 Cancel
                             </button>
-                            <button className="primary-btn" onClick={saveSchedule}>
+                            <button type="button" className="btn btn-primary" onClick={saveSchedule}>
                                 {editingId ? 'Update' : 'Create'} Schedule
                             </button>
                         </div>

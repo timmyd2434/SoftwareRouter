@@ -70,15 +70,6 @@ const Security = () => {
         return () => clearInterval(interval);
     }, []);
 
-    const getSeverityClass = (severity) => {
-        switch (severity) {
-            case 1: return 'high';
-            case 2: return 'medium';
-            case 3: return 'low';
-            default: return 'info';
-        }
-    };
-
     const getSeverityLabel = (severity) => {
         switch (severity) {
             case 1: return 'HIGH';
@@ -140,7 +131,8 @@ const Security = () => {
                 </div>
                 <div className="header-actions">
                     <button
-                        className="icon-btn"
+                        type="button"
+                        className="btn-icon"
                         onClick={() => { fetchStats(); fetchAlerts(); fetchDecisions(); fetchIpsState(); }}
                         title="Refresh"
                     >
@@ -155,7 +147,7 @@ const Security = () => {
                 <div className="ips-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: ipsEnabled ? '20px' : '0' }}>
                     <div>
                         <h3 style={{ margin: '0 0 5px 0' }}>Inline Deep Packet Inspection (IPS)</h3>
-                        <p className="hint" style={{ margin: '0' }}>When enabled, Suricata will sit inline and drop traffic based on rules. When disabled, it runs passively as an IDS.</p>
+                        <p className="form-hint" style={{ margin: '0' }}>When enabled, Suricata will sit inline and drop traffic based on rules. When disabled, it runs passively as an IDS.</p>
                     </div>
                     <label className="switch">
                         <input
@@ -164,14 +156,14 @@ const Security = () => {
                             onChange={handleIpsToggle}
                             disabled={ipsLoading}
                         />
-                        <span className="slider round"></span>
+                        <span className="slider"></span>
                     </label>
                 </div>
                 
                 {ipsEnabled && (
-                    <div className="app-control-section" style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '20px' }}>
+                    <div className="app-control-section" style={{ borderTop: '1px solid var(--glass-border)', paddingTop: '20px' }}>
                         <h4 style={{ margin: '0 0 10px 0' }}>Application Control</h4>
-                        <p className="hint" style={{ margin: '0 0 15px 0' }}>Select categories to immediately drop traffic matching these application signatures.</p>
+                        <p className="form-hint" style={{ margin: '0 0 15px 0' }}>Select categories to immediately drop traffic matching these application signatures.</p>
                         <div className="category-grid" style={{ display: 'flex', gap: '15px', flexWrap: 'wrap' }}>
                             {availableCategories.map(cat => (
                                 <label key={cat} className="checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
@@ -291,17 +283,17 @@ const Security = () => {
                     <div className="empty-state">
                         <Shield size={48} />
                         <p>Loading security alerts...</p>
-                        <span className="hint">Suricata alerts will appear here once IDS/IPS is installed</span>
+                        <span className="form-hint">Suricata alerts will appear here once IDS/IPS is installed</span>
                     </div>
                 ) : filteredAlerts.length === 0 ? (
                     <div className="empty-state">
                         <CheckCircle size={48} className="success-icon" />
                         <p>No alerts detected</p>
-                        <span className="hint">Your network is secure</span>
+                        <span className="form-hint">Your network is secure</span>
                     </div>
                 ) : (
-                    <div className="alerts-table-container">
-                        <table className="alerts-table">
+                    <div className="alerts-table-container table-container">
+                        <table className="data-table table-sticky alerts-table">
                             <thead>
                                 <tr>
                                     <th>Time</th>
@@ -319,7 +311,7 @@ const Security = () => {
                                             {new Date(alert.timestamp).toLocaleTimeString()}
                                         </td>
                                         <td>
-                                            <span className={`severity-badge ${getSeverityClass(alert.severity)}`}>
+                                            <span className={`badge ${alert.severity === 1 ? 'badge-danger' : alert.severity === 2 ? 'badge-warning' : alert.severity === 3 ? 'badge-info' : 'badge-neutral'}`}>
                                                 {getSeverityLabel(alert.severity)}
                                             </span>
                                         </td>
@@ -327,7 +319,7 @@ const Security = () => {
                                         <td className="monospace">{alert.src_ip}:{alert.src_port}</td>
                                         <td className="monospace">{alert.dest_ip}:{alert.dest_port}</td>
                                         <td>
-                                            <span className="protocol-badge">{alert.protocol}</span>
+                                            <span className="badge badge-primary">{alert.protocol}</span>
                                         </td>
                                     </tr>
                                 ))}
@@ -345,11 +337,11 @@ const Security = () => {
                         <div className="empty-state">
                             <Ban size={48} />
                             <p>No active blocks</p>
-                            <span className="hint">CrowdSec blocking decisions will appear here</span>
+                            <span className="form-hint">CrowdSec blocking decisions will appear here</span>
                         </div>
                     ) : (
-                        <div className="decisions-table-container">
-                            <table className="decisions-table">
+                        <div className="decisions-table-container table-container">
+                            <table className="data-table table-sticky decisions-table">
                                 <thead>
                                     <tr>
                                         <th>IP Address</th>
@@ -365,7 +357,7 @@ const Security = () => {
                                             <td className="monospace">{decision.value}</td>
                                             <td>{decision.scenario}</td>
                                             <td>
-                                                <span className="type-badge">{decision.type}</span>
+                                                <span className="badge badge-danger">{decision.type}</span>
                                             </td>
                                             <td>{decision.duration}</td>
                                             <td className="source-col">{decision.source}</td>
@@ -380,7 +372,7 @@ const Security = () => {
 
             {/* Installation Notice */}
             {!stats && (
-                <div className="installation-notice">
+                <div className="alert alert-info installation-notice">
                     <AlertCircle size={20} />
                     <div>
                         <strong>Security Stack Not Detected</strong>

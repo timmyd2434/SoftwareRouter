@@ -1,56 +1,54 @@
-/* Card.css — .glass-panel is defined globally in index.css */
+/* Card.css — .glass-panel is defined globally in src/index.css */
+@layer pages {
+    .stat-card {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+    }
 
-.stat-card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-}
+    .stat-card .card-header {
+        color: var(--text-muted);
+    }
 
-.card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    color: var(--text-muted);
-}
+    .card-title {
+        font-size: 0.875rem;
+        font-weight: 500;
+    }
 
-.card-title {
-    font-size: 0.875rem;
-    font-weight: 500;
-}
+    .card-icon {
+        color: var(--primary);
+        opacity: 0.85;
+    }
 
-.card-icon {
-    color: var(--primary);
-    opacity: 0.8;
-}
+    .card-value {
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: var(--text-main);
+        line-height: 1.2;
+    }
 
-.card-value {
-    font-size: 1.75rem;
-    font-weight: 700;
-    color: var(--text-main);
-    line-height: 1.2;
-}
+    .card-subtext {
+        font-size: 0.875rem;
+        color: var(--text-muted);
+        margin-top: var(--space-1);
+    }
 
-.card-subtext {
-    font-size: 0.875rem;
-    color: var(--text-muted);
-    margin-top: var(--space-1);
-}
+    .card-trend {
+        font-size: 0.875rem;
+        margin-top: var(--space-2);
+        display: inline-flex;
+        padding: 2px 8px;
+        border-radius: var(--radius-lg);
+        font-weight: 500;
+    }
 
-.card-trend {
-    font-size: 0.875rem;
-    margin-top: var(--space-2);
-    display: inline-flex;
-    padding: 2px 8px;
-    border-radius: 12px;
-    font-weight: 500;
-}
+    .card-trend.up {
+        background-color: var(--success-soft);
+        color: var(--success-text);
+    }
 
-.card-trend.up {
-    background-color: rgba(16, 185, 129, 0.1);
-    color: var(--success);
-}
-
-.card-trend.down {
-    background-color: rgba(239, 68, 68, 0.1);
-    color: var(--danger);
+    .card-trend.down {
+        background-color: var(--danger-soft);
+        color: var(--danger-text);
+    }
 }

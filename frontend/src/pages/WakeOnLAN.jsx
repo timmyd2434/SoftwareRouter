@@ -145,7 +145,7 @@ const WakeOnLAN = () => {
             </div>
 
             {message && (
-                <div className={`alert-box ${message.type === 'success' ? 'success' : 'error'}`}>
+                <div className={`alert ${message.type === 'success' ? 'alert-success' : 'alert-danger'}`}>
                     {message.text}
                 </div>
             )}
@@ -160,7 +160,7 @@ const WakeOnLAN = () => {
                                 Manage frequently-woken devices
                             </p>
                         </div>
-                        <button className="primary-btn" onClick={() => setShowModal(true)}>
+                        <button type="button" className="btn btn-primary" onClick={() => setShowModal(true)}>
                             <Plus size={18} />
                             Add Device
                         </button>
@@ -193,7 +193,8 @@ const WakeOnLAN = () => {
                                 </div>
                                 <div className="device-actions">
                                     <button
-                                        className="primary-btn"
+                                        type="button"
+                                        className="btn btn-primary"
                                         onClick={() => wakeDevice(device.macAddress, device.name)}
                                         disabled={waking === device.macAddress}
                                     >
@@ -202,7 +203,8 @@ const WakeOnLAN = () => {
                                     </button>
                                     {device.source !== 'device_access' && (
                                         <button
-                                            className="icon-btn-sm"
+                                            type="button"
+                                            className="btn-icon danger"
                                             onClick={() => deleteDevice(device.name)}
                                             title="Delete Device"
                                         >
@@ -241,8 +243,8 @@ const WakeOnLAN = () => {
                             />
                         </div>
                         <button
-                            className="primary-btn"
-                            style={{ marginTop: '28px' }}
+                            type="button"
+                            className="btn btn-primary"
                             onClick={() => wakeDevice(quickMAC)}
                             disabled={!quickMAC || waking === quickMAC}
                         >
@@ -263,7 +265,7 @@ const WakeOnLAN = () => {
                     <div className="modal-content">
                         <div className="modal-header">
                             <h3>Add Device</h3>
-                            <button className="close-btn" onClick={() => setShowModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowModal(false)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
@@ -299,12 +301,12 @@ const WakeOnLAN = () => {
                                     value={deviceForm.ipAddress}
                                     onChange={(e) => setDeviceForm({ ...deviceForm, ipAddress: e.target.value })}
                                 />
-                                <small style={{ color: '#888', fontSize: '12px' }}>For reference only, not used for waking</small>
+                                <small className="form-hint">For reference only, not used for waking</small>
                             </div>
                         </div>
                         <div className="modal-footer">
-                            <button className="cancel-btn" onClick={() => setShowModal(false)}>Cancel</button>
-                            <button className="primary-btn" onClick={saveDevice}>Save Device</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+                            <button type="button" className="btn btn-primary" onClick={saveDevice}>Save Device</button>
                         </div>
                     </div>
                 </div>

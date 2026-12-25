@@ -134,9 +134,9 @@ const MainLayout = ({ children, onLogout }) => {
                             onMouseEnter={() => setShowAlerts(true)}
                             onMouseLeave={() => setShowAlerts(false)}
                         >
-                            <button className="icon-btn" onClick={() => navigate('/security')}>
+                            <button className="btn-icon" onClick={() => navigate('/security')}>
                                 <Bell size={20} />
-                                {highSeverityCount > 0 && <span className="badge">{highSeverityCount}</span>}
+                                {highSeverityCount > 0 && <span className="badge-count">{highSeverityCount}</span>}
                             </button>
 
                             {/* Alerts Tooltip / Comment Bubble */}
@@ -180,24 +180,24 @@ const MainLayout = ({ children, onLogout }) => {
 
                 <div className="content-area">
                     {netCheckpoint && netCheckpoint.pending && (
-                        <div className="alert alert-info d-flex justify-content-between align-items-center" role="alert">
+                        <div className="alert alert-info layout-banner" role="alert">
                             <span>
                                 <strong>Network Rollback Guard ({netCheckpoint.seconds_remaining}s):</strong>{' '}
                                 {netCheckpoint.description || 'Confirm your network changes or they will auto-revert.'}
                             </span>
-                            <div className="d-flex gap-2 ms-3">
-                                <button className="btn btn-sm btn-success" onClick={confirmNetCheckpoint}>Confirm</button>
-                                <button className="btn btn-sm btn-outline-danger" onClick={rollbackNetCheckpoint}>Rollback Now</button>
+                            <div className="layout-banner-actions">
+                                <button type="button" className="btn btn-sm btn-success" onClick={confirmNetCheckpoint}>Confirm</button>
+                                <button type="button" className="btn btn-sm btn-outline-danger" onClick={rollbackNetCheckpoint}>Rollback Now</button>
                             </div>
                         </div>
                     )}
                     {provisioning && (
-                        <div className="alert alert-warning d-flex justify-content-between align-items-center" role="alert">
+                        <div className="alert alert-warning layout-banner" role="alert">
                             <span>
                                 <strong>Provisioning mode:</strong> SSH and DNS are currently reachable from the internet-facing
                                 interface. This closes automatically, but you can lock it down now.
                             </span>
-                            <button className="btn btn-sm btn-warning ms-3" onClick={lockDownNow}>Lock down now</button>
+                            <button type="button" className="btn btn-sm btn-warning" onClick={lockDownNow}>Lock down now</button>
                         </div>
                     )}
                     {children}

@@ -1,414 +1,177 @@
-.notifications-page {
-    padding: 0;
-}
+/* Notifications.css — Headers, buttons, switches, forms, badges, tables, and states live in src/index.css */
+@layer pages {
+    .notifications-page {
+        padding: 0;
+    }
 
-.notifications-page .page-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 1.5rem;
-}
+    .notifications-page .header-left {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+    }
 
-.notifications-page .header-left {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-}
+    .notifications-page .header-left h2 {
+        margin: 0;
+        font-size: 1.5rem;
+    }
 
-.notifications-page .header-left h2 {
-    margin: 0;
-    font-size: 1.5rem;
-    color: var(--text-primary);
-}
+    .notifications-page .save-confirmation {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        color: var(--success-text);
+        font-size: 0.85rem;
+        animation: fadeIn 0.3s ease;
+    }
 
-.notifications-page .subtitle {
-    margin: 0;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-}
+    .notifications-page .notif-card {
+        padding: 0;
+        margin-bottom: var(--space-5);
+    }
 
-.notifications-page .header-actions {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-}
+    .notifications-page .notif-card .card-header {
+        padding: var(--space-4) var(--space-5);
+        border-bottom: 1px solid var(--glass-border);
+    }
 
-.notifications-page .save-confirmation {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    color: #4ade80;
-    font-size: 0.85rem;
-    animation: fadeIn 0.3s ease;
-}
+    .notifications-page .card-title-row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+    }
 
-/* Cards */
-.notifications-page .card {
-    background: var(--glass-bg);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-lg, 12px);
-    margin-bottom: 1.25rem;
-    overflow: hidden;
-}
+    .notifications-page .card-title-row h3 {
+        margin: 0;
+        font-size: 1.05rem;
+    }
 
-.notifications-page .card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--glass-border);
-}
+    .notifications-page .card-body {
+        padding: var(--space-5);
+    }
 
-.notifications-page .card-title-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
+    .notifications-page .card-actions {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: var(--space-4);
+        padding-top: var(--space-4);
+        border-top: 1px solid var(--border-color);
+    }
 
-.notifications-page .card-title-row h3 {
-    margin: 0;
-    font-size: 1.05rem;
-    color: var(--text-primary);
-}
+    .notifications-page .master-toggle {
+        padding: var(--space-5);
+    }
 
-.notifications-page .card-body {
-    padding: 1.25rem;
-}
+    .notifications-page .toggle-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-4);
+    }
 
-.notifications-page .card-actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 1rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--border-color, rgba(255,255,255,0.06));
-}
+    .notifications-page .toggle-info h3 {
+        margin: 0 0 var(--space-1);
+        font-size: 1.1rem;
+    }
 
-/* Master Toggle */
-.notifications-page .master-toggle {
-    padding: 1.25rem;
-}
+    .notifications-page .toggle-info p {
+        margin: 0;
+        font-size: 0.85rem;
+        color: var(--text-muted);
+    }
 
-.notifications-page .toggle-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.notifications-page .toggle-info h3 {
-    margin: 0 0 0.25rem;
-    font-size: 1.1rem;
-    color: var(--text-primary);
-}
-
-.notifications-page .toggle-info p {
-    margin: 0;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-}
-
-.notifications-page .global-settings {
-    margin-top: 1.25rem;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--border-color, rgba(255,255,255,0.06));
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.notifications-page .setting-row {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-}
-
-.notifications-page .setting-row label {
-    min-width: 160px;
-    font-size: 0.9rem;
-    color: var(--text-secondary);
-}
-
-.notifications-page .setting-row select,
-.notifications-page .setting-row input[type="number"] {
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--border-color, rgba(255,255,255,0.1));
-    border-radius: 8px;
-    background: var(--input-bg, rgba(0,0,0,0.2));
-    color: var(--text-primary);
-    font-size: 0.9rem;
-    min-width: 200px;
-}
-
-.notifications-page .setting-row .hint {
-    font-size: 0.8rem;
-    color: var(--text-muted, rgba(255,255,255,0.4));
-}
-
-/* Toggle Switch */
-/* Toggle switches use the unified global .switch styles in index.css */
-
-/* Form Grid */
-.notifications-page .form-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem;
-}
-
-.notifications-page .form-group {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-}
-
-.notifications-page .form-group label {
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-}
-
-.notifications-page .form-group input {
-    padding: 0.55rem 0.75rem;
-    border: 1px solid var(--border-color, rgba(255,255,255,0.1));
-    border-radius: 8px;
-    background: var(--input-bg, rgba(0,0,0,0.2));
-    color: var(--text-primary);
-    font-size: 0.9rem;
-}
-
-.notifications-page .form-group input::placeholder {
-    color: var(--text-muted, rgba(255,255,255,0.3));
-}
-
-/* Buttons */
-.notifications-page .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.55rem 1rem;
-    border: none;
-    border-radius: 8px;
-    font-size: 0.85rem;
-    cursor: pointer;
-    transition: all 0.2s;
-    font-weight: 500;
-}
-
-.notifications-page .btn-primary {
-    background: var(--primary);
-    color: white;
-}
-
-.notifications-page .btn-primary:hover {
-    background: var(--primary-hover);
-    transform: translateY(-1px);
-}
-
-.notifications-page .btn-secondary {
-    background: rgba(255,255,255,0.08);
-    color: var(--text-primary);
-    border: 1px solid var(--border-color, rgba(255,255,255,0.1));
-}
-
-.notifications-page .btn-secondary:hover {
-    background: rgba(255,255,255,0.12);
-}
-
-.notifications-page .btn-sm {
-    padding: 0.4rem 0.7rem;
-    font-size: 0.8rem;
-}
-
-.notifications-page .btn-danger {
-    background: rgba(239, 68, 68, 0.15);
-    color: #ef4444;
-}
-
-.notifications-page .btn-danger:hover {
-    background: rgba(239, 68, 68, 0.3);
-}
-
-.notifications-page .btn-test {
-    background: color-mix(in srgb, var(--primary) 18%, transparent);
-    color: var(--primary);
-}
-
-.notifications-page .btn-test:hover {
-    background: color-mix(in srgb, var(--primary) 30%, transparent);
-}
-
-.notifications-page .btn-success-state {
-    background: rgba(74, 222, 128, 0.15);
-    color: #4ade80;
-}
-
-.notifications-page .btn-error-state {
-    background: rgba(239, 68, 68, 0.15);
-    color: #ef4444;
-}
-
-/* Webhook Items */
-.notifications-page .webhooks-list {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.notifications-page .webhook-item {
-    padding: 1rem;
-    border: 1px solid var(--border-color, rgba(255,255,255,0.08));
-    border-radius: 10px;
-    background: rgba(0,0,0,0.15);
-}
-
-.notifications-page .webhook-top-row {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 0.75rem;
-}
-
-.notifications-page .type-select {
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--border-color, rgba(255,255,255,0.1));
-    border-radius: 6px;
-    background: var(--input-bg, rgba(0,0,0,0.2));
-    color: var(--text-primary);
-    font-size: 0.85rem;
-}
-
-.notifications-page .name-input {
-    flex: 1;
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--border-color, rgba(255,255,255,0.1));
-    border-radius: 6px;
-    background: var(--input-bg, rgba(0,0,0,0.2));
-    color: var(--text-primary);
-    font-size: 0.85rem;
-}
-
-.notifications-page .webhook-url-row {
-    display: flex;
-    gap: 0.75rem;
-    align-items: center;
-}
-
-.notifications-page .webhook-url-row input {
-    flex: 1;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--border-color, rgba(255,255,255,0.1));
-    border-radius: 8px;
-    background: var(--input-bg, rgba(0,0,0,0.2));
-    color: var(--text-primary);
-    font-size: 0.85rem;
-}
-
-/* Empty State */
-.notifications-page .empty-state {
-    text-align: center;
-    padding: 2rem;
-    color: var(--text-secondary);
-}
-
-/* Events Table */
-.notifications-page .events-table {
-    width: 100%;
-    border-collapse: collapse;
-}
-
-.notifications-page .events-table th {
-    text-align: left;
-    padding: 0.6rem 0.75rem;
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-    border-bottom: 1px solid var(--border-color, rgba(255,255,255,0.08));
-}
-
-.notifications-page .events-table td {
-    padding: 0.65rem 0.75rem;
-    font-size: 0.9rem;
-    color: var(--text-primary);
-    border-bottom: 1px solid var(--border-color, rgba(255,255,255,0.04));
-}
-
-.notifications-page .events-table code {
-    background: color-mix(in srgb, var(--primary) 15%, transparent);
-    padding: 0.15rem 0.5rem;
-    border-radius: 4px;
-    font-size: 0.8rem;
-    color: var(--primary);
-}
-
-.notifications-page .severity-badge {
-    display: inline-block;
-    padding: 0.15rem 0.6rem;
-    border-radius: 12px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-transform: uppercase;
-}
-
-.notifications-page .severity-badge.critical {
-    background: rgba(239, 68, 68, 0.15);
-    color: #ef4444;
-}
-
-.notifications-page .severity-badge.warning {
-    background: rgba(250, 204, 21, 0.15);
-    color: #facc15;
-}
-
-.notifications-page .severity-badge.info {
-    background: color-mix(in srgb, var(--primary) 18%, transparent);
-    color: var(--primary);
-}
-
-/* Spinner */
-.notifications-page .spinner-sm {
-    display: inline-block;
-    width: 14px;
-    height: 14px;
-    border: 2px solid rgba(255,255,255,0.2);
-    border-top-color: var(--primary);
-    border-radius: 50%;
-    animation: spin 0.6s linear infinite;
-}
-
-.notifications-page .loading-state {
-    text-align: center;
-    padding: 3rem;
-    color: var(--text-secondary);
-}
-
-@keyframes spin {
-    to { transform: rotate(360deg); }
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
-/* Responsive */
-@media (max-width: 768px) {
-    .notifications-page .form-grid {
-        grid-template-columns: 1fr;
+    .notifications-page .global-settings {
+        margin-top: var(--space-5);
+        padding-top: var(--space-5);
+        border-top: 1px solid var(--border-color);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
     }
 
     .notifications-page .setting-row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-4);
+    }
+
+    .notifications-page .setting-row label {
+        min-width: 160px;
+        font-size: 0.9rem;
+        color: var(--text-muted);
+    }
+
+    .notifications-page .setting-row .form-input,
+    .notifications-page .setting-row .form-select {
+        width: auto;
+        min-width: 200px;
+    }
+
+    .notifications-page .btn-test {
+        background: var(--primary-soft);
+        color: var(--primary-text);
+        border-color: var(--primary-border);
+    }
+
+    .notifications-page .btn-test:hover:not(:disabled) {
+        background: color-mix(in oklab, var(--primary) 26%, transparent);
+    }
+
+    .notifications-page .webhooks-list {
+        display: flex;
         flex-direction: column;
-        align-items: flex-start;
+        gap: var(--space-4);
+    }
+
+    .notifications-page .webhook-item {
+        padding: var(--space-4);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        background: var(--surface-subtle);
     }
 
     .notifications-page .webhook-top-row {
-        flex-wrap: wrap;
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        margin-bottom: var(--space-3);
     }
 
-    .notifications-page .page-header {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 1rem;
+    .notifications-page .webhook-top-row .form-select {
+        width: auto;
+        min-width: 140px;
+    }
+
+    .notifications-page .webhook-top-row .form-input {
+        flex: 1;
+    }
+
+    .notifications-page .webhook-url-row {
+        display: flex;
+        gap: var(--space-3);
+        align-items: center;
+    }
+
+    .notifications-page .webhook-url-row .form-input {
+        flex: 1;
+    }
+
+    .notifications-page .events-table code {
+        background: var(--primary-soft);
+        padding: 0.15rem 0.5rem;
+        border-radius: var(--radius-sm);
+        font-size: 0.8rem;
+        color: var(--primary-text);
+        font-family: var(--font-mono);
+    }
+
+    @media (max-width: 768px) {
+        .notifications-page .setting-row {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .notifications-page .webhook-top-row {
+            flex-wrap: wrap;
+        }
     }
 }

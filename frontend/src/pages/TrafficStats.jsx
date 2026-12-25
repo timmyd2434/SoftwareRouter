@@ -92,11 +92,11 @@ const TrafficStats = () => {
                 {/* Interface List */}
                 <div className="glass-panel">
                     <h3>Interfaces</h3>
-                    <div className="interface-list">
+                    <div className="stats-interface-list">
                         {interfaces.map(iface => (
                             <div
                                 key={iface.name}
-                                className={`interface-item ${selectedInterface === iface.name ? 'active' : ''}`}
+                                className={`stats-interface-item ${selectedInterface === iface.name ? 'active' : ''}`}
                                 onClick={() => setSelectedInterface(iface.name)}
                             >
                                 <Network size={16} />
@@ -123,11 +123,11 @@ const TrafficStats = () => {
                                         <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
                                     </linearGradient>
                                 </defs>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                                <XAxis dataKey="time" stroke="#94a3b8" fontSize={12} minTickGap={30} />
-                                <YAxis stroke="#94a3b8" fontSize={12} />
+                                <CartesianGrid strokeDasharray="3 3" stroke="var(--glass-border)" />
+                                <XAxis dataKey="time" stroke="var(--text-muted)" fontSize={12} minTickGap={30} />
+                                <YAxis stroke="var(--text-muted)" fontSize={12} />
                                 <Tooltip
-                                    contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#e2e8f0' }}
+                                    contentStyle={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--glass-border)', color: 'var(--text-main)' }}
                                 />
                                 <Legend />
                                 <Area

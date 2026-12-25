@@ -188,8 +188,8 @@ const Dashboard = () => {
                         <h3>Live Network Throughput</h3>
                     </div>
                     <div className="chart-legend">
-                        <div className="legend-item"><span className="dot rx"></span> Download</div>
-                        <div className="legend-item"><span className="dot tx"></span> Upload</div>
+                        <div className="legend-item"><span className="dashboard-dot rx"></span> Download</div>
+                        <div className="legend-item"><span className="dashboard-dot tx"></span> Upload</div>
                     </div>
                 </div>
                 <div className="chart-wrapper">
@@ -280,7 +280,7 @@ const Dashboard = () => {
                             <table style={{width: '100%', fontSize: '0.85rem'}}>
                                 <tbody>
                                     {topDevices.map((d, i) => (
-                                        <tr key={i} style={{borderBottom: '1px solid rgba(255,255,255,0.05)'}}>
+                                        <tr key={i} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                                             <td style={{padding: '8px 0'}}>{d.hostname || d.ip}</td>
                                             <td style={{padding: '8px 0', textAlign: 'right'}}>{formatBandwidth(d.rx_rate)}</td>
                                         </tr>

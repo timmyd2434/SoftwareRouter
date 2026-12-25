@@ -155,7 +155,7 @@ const Bonding = () => {
         return true;
     });
 
-    if (loading) return <div className="loading">Loading bonding configuration...</div>;
+    if (loading) return <div className="loading-state">Loading bonding configuration...</div>;
 
     return (
         <div className="bonding-container">
@@ -169,7 +169,8 @@ const Bonding = () => {
                 </div>
                 <div className="header-actions">
                     <button
-                        className="primary-btn"
+                        type="button"
+                        className="btn btn-primary"
                         onClick={() => {
                             resetForm();
                             setShowCreateModal(true);
@@ -182,7 +183,7 @@ const Bonding = () => {
             </div>
 
             {error && (
-                <div className="error-banner">
+                <div className="alert alert-danger">
                     <AlertCircle size={20} />
                     <span>{error}</span>
                 </div>
@@ -207,7 +208,7 @@ const Bonding = () => {
                                             <Activity size={20} className="icon" />
                                             <h3>{bond.name}</h3>
                                         </div>
-                                        <span className={`status-badge ${bond.isUp ? 'up' : 'down'}`}>
+                                        <span className={`badge ${bond.isUp ? 'badge-success' : 'badge-danger'}`}>
                                             {bond.isUp ? 'active' : 'down'}
                                         </span>
                                     </div>
@@ -246,7 +247,8 @@ const Bonding = () => {
                                                         <span>{member.name}</span>
                                                         <span className="member-speed">{member.speed}</span>
                                                         <button
-                                                            className="remove-member-btn"
+                                                            type="button"
+                                                            className="btn-icon danger"
                                                             onClick={() => handleRemoveMember(bond.name, member.name)}
                                                             title="Remove member"
                                                         >
@@ -263,7 +265,8 @@ const Bonding = () => {
 
                                     <div className="bond-actions">
                                         <button
-                                            className="action-btn"
+                                            type="button"
+                                            className="btn btn-sm btn-secondary"
                                             onClick={() => navigate(`/interfaces?configure=${encodeURIComponent(bond.name)}`)}
                                             title="Configure IP & DHCP"
                                         >
@@ -271,7 +274,8 @@ const Bonding = () => {
                                             Configure
                                         </button>
                                         <button
-                                            className="action-btn danger"
+                                            type="button"
+                                            className="btn btn-sm btn-outline-danger"
                                             onClick={() => handleDeleteBond(bond.name)}
                                             title="Delete Bond"
                                         >
@@ -292,11 +296,11 @@ const Bonding = () => {
                     <div className="modal-content">
                         <div className="modal-header">
                             <h3>Create Link Bond</h3>
-                            <button className="close-btn" onClick={() => setShowCreateModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowCreateModal(false)} aria-label="Close">
                                 <MinusCircle size={20} style={{ transform: 'rotate(45deg)' }} />
                             </button>
                         </div>
-                        <form onSubmit={handleCreateBond}>
+                        <form className="modal-form" onSubmit={handleCreateBond}>
                             <div className="modal-body">
                                 <div className="form-group">
                                     <label>Bond Name</label>
@@ -309,7 +313,7 @@ const Bonding = () => {
                                         pattern="bond[0-9]+"
                                         required
                                     />
-                                    <span className="help-text">Must strictly follow pattern bond0, bond1, etc.</span>
+                                    <span className="form-hint">Must strictly follow pattern bond0, bond1, etc.</span>
                                 </div>
 
                                 <div className="form-group">
@@ -325,7 +329,7 @@ const Bonding = () => {
                                             </option>
                                         ))}
                                     </select>
-                                    <span className="help-text">
+                                    <span className="form-hint">
                                         {availableModes.find(m => m.value === newBondMode)?.description}
                                     </span>
                                 </div>
@@ -340,7 +344,7 @@ const Bonding = () => {
                                         min="0"
                                         max="10000"
                                     />
-                                    <span className="help-text">Link monitoring frequency in milliseconds (default: 100)</span>
+                                    <span className="form-hint">Link monitoring frequency in milliseconds (default: 100)</span>
                                 </div>
 
                                 <div className="form-group">
@@ -357,23 +361,23 @@ const Bonding = () => {
                                                     checked={selectedMembers.includes(iface.name)}
                                                     onChange={() => { }} // Handled by onClick parent
                                                 />
-                                                <span className="font-mono">{iface.name}</span>
-                                                <span className="text-secondary ml-auto text-sm" style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                                                <span className="monospace">{iface.name}</span>
+                                                <span className="text-muted" style={{ marginLeft: 'auto', fontSize: '0.85rem' }}>
                                                     {iface.mac}
                                                 </span>
                                             </div>
                                         ))}
                                     </div>
-                                    <span className="help-text" style={{ color: '#f59e0b' }}>
+                                    <span className="form-hint" style={{ color: 'var(--warning-text)' }}>
                                         Warning: Selected interfaces will be disconnected momentarily.
                                     </span>
                                 </div>
                             </div>
                             <div className="modal-footer">
-                                <button type="button" className="action-btn" onClick={() => setShowCreateModal(false)}>
+                                <button type="button" className="btn btn-secondary" onClick={() => setShowCreateModal(false)}>
                                     Cancel
                                 </button>
-                                <button type="submit" className="primary-btn">
+                                <button type="submit" className="btn btn-primary">
                                     Create Bond
                                 </button>
                             </div>

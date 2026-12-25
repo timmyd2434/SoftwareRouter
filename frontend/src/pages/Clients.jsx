@@ -175,7 +175,7 @@ const Clients = () => {
                             <ListIcon size={18} />
                         </button>
                     </div>
-                    <button className="icon-btn" onClick={fetchClients}>
+                    <button type="button" className="btn-icon" onClick={fetchClients} title="Refresh">
                         <RefreshCw size={20} className={loading ? "spin" : ""} />
                     </button>
                 </div>
@@ -210,18 +210,18 @@ const Clients = () => {
                                     </div>
                                     <div className="detail-row">
                                         <span className="label">IP Type</span>
-                                        <span className={`client-badge ${client.is_static ? 'static' : 'dynamic'}`}>
+                                        <span className={`badge ${client.is_static ? 'badge-primary' : 'badge-neutral'}`}>
                                             {client.is_static ? 'Static' : 'Dynamic'}
                                         </span>
                                     </div>
                                 </div>
                                 <div className="client-actions">
                                     {client.is_static ? (
-                                        <button className="action-btn danger w-full" onClick={() => handleRemoveStatic(client.mac)}>
+                                        <button type="button" className="btn btn-sm btn-outline-danger w-full" onClick={() => handleRemoveStatic(client.mac)}>
                                             <Trash2 size={16} /> Unpin IP
                                         </button>
                                     ) : (
-                                        <button className="action-btn w-full" onClick={() => handleMakeStatic(client)}>
+                                        <button type="button" className="btn btn-sm btn-secondary w-full" onClick={() => handleMakeStatic(client)}>
                                             <Anchor size={16} /> Make Static
                                         </button>
                                     )}
@@ -231,8 +231,8 @@ const Clients = () => {
                     })}
                 </div>
             ) : (
-                <div className="glass-panel mt-4">
-                    <div className="leases-table-container">
+                <div className="glass-panel clients-list-panel">
+                    <div className="table-container">
                         <table className="data-table">
                             <thead>
                                 <tr>
@@ -252,7 +252,7 @@ const Clients = () => {
                                         <td>
                                             <div className={`status-dot ${client.is_active ? 'active' : ''}`}></div>
                                         </td>
-                                        <td onClick={() => handleEditMeta(client)} style={{ cursor: 'pointer', color: 'var(--primary-color)' }} title="Edit device details">
+                                        <td onClick={() => handleEditMeta(client)} style={{ cursor: 'pointer', color: 'var(--primary-text)' }} title="Edit device details">
                                             {client.device_name || client.hostname || "Unknown"}
                                         </td>
                                         <td>{client.ip}</td>
@@ -263,17 +263,17 @@ const Clients = () => {
                                             </span>
                                         </td>
                                         <td>
-                                            <span className={`client-badge ${client.is_static ? 'static' : 'dynamic'}`}>
+                                            <span className={`badge ${client.is_static ? 'badge-primary' : 'badge-neutral'}`}>
                                                 {client.is_static ? 'Static' : 'Dynamic'}
                                             </span>
                                         </td>
                                         <td>
                                             {client.is_static ? (
-                                                <button className="icon-btn danger" title="Unpin IP" onClick={() => handleRemoveStatic(client.mac)}>
+                                                <button type="button" className="btn-icon danger" title="Unpin IP" onClick={() => handleRemoveStatic(client.mac)}>
                                                     <Trash2 size={16} />
                                                 </button>
                                             ) : (
-                                                <button className="icon-btn" title="Make Static" onClick={() => handleMakeStatic(client)}>
+                                                <button type="button" className="btn-icon" title="Make Static" onClick={() => handleMakeStatic(client)}>
                                                     <Anchor size={16} />
                                                 </button>
                                             )}
@@ -289,10 +289,10 @@ const Clients = () => {
 
             {showStaticModal && (
                 <div className="modal-overlay">
-                    <div className="modal-content">
+                    <div className="modal-content modal-sm">
                         <div className="modal-header">
                             <h3>Static DHCP Reservation</h3>
-                            <button className="close-btn" onClick={() => setShowStaticModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowStaticModal(false)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
@@ -322,7 +322,6 @@ const Clients = () => {
                                     className="form-input"
                                     value={staticForm.mac}
                                     disabled
-                                    style={{ opacity: 0.7 }}
                                 />
                             </div>
                             <div className="info-box">
@@ -331,8 +330,8 @@ const Clients = () => {
                             </div>
                         </div>
                         <div className="modal-footer">
-                            <button className="cancel-btn" onClick={() => setShowStaticModal(false)}>Cancel</button>
-                            <button className="primary-btn" onClick={handleSaveStatic}>
+                            <button type="button" className="btn btn-secondary" onClick={() => setShowStaticModal(false)}>Cancel</button>
+                            <button type="button" className="btn btn-primary" onClick={handleSaveStatic}>
                                 <Save size={16} /> Save Reservation
                             </button>
                         </div>
@@ -342,10 +341,10 @@ const Clients = () => {
 
             {showMetaModal && (
                 <div className="modal-overlay">
-                    <div className="modal-content">
+                    <div className="modal-content modal-sm">
                         <div className="modal-header">
                             <h3>Edit Device Details</h3>
-                            <button className="close-btn" onClick={() => setShowMetaModal(false)}>
+                            <button type="button" className="modal-close" onClick={() => setShowMetaModal(false)} aria-label="Close">
                                 <X size={20} />
                             </button>
                         </div>
@@ -362,11 +361,10 @@ const Clients = () => {
                             </div>
                             <div className="form-group">
                                 <label>Device Type</label>
-                                <select 
-                                    className="form-input"
+                                <select
+                                    className="form-select"
                                     value={metaForm.type}
                                     onChange={e => setMetaForm({ ...metaForm, type: e.target.value })}
-                                    style={{ width: '100%', padding: '0.75rem', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', borderRadius: '8px' }}
                                 >
                                     <option value="unknown">Unknown / Auto-detect</option>
                                     <option value="mobile">Mobile Phone / Tablet</option>
@@ -383,8 +381,8 @@ const Clients = () => {
                             </div>
                         </div>
                         <div className="modal-footer">
-                            <button className="cancel-btn" onClick={() => setShowMetaModal(false)}>Cancel</button>
-                            <button className="primary-btn" onClick={handleSaveMeta}>
+                            <button type="button" className="btn btn-secondary" onClick={() => setShowMetaModal(false)}>Cancel</button>
+                            <button type="button" className="btn btn-primary" onClick={handleSaveMeta}>
                                 <Save size={16} /> Save Changes
                             </button>
                         </div>

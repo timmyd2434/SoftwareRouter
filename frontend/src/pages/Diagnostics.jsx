@@ -206,7 +206,8 @@ const Diagnostics = () => {
                     <div className="speedtest-header">
                         <h3><Gauge size={18} style={{ display: 'inline', marginRight: '8px' }} />WAN Speed Test</h3>
                         <button
-                            className="primary-btn"
+                            type="button"
+                            className="btn btn-primary"
                             onClick={runSpeedTest}
                             disabled={speedTestRunning}
                         >
@@ -248,7 +249,7 @@ const Diagnostics = () => {
                     )}
 
                     {speedTestResult && speedTestResult.error && (
-                        <div className="speedtest-error">{speedTestResult.error}</div>
+                        <div className="alert alert-danger">{speedTestResult.error}</div>
                     )}
 
                     {speedTestResult && speedTestResult.server && (
@@ -256,9 +257,9 @@ const Diagnostics = () => {
                     )}
 
                     {speedTestHistory.length > 0 && (
-                        <div className="speedtest-history">
+                        <div className="speedtest-history table-container">
                             <h4>Recent Results</h4>
-                            <table>
+                            <table className="data-table">
                                 <thead>
                                     <tr>
                                         <th>Time</th>
@@ -286,22 +287,24 @@ const Diagnostics = () => {
 
                 {/* Network Tools */}
                 <div className="glass-panel tools-panel">
-                    <div className="tool-tabs">
+                    <div className="tabs">
                         <button
-                            className={`tool-tab ${activeTool === 'ping' ? 'active' : ''}`}
+                            type="button"
+                            className={`tab-btn ${activeTool === 'ping' ? 'active' : ''}`}
                             onClick={() => setActiveTool('ping')}
                         >
                             Ping
                         </button>
                         <button
-                            className={`tool-tab ${activeTool === 'traceroute' ? 'active' : ''}`}
+                            type="button"
+                            className={`tab-btn ${activeTool === 'traceroute' ? 'active' : ''}`}
                             onClick={() => setActiveTool('traceroute')}
                         >
                             Traceroute
                         </button>
                     </div>
 
-                    <div className="input-group">
+                    <div className="diag-input-group">
                         <div className="input-icon-wrapper" style={{ flex: 1 }}>
                             <Terminal size={18} className="input-icon" />
                             <input
@@ -314,7 +317,7 @@ const Diagnostics = () => {
                                 disabled={running}
                             />
                         </div>
-                        <button className="primary-btn" onClick={runTool} disabled={running || !target}>
+                        <button type="button" className="btn btn-primary" onClick={runTool} disabled={running || !target}>
                             {running ? <RefreshCw size={18} className="spin" /> : <Play size={18} />}
                             Run
                         </button>
@@ -340,14 +343,15 @@ const Diagnostics = () => {
                                 <option value="kernel">Kernel / Firewall</option>
                             </select>
                             <button
-                                className={`tool-tab ${liveStreaming ? 'active' : ''}`}
+                                type="button"
+                                className={`btn btn-sm ${liveStreaming ? 'btn-primary' : 'btn-secondary'}`}
                                 onClick={() => setLiveStreaming(!liveStreaming)}
                                 title="Toggle Live SSE Stream"
                             >
-                                <Radio size={14} style={{ marginRight: '4px' }} />
+                                <Radio size={14} />
                                 {liveStreaming ? 'Live' : 'Stream'}
                             </button>
-                            <button className="icon-btn" onClick={fetchLogs} title="Refresh Logs">
+                            <button type="button" className="btn-icon" onClick={fetchLogs} title="Refresh Logs">
                                 <RefreshCw size={18} className={loadingLogs ? "spin" : ""} />
                             </button>
                         </div>
@@ -362,7 +366,7 @@ const Diagnostics = () => {
                     <div className="logs-controls" style={{ marginBottom: '12px' }}>
                         <h3><Download size={18} style={{ display: 'inline', marginRight: '8px' }} /> Packet Capture (.pcap)</h3>
                     </div>
-                    <div className="input-group" style={{ flexWrap: 'wrap', gap: '10px' }}>
+                    <div className="diag-input-group" style={{ flexWrap: 'wrap', gap: '10px' }}>
                         <select
                             className="form-select"
                             style={{ maxWidth: '180px' }}
@@ -397,7 +401,7 @@ const Diagnostics = () => {
                             onChange={(e) => setPcapFilter(e.target.value)}
                             placeholder="Optional filter: tcp, udp, icmp, arp, port 53, or host 192.168.1.10"
                         />
-                        <button className="primary-btn" onClick={handlePacketCapture} disabled={capturing}>
+                        <button type="button" className="btn btn-primary" onClick={handlePacketCapture} disabled={capturing}>
                             {capturing ? <RefreshCw size={18} className="spin" /> : <Download size={18} />}
                             {capturing ? 'Capturing...' : 'Capture & Download'}
                         </button>

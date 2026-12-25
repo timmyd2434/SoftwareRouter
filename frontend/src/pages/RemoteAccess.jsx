@@ -480,26 +480,30 @@ const RemoteAccess = () => {
                 </div>
             </div>
 
-            <div className="tabs-container">
+            <div className="tabs">
                 <button
+                    type="button"
                     className={`tab-btn ${activeTab === 'server' ? 'active' : ''}`}
                     onClick={() => setActiveTab('server')}
                 >
                     <Shield size={18} /> WireGuard Server
                 </button>
                 <button
+                    type="button"
                     className={`tab-btn ${activeTab === 'openvpn-server' ? 'active' : ''}`}
                     onClick={() => setActiveTab('openvpn-server')}
                 >
                     <Shield size={18} /> OpenVPN Server
                 </button>
                 <button
+                    type="button"
                     className={`tab-btn ${activeTab === 'client' ? 'active' : ''}`}
                     onClick={() => setActiveTab('client')}
                 >
                     <Globe size={18} /> OpenVPN Client
                 </button>
                 <button
+                    type="button"
                     className={`tab-btn ${activeTab === 'ddns' ? 'active' : ''}`}
                     onClick={() => setActiveTab('ddns')}
                 >
@@ -508,7 +512,7 @@ const RemoteAccess = () => {
             </div>
 
             {message.text && (
-                <div className={`status-banner ${message.type}`}>
+                <div className={`alert ${message.type === 'success' ? 'alert-success' : 'alert-danger'}`}>
                     {message.type === 'success' ? <CheckCircle size={18} /> : <AlertCircle size={18} />}
                     {message.text}
                 </div>
@@ -520,7 +524,7 @@ const RemoteAccess = () => {
                     <div className="clients-section glass-panel">
                         <div className="card-header">
                             <h3>Connected Peers</h3>
-                            <button className="sm-btn" onClick={() => setShowModal(true)}>
+                            <button type="button" className="btn btn-sm btn-secondary" onClick={() => setShowModal(true)}>
                                 <Plus size={16} /> Add Peer
                             </button>
                         </div>
@@ -543,8 +547,8 @@ const RemoteAccess = () => {
                                                 </div>
                                             </div>
                                             <div className="client-actions">
-                                                <button className="action-btn download" onClick={() => handleDownload(client.name)}><Download size={18} /></button>
-                                                <button className="action-btn delete" onClick={() => handleDeleteClient(client.name)}><Trash2 size={18} /></button>
+                                                <button type="button" className="btn-icon bordered primary" onClick={() => handleDownload(client.name)} title="Download"><Download size={18} /></button>
+                                                <button type="button" className="btn-icon bordered danger" onClick={() => handleDeleteClient(client.name)} title="Delete"><Trash2 size={18} /></button>
                                             </div>
                                         </div>
                                     ))}
@@ -556,7 +560,7 @@ const RemoteAccess = () => {
                         <div className="info-card glass-panel status-card">
                             <h3>Server Status</h3>
                             <div className="status-stats">
-                                <div className="stat-row"><span>State</span><span className="badge online">Active</span></div>
+                                <div className="stat-row"><span>State</span><span className="badge badge-success">Active</span></div>
                                 <div className="stat-row"><span>Port</span><strong>51820 (UDP)</strong></div>
                             </div>
                         </div>
@@ -570,7 +574,7 @@ const RemoteAccess = () => {
                             <Shield size={64} className="icon-blue" />
                             <h3>OpenVPN Server Setup</h3>
                             <p>Initialize the PKI (Public Key Infrastructure) and CA to start.</p>
-                            <button className="primary-btn lg-btn" onClick={handleSetupOvpn} disabled={loadingOvpn}>
+                            <button type="button" className="btn btn-primary btn-lg" onClick={handleSetupOvpn} disabled={loadingOvpn}>
                                 {loadingOvpn ? <Loader2 className="spin" /> : 'Initialize Server & PKI'}
                             </button>
                         </div>
@@ -579,7 +583,7 @@ const RemoteAccess = () => {
                             <div className="clients-section glass-panel">
                                 <div className="card-header">
                                     <h3>OpenVPN Clients</h3>
-                                    <button className="sm-btn" onClick={() => setShowOvpnModal(true)}>
+                                    <button type="button" className="btn btn-sm btn-secondary" onClick={() => setShowOvpnModal(true)}>
                                         <Plus size={16} /> New Client
                                     </button>
                                 </div>
@@ -600,10 +604,10 @@ const RemoteAccess = () => {
                                                     </div>
                                                 </div>
                                                 <div className="client-actions">
-                                                    <button className="action-btn download" onClick={() => handleDownloadOvpn(c.name)} title="Download .ovpn">
+                                                    <button type="button" className="btn-icon bordered primary" onClick={() => handleDownloadOvpn(c.name)} title="Download .ovpn">
                                                         <Download size={18} />
                                                     </button>
-                                                    <button className="action-btn delete" onClick={() => handleRevokeOvpnClient(c.name)} title="Revoke">
+                                                    <button type="button" className="btn-icon bordered danger" onClick={() => handleRevokeOvpnClient(c.name)} title="Revoke">
                                                         <Trash2 size={18} />
                                                     </button>
                                                 </div>
@@ -619,7 +623,7 @@ const RemoteAccess = () => {
                                     <div className="status-stats">
                                         <div className="stat-row">
                                             <span>State</span>
-                                            <span className={`badge ${ovpnStatus.running ? 'online' : 'offline'}`}>
+                                            <span className={`badge ${ovpnStatus.running ? 'badge-success' : 'badge-danger'}`}>
                                                 {ovpnStatus.running ? 'Running' : 'Stopped'}
                                             </span>
                                         </div>
@@ -651,6 +655,7 @@ const RemoteAccess = () => {
                                                     {vpnEndpoint.endpoint_type === 'ip' ? 'Static IP Address' : 'Hostname (DDNS)'}
                                                 </label>
                                                 <input
+                                                    className="form-input"
                                                     type="text"
                                                     placeholder={vpnEndpoint.endpoint_type === 'ip' ? '203.0.113.42' : 'vpn.example.com'}
                                                     value={vpnEndpoint.endpoint}
@@ -661,7 +666,8 @@ const RemoteAccess = () => {
 
                                         <div className="endpoint-actions">
                                             <button
-                                                className="secondary-btn"
+                                                type="button"
+                                                className="btn btn-secondary"
                                                 onClick={handleTestEndpoint}
                                                 disabled={testingEndpoint}
                                             >
@@ -669,7 +675,8 @@ const RemoteAccess = () => {
                                                 Test Endpoint
                                             </button>
                                             <button
-                                                className="primary-btn"
+                                                type="button"
+                                                className="btn btn-primary"
                                                 onClick={handleSaveEndpointConfig}
                                                 disabled={savingConfig}
                                             >
@@ -679,7 +686,7 @@ const RemoteAccess = () => {
                                         </div>
 
                                         {endpointResult && (
-                                            <div className={`endpoint-result ${endpointResult.success ? 'success' : 'error'}`}>
+                                            <div className={`alert endpoint-result ${endpointResult.success ? 'alert-success' : 'alert-danger'}`}>
                                                 {endpointResult.success ? (
                                                     <>
                                                         <CheckCircle size={16} />
@@ -694,7 +701,7 @@ const RemoteAccess = () => {
                                             </div>
                                         )}
 
-                                        <p className="help-text">
+                                        <p className="form-hint">
                                             <small>
                                                 This endpoint will be used in generated .ovpn client configurations.
                                                 {vpnEndpoint.endpoint_type === 'auto' && ' Auto-detect may take up to 10 seconds.'}
@@ -719,7 +726,7 @@ const RemoteAccess = () => {
                             <div className="status-stats">
                                 <div className="stat-row">
                                     <span>State</span>
-                                    <span className={`badge ${clientStatus.connected ? 'online' : 'offline'}`}>
+                                    <span className={`badge ${clientStatus.connected ? 'badge-success' : 'badge-danger'}`}>
                                         {clientStatus.connected ? 'Connected' : 'Disconnected'}
                                     </span>
                                 </div>
@@ -728,11 +735,11 @@ const RemoteAccess = () => {
                             </div>
                             <div className="card-actions">
                                 {clientStatus.connected ? (
-                                    <button className="control-btn stop" onClick={() => handleClientControl('stop')}>
+                                    <button type="button" className="btn btn-outline-danger btn-block" onClick={() => handleClientControl('stop')}>
                                         <Power size={16} /> Disconnect
                                     </button>
                                 ) : (
-                                    <button className="control-btn start" onClick={() => handleClientControl('start')}>
+                                    <button type="button" className="btn btn-primary btn-block" onClick={() => handleClientControl('start')}>
                                         <Power size={16} /> Connect VPN
                                     </button>
                                 )}
@@ -745,17 +752,17 @@ const RemoteAccess = () => {
                             <form onSubmit={handleConfigUpload} className="config-form">
                                 <div className="form-group">
                                     <label><User size={14} /> Username</label>
-                                    <input type="text" placeholder="p1234567" value={configUpload.username} onChange={e => setConfigUpload({ ...configUpload, username: e.target.value })} required />
+                                    <input className="form-input" type="text" placeholder="p1234567" value={configUpload.username} onChange={e => setConfigUpload({ ...configUpload, username: e.target.value })} required />
                                 </div>
                                 <div className="form-group">
                                     <label><Lock size={14} /> Password</label>
-                                    <input type="password" placeholder="••••••••" value={configUpload.password} onChange={e => setConfigUpload({ ...configUpload, password: e.target.value })} required />
+                                    <input className="form-input" type="password" placeholder="••••••••" value={configUpload.password} onChange={e => setConfigUpload({ ...configUpload, password: e.target.value })} required />
                                 </div>
                                 <div className="form-group">
                                     <label><Upload size={14} /> .ovpn Config</label>
-                                    <input type="file" accept=".ovpn" onChange={e => setConfigUpload({ ...configUpload, file: e.target.files[0] })} required />
+                                    <input className="form-input" type="file" accept=".ovpn" onChange={e => setConfigUpload({ ...configUpload, file: e.target.files[0] })} required />
                                 </div>
-                                <button type="submit" className="primary-btn full-width" disabled={uploading}>
+                                <button type="submit" className="btn btn-primary btn-block" disabled={uploading}>
                                     {uploading ? <Loader2 className="spin" /> : 'Save & Upload'}
                                 </button>
                             </form>
@@ -767,22 +774,23 @@ const RemoteAccess = () => {
                         <div className="card-header">
                             <div>
                                 <h3>Split Tunnel Policies</h3>
-                                <p className="description">Only these IPs connect via VPN</p>
+                                <p className="subtitle">Only these IPs connect via VPN</p>
                             </div>
                         </div>
 
                         <div className="policy-add-row">
                             <input
+                                className="form-input"
                                 type="text"
                                 placeholder="Device IP (e.g. 192.168.1.55)"
                                 value={newPolicyIP}
                                 onChange={e => setNewPolicyIP(e.target.value)}
                             />
-                            <button className="add-btn" onClick={handleAddPolicy}>Add Rule</button>
+                            <button type="button" className="btn btn-primary" onClick={handleAddPolicy}>Add Rule</button>
                         </div>
 
                         <div className="policy-list">
-                            {policies.length === 0 && <p className="empty-text">No rules active. Traffic uses default ISP gateway.</p>}
+                            {policies.length === 0 && <p className="text-muted">No rules active. Traffic uses default ISP gateway.</p>}
                             {policies.map((p, idx) => (
                                 <div key={idx} className="client-item policy-item">
                                     <div className="client-info">
@@ -792,7 +800,7 @@ const RemoteAccess = () => {
                                             <span>Routed via VPN</span>
                                         </div>
                                     </div>
-                                    <button className="action-btn delete" onClick={() => handleDeletePolicy(p.source_ip)}>
+                                    <button type="button" className="btn-icon bordered danger" onClick={() => handleDeletePolicy(p.source_ip)}>
                                         <Trash2 size={16} />
                                     </button>
                                 </div>
@@ -809,7 +817,7 @@ const RemoteAccess = () => {
                             <div style={{ display: 'flex', gap: '8px' }}>
                                 <button
                                     type="button"
-                                    className="sm-btn"
+                                    className="btn btn-sm btn-secondary"
                                     onClick={handleVerifyDDNS}
                                     disabled={verifyingDdns}
                                 >
@@ -818,7 +826,7 @@ const RemoteAccess = () => {
                                 </button>
                                 <button
                                     type="button"
-                                    className="sm-btn"
+                                    className="btn btn-sm btn-secondary"
                                     onClick={handleSyncDDNS}
                                     disabled={syncingDdns}
                                 >
@@ -828,17 +836,19 @@ const RemoteAccess = () => {
                             </div>
                         </div>
                         <form onSubmit={handleSaveDDNS} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1rem' }}>
-                            <label className="ddns-checkbox" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', fontSize: '0.92rem' }}>
+                            <label className="form-check">
                                 <input
+                                    className="form-check-input"
                                     type="checkbox"
                                     checked={ddnsConfig.enabled}
                                     onChange={e => setDdnsConfig({ ...ddnsConfig, enabled: e.target.checked })}
                                 />
                                 <span>Enable automatic Cloudflare DDNS updates</span>
                             </label>
-                            <div className="input-group">
+                            <div className="form-group">
                                 <label>Record Name (FQDN)</label>
                                 <input
+                                    className="form-input"
                                     type="text"
                                     placeholder="vpn.example.com"
                                     value={ddnsConfig.record_name}
@@ -846,28 +856,31 @@ const RemoteAccess = () => {
                                     required
                                 />
                             </div>
-                            <div className="input-group">
+                            <div className="form-group">
                                 <label>Cloudflare API Token (Zone:DNS:Edit)</label>
                                 <input
+                                    className="form-input"
                                     type="password"
                                     placeholder="Paste Cloudflare API Token (not Global API Key)"
                                     value={ddnsConfig.api_token}
                                     onChange={e => setDdnsConfig({ ...ddnsConfig, api_token: e.target.value })}
                                 />
                             </div>
-                            <div className="input-group">
+                            <div className="form-group">
                                 <label>Zone ID (optional — leave blank to auto-resolve from domain)</label>
                                 <input
+                                    className="form-input"
                                     type="text"
                                     placeholder="Leave blank to auto-resolve (do not enter Account ID)"
                                     value={ddnsConfig.zone_id}
                                     onChange={e => setDdnsConfig({ ...ddnsConfig, zone_id: e.target.value })}
                                 />
                             </div>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                                <div className="input-group">
+                            <div className="form-row">
+                                <div className="form-group">
                                     <label>Check Interval (minutes)</label>
                                     <input
+                                        className="form-input"
                                         type="number"
                                         min="1"
                                         max="1440"
@@ -875,9 +888,10 @@ const RemoteAccess = () => {
                                         onChange={e => setDdnsConfig({ ...ddnsConfig, interval_minutes: parseInt(e.target.value, 10) || 5 })}
                                     />
                                 </div>
-                                <div className="input-group">
+                                <div className="form-group">
                                     <label>TTL (1 = Auto)</label>
                                     <input
+                                        className="form-input"
                                         type="number"
                                         min="1"
                                         max="86400"
@@ -886,23 +900,25 @@ const RemoteAccess = () => {
                                     />
                                 </div>
                             </div>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', fontSize: '0.9rem' }}>
+                            <label className="form-check">
                                 <input
+                                    className="form-check-input"
                                     type="checkbox"
                                     checked={ddnsConfig.sync_vpn_endpoint}
                                     onChange={e => setDdnsConfig({ ...ddnsConfig, sync_vpn_endpoint: e.target.checked })}
                                 />
                                 <span>Use this hostname as the WireGuard / OpenVPN endpoint</span>
                             </label>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', fontSize: '0.9rem' }}>
+                            <label className="form-check">
                                 <input
+                                    className="form-check-input"
                                     type="checkbox"
                                     checked={ddnsConfig.proxied}
                                     onChange={e => setDdnsConfig({ ...ddnsConfig, proxied: e.target.checked })}
                                 />
                                 <span>Cloudflare Proxied (keep unchecked for UDP WireGuard/OpenVPN)</span>
                             </label>
-                            <button type="submit" className="primary-btn full-width" disabled={savingDdns}>
+                            <button type="submit" className="btn btn-primary btn-block" disabled={savingDdns}>
                                 {savingDdns ? 'Saving...' : 'Save DDNS Settings'}
                             </button>
                         </form>
@@ -932,7 +948,7 @@ const RemoteAccess = () => {
                                 </div>
                             </div>
                             {ddnsConfig.last_error && (
-                                <div className="status-banner error" style={{ marginTop: '1rem', marginBottom: 0 }}>
+                                <div className="alert alert-danger" style={{ marginTop: '1rem', marginBottom: 0 }}>
                                     <AlertCircle size={16} /> {ddnsConfig.last_error}
                                 </div>
                             )}
@@ -944,16 +960,21 @@ const RemoteAccess = () => {
             {/* Modals (Server Only) */}
             {showModal && (
                 <div className="modal-overlay">
-                    <div className="modal-content glass-panel">
-                        <h3>Authorize New Peer</h3>
-                        <form onSubmit={handleAddClient}>
-                            <div className="input-group">
-                                <label>Device Name</label>
-                                <input type="text" autoFocus value={newClientName} onChange={e => setNewClientName(e.target.value)} required />
+                    <div className="modal-content modal-sm">
+                        <div className="modal-header">
+                            <h3>Authorize New Peer</h3>
+                            <button type="button" className="modal-close" onClick={() => setShowModal(false)} aria-label="Close"><X size={20} /></button>
+                        </div>
+                        <form className="modal-form" onSubmit={handleAddClient}>
+                            <div className="modal-body">
+                                <div className="form-group">
+                                    <label>Device Name</label>
+                                    <input className="form-input" type="text" autoFocus value={newClientName} onChange={e => setNewClientName(e.target.value)} required />
+                                </div>
                             </div>
-                            <div className="modal-actions">
-                                <button type="button" className="cancel-btn" onClick={() => setShowModal(false)}>Cancel</button>
-                                <button type="submit" className="confirm-btn" disabled={generating}>{generating ? <Loader2 className="spin" /> : 'Generate'}</button>
+                            <div className="modal-footer">
+                                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+                                <button type="submit" className="btn btn-primary" disabled={generating}>{generating ? <Loader2 className="spin" /> : 'Generate'}</button>
                             </div>
                         </form>
                     </div>
@@ -961,38 +982,44 @@ const RemoteAccess = () => {
             )}
             {showQR && (
                 <div className="modal-overlay">
-                    <div className="modal-content glass-panel qr-modal">
-                        <button className="close-btn" onClick={() => setShowQR(null)}><X size={20} /></button>
+                    <div className="modal-content modal-sm qr-modal">
+                        <button type="button" className="modal-close qr-modal-close" onClick={() => setShowQR(null)} aria-label="Close"><X size={20} /></button>
                         <h3>Scan to Connect 📱</h3>
                         <div className="qr-container">
                             <QRCode value={showQR.config} size={256} />
                         </div>
                         <div className="qr-actions">
-                            <button className="secondary-btn" onClick={() => copyToClipboard(showQR.config)}><Copy size={16} /> Copy</button>
-                            <button className="primary-btn" onClick={() => handleDownload(showQR.name)}><Download size={16} /> Download</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => copyToClipboard(showQR.config)}><Copy size={16} /> Copy</button>
+                            <button type="button" className="btn btn-primary" onClick={() => handleDownload(showQR.name)}><Download size={16} /> Download</button>
                         </div>
                     </div>
                 </div>
             )}
             {showOvpnModal && (
                 <div className="modal-overlay">
-                    <div className="modal-content glass-panel">
-                        <h3>Create OpenVPN Peer</h3>
-                        <form onSubmit={handleAddOvpnClient}>
-                            <div className="input-group">
-                                <label>Client Name (No spaces)</label>
-                                <input
-                                    type="text"
-                                    autoFocus
-                                    placeholder="laptop-user"
-                                    value={newOvpnClientName}
-                                    onChange={e => setNewOvpnClientName(e.target.value.replace(/\s/g, ''))}
-                                    required
-                                />
+                    <div className="modal-content modal-sm">
+                        <div className="modal-header">
+                            <h3>Create OpenVPN Peer</h3>
+                            <button type="button" className="modal-close" onClick={() => setShowOvpnModal(false)} aria-label="Close"><X size={20} /></button>
+                        </div>
+                        <form className="modal-form" onSubmit={handleAddOvpnClient}>
+                            <div className="modal-body">
+                                <div className="form-group">
+                                    <label>Client Name (No spaces)</label>
+                                    <input
+                                        className="form-input"
+                                        type="text"
+                                        autoFocus
+                                        placeholder="laptop-user"
+                                        value={newOvpnClientName}
+                                        onChange={e => setNewOvpnClientName(e.target.value.replace(/\s/g, ''))}
+                                        required
+                                    />
+                                </div>
                             </div>
-                            <div className="modal-actions">
-                                <button type="button" className="cancel-btn" onClick={() => setShowOvpnModal(false)}>Cancel</button>
-                                <button type="submit" className="confirm-btn" disabled={generating}>{generating ? <Loader2 className="spin" /> : 'Generate Cert'}</button>
+                            <div className="modal-footer">
+                                <button type="button" className="btn btn-secondary" onClick={() => setShowOvpnModal(false)}>Cancel</button>
+                                <button type="submit" className="btn btn-primary" disabled={generating}>{generating ? <Loader2 className="spin" /> : 'Generate Cert'}</button>
                             </div>
                         </form>
                     </div>

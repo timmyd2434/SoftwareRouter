@@ -112,8 +112,8 @@ const TrafficControl = () => {
                         <p className="subtitle">Manage bandwidth and mitigate bufferbloat using Smart Queues (CAKE)</p>
                     </div>
                 </div>
-                <div className="actions">
-                    <button className="icon-btn" onClick={fetchData} title="Refresh">
+                <div className="header-actions">
+                    <button type="button" className="btn-icon" onClick={fetchData} title="Refresh">
                         <RefreshCw size={20} className={loading ? "spin" : ""} />
                     </button>
                 </div>
@@ -123,16 +123,16 @@ const TrafficControl = () => {
                 {/* Interface List */}
                 <div className="glass-panel">
                     <h3>Interfaces</h3>
-                    <div className="interface-list">
+                    <div className="tc-interface-list">
                         {interfaces.map(iface => {
                             const hasQoS = configs[iface.name] && configs[iface.name].mode !== 'none';
                             const meta = metadata[iface.name] || {};
                             return (
-                                <div key={iface.name} className={`interface-item ${selectedIface === iface.name ? 'active' : ''} ${hasQoS ? 'has-qos' : ''}`} onClick={() => handleEdit(iface.name)}>
+                                <div key={iface.name} className={`tc-interface-item ${selectedIface === iface.name ? 'active' : ''} ${hasQoS ? 'has-qos' : ''}`} onClick={() => handleEdit(iface.name)}>
                                     <div className="iface-info">
                                         <strong>{iface.name}</strong>
                                         {meta.description && (
-                                            <span style={{ fontSize: '0.8rem', color: '#94a3b8', fontStyle: 'italic', marginBottom: '2px' }}>
+                                            <span className="text-muted" style={{ fontSize: '0.8rem', fontStyle: 'italic', marginBottom: '2px' }}>
                                                 {meta.description}
                                             </span>
                                         )}
@@ -140,9 +140,9 @@ const TrafficControl = () => {
                                     </div>
                                     <div className="qos-status">
                                         {hasQoS ? (
-                                            <span className="badge-success">Active</span>
+                                            <span className="badge badge-success">Active</span>
                                         ) : (
-                                            <span className="badge-neutral">Pass-through</span>
+                                            <span className="badge badge-neutral">Pass-through</span>
                                         )}
                                     </div>
                                 </div>
@@ -158,7 +158,7 @@ const TrafficControl = () => {
                             <div className="panel-header">
                                 <h3>Configure {selectedIface}</h3>
                                 {configs[selectedIface] && (
-                                    <button className="btn-icon-text danger" onClick={() => handleDelete(selectedIface)}>
+                                    <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => handleDelete(selectedIface)}>
                                         <Trash2 size={16} /> Disable
                                     </button>
                                 )}
@@ -168,7 +168,7 @@ const TrafficControl = () => {
                                 <div className="form-group">
                                     <label>Queue Discipline</label>
                                     <select
-                                        className="form-input"
+                                        className="form-select"
                                         value={editConfig.mode}
                                         onChange={(e) => setEditConfig({ ...editConfig, mode: e.target.value })}
                                     >
@@ -219,7 +219,7 @@ const TrafficControl = () => {
                             </div>
 
                             <div className="panel-footer">
-                                <button className="primary-btn full-width" onClick={handleSave} disabled={saving}>
+                                <button type="button" className="btn btn-primary btn-lg btn-block tc-submit-btn" onClick={handleSave} disabled={saving}>
                                     <Save size={18} />
                                     {saving ? 'Applying...' : 'Apply Settings'}
                                 </button>

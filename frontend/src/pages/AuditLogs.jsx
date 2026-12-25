@@ -78,11 +78,11 @@ const AuditLogs = () => {
     };
 
     const getActionBadgeClass = (action) => {
-        if (action.startsWith('auth.')) return 'badge-auth';
-        if (action.startsWith('firewall.')) return 'badge-firewall';
+        if (action.startsWith('auth.')) return 'badge-info';
+        if (action.startsWith('firewall.')) return 'badge-warning';
         if (action.startsWith('session.')) return 'badge-session';
-        if (action.startsWith('backup.')) return 'badge-backup';
-        return 'badge-default';
+        if (action.startsWith('backup.')) return 'badge-success';
+        return 'badge-neutral';
     };
 
     return (
@@ -90,7 +90,7 @@ const AuditLogs = () => {
             <div className="section-header">
                 <div>
                     <h2>Audit Logs</h2>
-                    <span className="page-description">
+                    <span className="subtitle">
                         View and filter all security-sensitive operations
                     </span>
                 </div>
@@ -100,27 +100,30 @@ const AuditLogs = () => {
             <div className="filters-card glass-panel">
                 <form onSubmit={handleSearch}>
                     <div className="filters-grid">
-                        <div className="filter-group">
+                        <div className="form-group">
                             <label>Start Date</label>
                             <input
+                                className="form-input"
                                 type="datetime-local"
                                 value={startDate}
                                 onChange={(e) => setStartDate(e.target.value)}
                             />
                         </div>
 
-                        <div className="filter-group">
+                        <div className="form-group">
                             <label>End Date</label>
                             <input
+                                className="form-input"
                                 type="datetime-local"
                                 value={endDate}
                                 onChange={(e) => setEndDate(e.target.value)}
                             />
                         </div>
 
-                        <div className="filter-group">
+                        <div className="form-group">
                             <label>Action</label>
                             <input
+                                className="form-input"
                                 type="text"
                                 placeholder="e.g., firewall.add"
                                 value={actionFilter}
@@ -128,9 +131,10 @@ const AuditLogs = () => {
                             />
                         </div>
 
-                        <div className="filter-group">
+                        <div className="form-group">
                             <label>User</label>
                             <input
+                                className="form-input"
                                 type="text"
                                 placeholder="e.g., admin"
                                 value={userFilter}
@@ -138,9 +142,9 @@ const AuditLogs = () => {
                             />
                         </div>
 
-                        <div className="filter-group">
+                        <div className="form-group">
                             <label>Limit</label>
-                            <select value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
+                            <select className="form-select" value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
                                 <option value={25}>25</option>
                                 <option value={50}>50</option>
                                 <option value={100}>100</option>
@@ -150,10 +154,10 @@ const AuditLogs = () => {
                     </div>
 
                     <div className="filter-actions">
-                        <button type="button" onClick={handleReset} className="btn-secondary">
+                        <button type="button" onClick={handleReset} className="btn btn-secondary">
                             Reset Filters
                         </button>
-                        <button type="submit" className="btn-primary">
+                        <button type="submit" className="btn btn-primary">
                             Apply Filters
                         </button>
                     </div>
@@ -162,9 +166,9 @@ const AuditLogs = () => {
 
             {/* Logs Table */}
             <div className="logs-card glass-panel">
-                {loading && <div className="loading">Loading audit logs...</div>}
+                {loading && <div className="loading-state">Loading audit logs...</div>}
 
-                {error && <div className="error-message">{error}</div>}
+                {error && <div className="alert alert-danger">{error}</div>}
 
                 {!loading && !error && logs.length === 0 && (
                     <div className="empty-state">
@@ -178,8 +182,8 @@ const AuditLogs = () => {
                             Showing {logs.length} log{logs.length !== 1 ? 's' : ''}
                         </div>
 
-                        <div className="logs-table-container">
-                            <table className="logs-table">
+                        <div className="logs-table-container table-container">
+                            <table className="data-table table-sticky logs-table">
                                 <thead>
                                     <tr>
                                         <th>Timestamp</th>
@@ -199,7 +203,7 @@ const AuditLogs = () => {
                                                 <td className="timestamp">{formatTimestamp(log.timestamp)}</td>
                                                 <td className="user">{log.user}</td>
                                                 <td>
-                                                    <span className={`action-badge ${getActionBadgeClass(log.action)}`}>
+                                                    <span className={`badge ${getActionBadgeClass(log.action)}`}>
                                                         {log.action}
                                                     </span>
                                                 </td>
@@ -209,7 +213,7 @@ const AuditLogs = () => {
                                                 </td>
                                                 <td className="ip">{log.ip_address}</td>
                                                 <td>
-                                                    <span className={`status-badge ${log.success ? 'status-success' : 'status-failure'}`}>
+                                                    <span className={`badge ${log.success ? 'badge-success' : 'badge-danger'}`}>
                                                         {log.success ? 'Success' : 'Failure'}
                                                     </span>
                                                 </td>
