@@ -27,8 +27,7 @@ func guestInterfaceNames() []string {
 
 // GET /api/guest-access
 func listGuestAccess(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	writeJSON(w, map[string]interface{}{
 		"rules":            GetGuestAllowRules(),
 		"settings":         GetGuestSettings(),
 		"guest_interfaces": guestInterfaceNames(),
@@ -38,13 +37,12 @@ func listGuestAccess(w http.ResponseWriter, r *http.Request) {
 func decodeGuestRule(w http.ResponseWriter, r *http.Request) (GuestAllowRule, bool) {
 	var rule GuestAllowRule
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-	if err := json.NewDecoder(r.Body).Decode(&rule); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &rule) {
 		return rule, false
 	}
 	norm, err := normalizeGuestAllowRule(rule)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		respondInvalidRequest(w, err.Error())
 		return rule, false
 	}
 	norm.ID = rule.ID
@@ -83,7 +81,7 @@ func createGuestAccessRule(w http.ResponseWriter, r *http.Request) {
 	}
 	existing := GetGuestAllowRules()
 	if len(existing) >= maxGuestAllowRules {
-		http.Error(w, fmt.Sprintf("Too many rules (max %d)", maxGuestAllowRules), http.StatusBadRequest)
+		respondInvalidRequest(w, fmt.Sprintf("Too many rules (max %d)", maxGuestAllowRules))
 		return
 	}
 	rule.ID = uuid.New().String()
@@ -91,15 +89,14 @@ func createGuestAccessRule(w http.ResponseWriter, r *http.Request) {
 	if !applyGuestRules(w, r, "guest_access.add", rule.Name, append(existing, rule), ErrNetworkRuleAddFailed) {
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(rule)
+	writeJSON(w, rule)
 }
 
 // PUT /api/guest-access?id=...
 func updateGuestAccessRule(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	if id == "" {
-		http.Error(w, "ID required", http.StatusBadRequest)
+		respondInvalidRequest(w, "ID required")
 		return
 	}
 	rule, ok := decodeGuestRule(w, r)
@@ -117,21 +114,20 @@ func updateGuestAccessRule(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !found {
-		http.Error(w, "Rule not found", http.StatusNotFound)
+		respondWithError(w, ErrGenericNotFound, "Rule not found", http.StatusNotFound, nil)
 		return
 	}
 	if !applyGuestRules(w, r, "guest_access.update", rule.Name, existing, ErrNetworkRuleAddFailed) {
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(rule)
+	writeJSON(w, rule)
 }
 
 // DELETE /api/guest-access?id=...
 func deleteGuestAccessRule(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	if id == "" {
-		http.Error(w, "ID required", http.StatusBadRequest)
+		respondInvalidRequest(w, "ID required")
 		return
 	}
 	existing := GetGuestAllowRules()
@@ -145,24 +141,20 @@ func deleteGuestAccessRule(w http.ResponseWriter, r *http.Request) {
 		kept = append(kept, rule)
 	}
 	if len(kept) == len(existing) {
-		http.Error(w, "Rule not found", http.StatusNotFound)
+		respondWithError(w, ErrGenericNotFound, "Rule not found", http.StatusNotFound, nil)
 		return
 	}
 	if !applyGuestRules(w, r, "guest_access.delete", name, kept, ErrNetworkRuleDeleteFailed) {
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+	writeJSON(w, map[string]string{"status": "success"})
 }
 
 // PUT /api/guest-access/settings
 func updateGuestSettings(w http.ResponseWriter, r *http.Request) {
 	var settings GuestSettings
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&settings); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSONStrict(w, r, &settings) {
 		return
 	}
 
@@ -182,6 +174,5 @@ func updateGuestSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	logAuditEvent(getUsernameFromToken(r), "guest_access.settings", "dns", string(details), getClientIP(r), true)
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(settings)
+	writeJSON(w, settings)
 }

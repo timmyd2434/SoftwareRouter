@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
-import { authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import Modal from './Modal';
 import './SetupWizard.css';
 
 export default function SetupWizard({ show, onComplete }) {
@@ -19,7 +20,7 @@ export default function SetupWizard({ show, onComplete }) {
 
     const fetchInterfaces = async () => {
         try {
-            const response = await authFetch('/api/interfaces');
+            const response = await authFetch(API_ENDPOINTS.INTERFACES);
 
             if (!response.ok) throw new Error('Failed to fetch interfaces');
 
@@ -58,7 +59,7 @@ export default function SetupWizard({ show, onComplete }) {
             });
 
             // Apply configuration
-            const response = await authFetch('/api/interface/metadata/bulk', {
+            const response = await authFetch(API_ENDPOINTS.INTERFACE_METADATA_BULK, {
                 method: 'POST',
                 body: JSON.stringify({ updates })
             });
@@ -67,7 +68,7 @@ export default function SetupWizard({ show, onComplete }) {
 
             // Close the provisioning window (WAN SSH/DNS) unless the operator opted out
             if (lockdown) {
-                const lock = await authFetch('/api/system/lockdown', {
+                const lock = await authFetch(API_ENDPOINTS.SYSTEM_LOCKDOWN, {
                     method: 'POST',
                     body: JSON.stringify({ close_webui_wan: false })
                 });
@@ -88,13 +89,13 @@ export default function SetupWizard({ show, onComplete }) {
     if (!show) return null;
 
     return (
-        <div className="modal-overlay">
-            <div className="modal-content modal-lg">
-                <div className="modal-header setup-wizard-header">
-                    <h5 className="modal-title">
-                        Initial Setup Wizard
-                    </h5>
-                </div>
+        <Modal
+            isOpen={show}
+            title="Initial Setup Wizard"
+            size="lg"
+            closedBy="none"
+            showClose={false}
+        >
                 <div className="modal-body">
                     {loading && !interfaces.length ? (
                         <div className="setup-wizard-loading">
@@ -251,7 +252,6 @@ export default function SetupWizard({ show, onComplete }) {
                         )}
                     </button>
                 </div>
-            </div>
-        </div>
+        </Modal>
     );
 }

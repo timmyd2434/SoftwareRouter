@@ -206,6 +206,28 @@
         text-decoration: underline;
     }
 
+    .dashboard-chart-empty {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100%;
+        color: var(--text-muted);
+    }
+
+    .dashboard-mini-table {
+        width: 100%;
+        font-size: 0.85rem;
+        border-collapse: collapse;
+    }
+
+    .dashboard-mini-table tr {
+        border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .dashboard-mini-table td {
+        padding: var(--space-2) 0;
+    }
+
     @media (max-width: 1024px) {
         .dashboard-sections {
             grid-template-columns: 1fr;

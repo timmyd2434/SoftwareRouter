@@ -3,6 +3,7 @@ import { Shield, Search, Globe, Users, Activity, ExternalLink, RefreshCw, BarCha
 import { PieChart as ReChartsPie, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import './DNSAnalytics.css';
 import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { usePolling } from '../hooks/usePolling';
 
 const DNSAnalytics = () => {
     const [stats, setStats] = useState(null);
@@ -43,11 +44,10 @@ const DNSAnalytics = () => {
     };
 
     useEffect(() => {
-        fetchStats();
         fetchAdGuardSettings();
-        const interval = setInterval(fetchStats, 60000); // Update every minute
-        return () => clearInterval(interval);
     }, []);
+
+    usePolling(fetchStats, 60000);
 
     if (loading) {
         return (

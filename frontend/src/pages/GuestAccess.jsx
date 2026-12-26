@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Trash2, Plus, Save, X, Edit2, ShieldCheck, ShieldAlert } from 'lucide-react';
-import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch, readApiError as readError } from '../apiConfig';
+import { useConfirm } from '../components/FeedbackContext';
+import Modal from '../components/Modal';
 import './PortForwarding.css';
 import './GuestAccess.css';
 
@@ -22,23 +24,8 @@ const parsePorts = (text) => {
     return { ports };
 };
 
-// The backend answers validation problems with plain text and system errors with JSON.
-const readError = async (response, fallback) => {
-    try {
-        const text = (await response.text()).trim();
-        if (!text) return fallback;
-        try {
-            const json = JSON.parse(text);
-            return json.message || json.error || fallback;
-        } catch {
-            return text;
-        }
-    } catch {
-        return fallback;
-    }
-};
-
 const GuestAccess = () => {
+    const confirm = useConfirm();
     const [rules, setRules] = useState([]);
     const [guestInterfaces, setGuestInterfaces] = useState([]);
     const [settings, setSettings] = useState({ enforce_dns: false, block_dot: false, block_doh: false });
@@ -179,7 +166,7 @@ const GuestAccess = () => {
     };
 
     const handleDelete = async (rule) => {
-        if (!window.confirm(`Remove the exception "${rule.name || rule.destination}"? Isolated devices will lose access to it.`)) return;
+        if (!(await confirm(`Remove the exception "${rule.name || rule.destination}"? Isolated devices will lose access to it.`))) return;
         try {
             setBusy(true);
             await send('DELETE', rule.id);
@@ -335,15 +322,12 @@ const GuestAccess = () => {
                 )}
             </div>
 
-            {showModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content">
-                        <div className="modal-header">
-                            <h2>{editingRule ? 'Edit' : 'Add'} Exception</h2>
-                            <button type="button" className="modal-close" onClick={closeModal} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
+            <Modal
+                isOpen={showModal}
+                onClose={closeModal}
+                title={`${editingRule ? 'Edit' : 'Add'} Exception`}
+                closedBy="closerequest"
+            >
                         <form className="modal-form" onSubmit={handleSubmit}>
                             <div className="modal-body">
                                 <div className="form-group">
@@ -430,9 +414,7 @@ const GuestAccess = () => {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Modal>
         </div>
     );
 };

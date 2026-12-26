@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Shield, Ban, RefreshCw, AlertCircle, CheckCircle } from 'lucide-react';
 import './Security.css';
 import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { usePolling } from '../hooks/usePolling';
+import { getSeverityLabel } from '../utils/format';
 
 const Security = () => {
     const [stats, setStats] = useState(null);
@@ -55,29 +57,14 @@ const Security = () => {
     };
 
     useEffect(() => {
+        fetchIpsState();
+    }, []);
+
+    usePolling(() => {
         fetchStats();
         fetchAlerts();
         fetchDecisions();
-        fetchIpsState();
-
-        // Auto-refresh every 5 seconds
-        const interval = setInterval(() => {
-            fetchStats();
-            fetchAlerts();
-            fetchDecisions();
-        }, 5000);
-
-        return () => clearInterval(interval);
-    }, []);
-
-    const getSeverityLabel = (severity) => {
-        switch (severity) {
-            case 1: return 'HIGH';
-            case 2: return 'MEDIUM';
-            case 3: return 'LOW';
-            default: return 'INFO';
-        }
-    };
+    }, 5000);
 
     const filteredAlerts = alerts.filter(alert => {
         if (filter === 'all') return true;
@@ -144,10 +131,10 @@ const Security = () => {
             {/* IPS Configuration */}
             {stats && (
             <div className="ips-control-section glass-panel">
-                <div className="ips-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: ipsEnabled ? '20px' : '0' }}>
+                <div className={`flex-between${ipsEnabled ? ' mb-4' : ''}`}>
                     <div>
-                        <h3 style={{ margin: '0 0 5px 0' }}>Inline Deep Packet Inspection (IPS)</h3>
-                        <p className="form-hint" style={{ margin: '0' }}>When enabled, Suricata will sit inline and drop traffic based on rules. When disabled, it runs passively as an IDS.</p>
+                        <h3 className="mb-0">Inline Deep Packet Inspection (IPS)</h3>
+                        <p className="form-hint mb-0">When enabled, Suricata will sit inline and drop traffic based on rules. When disabled, it runs passively as an IDS.</p>
                     </div>
                     <label className="switch">
                         <input
@@ -161,12 +148,12 @@ const Security = () => {
                 </div>
                 
                 {ipsEnabled && (
-                    <div className="app-control-section" style={{ borderTop: '1px solid var(--glass-border)', paddingTop: '20px' }}>
-                        <h4 style={{ margin: '0 0 10px 0' }}>Application Control</h4>
-                        <p className="form-hint" style={{ margin: '0 0 15px 0' }}>Select categories to immediately drop traffic matching these application signatures.</p>
-                        <div className="category-grid" style={{ display: 'flex', gap: '15px', flexWrap: 'wrap' }}>
+                    <div className="divider-top">
+                        <h4 className="mb-0">Application Control</h4>
+                        <p className="form-hint mb-4 mt-2">Select categories to immediately drop traffic matching these application signatures.</p>
+                        <div className="flex-center flex-wrap gap-md">
                             {availableCategories.map(cat => (
-                                <label key={cat} className="checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                                <label key={cat} className="checkbox-label">
                                     <input 
                                         type="checkbox" 
                                         checked={blockedCategories.includes(cat)}

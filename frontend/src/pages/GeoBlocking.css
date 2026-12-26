@@ -83,6 +83,25 @@
         border-radius: var(--radius-md);
     }
 
+    .geo-field-label {
+        display: block;
+        margin-bottom: var(--space-2);
+        font-weight: 500;
+        font-size: 0.9rem;
+    }
+
+    .geo-country-input {
+        max-width: 200px;
+    }
+
+    .geo-mode-select {
+        max-width: 300px;
+    }
+
+    .geo-apply-btn {
+        min-width: 140px;
+    }
+
     @media (max-width: 768px) {
         .geoblocking-container {
             padding: var(--space-4);

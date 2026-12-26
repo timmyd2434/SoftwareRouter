@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { Activity, RefreshCw, Network } from 'lucide-react';
 import './TrafficStats.css';
-import { authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { usePolling } from '../hooks/usePolling';
 
 const TrafficStats = () => {
     const [history, setHistory] = useState([]);
@@ -15,34 +16,11 @@ const TrafficStats = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    useEffect(() => {
-        if (selectedInterface) {
-            fetchHistory();
-            let interval = setInterval(fetchHistory, 2000); // Optimized from 1000ms
-
-            // Pause polling when tab is not visible
-            const handleVisibilityChange = () => {
-                if (document.hidden) {
-                    clearInterval(interval);
-                } else {
-                    fetchHistory();
-                    interval = setInterval(fetchHistory, 2000);
-                }
-            };
-
-            document.addEventListener('visibilitychange', handleVisibilityChange);
-
-            return () => {
-                clearInterval(interval);
-                document.removeEventListener('visibilitychange', handleVisibilityChange);
-            };
-        }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedInterface]);
+    usePolling(() => fetchHistory(), 2000, { enabled: Boolean(selectedInterface) });
 
     const fetchInterfaces = async () => {
         try {
-            const res = await authFetch('/api/interfaces');
+            const res = await authFetch(API_ENDPOINTS.INTERFACES);
             if (res.ok) {
                 const data = await res.json();
                 setInterfaces(data);
@@ -57,7 +35,7 @@ const TrafficStats = () => {
 
     const fetchHistory = async () => {
         try {
-            const res = await authFetch(`/api/traffic/history?interface=${selectedInterface}`);
+            const res = await authFetch(`${API_ENDPOINTS.TRAFFIC_HISTORY}?interface=${encodeURIComponent(selectedInterface)}`);
             if (res.ok) {
                 const data = await res.json();
                 // Format timestamp

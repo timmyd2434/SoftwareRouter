@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Route, Save, RefreshCw, Power } from 'lucide-react';
 import './DynamicRouting.css';
-import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
+import { useNotify } from '../components/FeedbackContext';
 
 const DynamicRouting = () => {
+    const notify = useNotify();
     const [config, setConfig] = useState({
         ospf: { enabled: false, router_id: '', redistribute: [], networks: [] },
         bgp: { enabled: false, asn: 65000, router_id: '', neighbors: [], networks: [] }
@@ -18,7 +20,7 @@ const DynamicRouting = () => {
 
     const fetchConfig = async () => {
         try {
-            const res = await authFetch('/api/routing/dynamic');
+            const res = await authFetch(API_ENDPOINTS.ROUTING_DYNAMIC);
             if (res.ok) {
                 const data = await res.json();
                 setConfig(data);
@@ -33,15 +35,15 @@ const DynamicRouting = () => {
     const handleSave = async () => {
         setSaving(true);
         try {
-            const res = await authFetch('/api/routing/dynamic', {
+            const res = await authFetch(API_ENDPOINTS.ROUTING_DYNAMIC, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(config)
             });
             if (res.ok) {
-                // Success
+                notify('Dynamic routing configuration saved', 'success');
             } else {
-                alert("Failed to save configuration");
+                notify(await readApiError(res, 'Failed to save configuration'), 'danger');
             }
         } catch (err) {
             console.error(err);
@@ -127,7 +129,7 @@ const DynamicRouting = () => {
                 <button className={`tab-btn ${activeTab === 'bgp' ? 'active' : ''}`} onClick={() => setActiveTab('bgp')}>BGP</button>
             </div>
 
-            <div className="glass-panel" style={{ padding: '2rem' }}>
+            <div className="glass-panel p-8">
 
                 {/* OSPF CONFIG */}
                 {activeTab === 'ospf' && (

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Terminal, Activity, RefreshCw, Play, FileText, Gauge, ArrowDown, ArrowUp, Clock, Download, Radio } from 'lucide-react';
 import './Diagnostics.css';
-import { authFetch, API_BASE_URL } from '../apiConfig';
+import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
 
 const Diagnostics = () => {
     const [activeTool, setActiveTool] = useState('ping');
@@ -32,7 +32,7 @@ const Diagnostics = () => {
     useEffect(() => {
         fetchLogs();
         fetchSpeedTestHistory();
-        authFetch('/api/interfaces')
+        authFetch(API_ENDPOINTS.INTERFACES)
             .then(r => (r.ok ? r.json() : []))
             .then(data => {
                 const list = Array.isArray(data) ? data : (data.interfaces || []);
@@ -77,9 +77,8 @@ const Diagnostics = () => {
         setCapturing(true);
         setPcapStatus('');
         try {
-            const res = await authFetch('/api/diagnostics/tcpdump', {
+            const res = await authFetch(API_ENDPOINTS.DIAGNOSTICS_TCPDUMP, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     interface: pcapIface,
                     count: Number(pcapCount) || 100,
@@ -87,8 +86,7 @@ const Diagnostics = () => {
                 }),
             });
             if (!res.ok) {
-                const errData = await res.json().catch(() => ({}));
-                setPcapStatus(errData.message || 'Packet capture failed.');
+                setPcapStatus(await readApiError(res, 'Packet capture failed.'));
                 return;
             }
             const blob = await res.blob();
@@ -111,7 +109,7 @@ const Diagnostics = () => {
     const fetchLogs = async () => {
         setLoadingLogs(true);
         try {
-            const res = await authFetch('/api/system/logs?lines=100');
+            const res = await authFetch(`${API_ENDPOINTS.SYSTEM_LOGS}?lines=100`);
             if (res.ok) {
                 const data = await res.json();
                 setLogs(data.output || 'No logs found.');
@@ -125,7 +123,7 @@ const Diagnostics = () => {
 
     const fetchSpeedTestHistory = async () => {
         try {
-            const res = await authFetch(`${API_BASE_URL}/api/diagnostics/speedtest/history`);
+            const res = await authFetch(API_ENDPOINTS.DIAGNOSTICS_SPEEDTEST_HISTORY);
             if (res.ok) {
                 const data = await res.json();
                 setSpeedTestHistory(data || []);
@@ -139,7 +137,7 @@ const Diagnostics = () => {
         setSpeedTestRunning(true);
         setSpeedTestResult(null);
         try {
-            const res = await authFetch(`${API_BASE_URL}/api/diagnostics/speedtest`, {
+            const res = await authFetch(API_ENDPOINTS.DIAGNOSTICS_SPEEDTEST, {
                 method: 'POST',
             });
             if (res.ok) {
@@ -160,9 +158,8 @@ const Diagnostics = () => {
         setOutput(`Running ${activeTool} to ${target}...\n`);
 
         try {
-            const res = await authFetch(`/api/tools/${activeTool}`, {
+            const res = await authFetch(API_ENDPOINTS.DIAGNOSTICS_TOOL(activeTool), {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ target, count: 4 })
             });
 
@@ -204,7 +201,7 @@ const Diagnostics = () => {
                 {/* Speed Test */}
                 <div className="glass-panel speedtest-panel">
                     <div className="speedtest-header">
-                        <h3><Gauge size={18} style={{ display: 'inline', marginRight: '8px' }} />WAN Speed Test</h3>
+                        <h3><Gauge size={18} className="inline-icon" />WAN Speed Test</h3>
                         <button
                             type="button"
                             className="btn btn-primary"
@@ -305,7 +302,7 @@ const Diagnostics = () => {
                     </div>
 
                     <div className="diag-input-group">
-                        <div className="input-icon-wrapper" style={{ flex: 1 }}>
+                        <div className="input-icon-wrapper flex-1">
                             <Terminal size={18} className="input-icon" />
                             <input
                                 type="text"
@@ -331,11 +328,10 @@ const Diagnostics = () => {
                 {/* System Logs */}
                 <div className="glass-panel logs-panel">
                     <div className="logs-controls">
-                        <h3><FileText size={18} style={{ display: 'inline', marginRight: '8px' }} /> System Logs</h3>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <h3><FileText size={18} className="inline-icon" /> System Logs</h3>
+                        <div className="flex-center gap-sm">
                             <select
-                                className="form-select"
-                                style={{ padding: '4px 28px 4px 10px', fontSize: '0.82rem' }}
+                                className="form-select diag-log-select"
                                 value={logSource}
                                 onChange={(e) => setLogSource(e.target.value)}
                             >
@@ -362,14 +358,13 @@ const Diagnostics = () => {
                 </div>
 
                 {/* Scoped Packet Capture */}
-                <div className="glass-panel tool-panel" style={{ gridColumn: '1 / -1' }}>
-                    <div className="logs-controls" style={{ marginBottom: '12px' }}>
-                        <h3><Download size={18} style={{ display: 'inline', marginRight: '8px' }} /> Packet Capture (.pcap)</h3>
+                <div className="glass-panel tool-panel diag-full-span">
+                    <div className="logs-controls mb-4">
+                        <h3><Download size={18} className="inline-icon" /> Packet Capture (.pcap)</h3>
                     </div>
-                    <div className="diag-input-group" style={{ flexWrap: 'wrap', gap: '10px' }}>
+                    <div className="diag-input-group flex-wrap gap-sm">
                         <select
-                            className="form-select"
-                            style={{ maxWidth: '180px' }}
+                            className="form-select diag-pcap-iface"
                             value={pcapIface}
                             onChange={(e) => setPcapIface(e.target.value)}
                         >
@@ -385,8 +380,7 @@ const Diagnostics = () => {
                         </select>
                         <input
                             type="number"
-                            className="form-input"
-                            style={{ maxWidth: '140px' }}
+                            className="form-input diag-pcap-count"
                             min="1"
                             max="500"
                             value={pcapCount}
@@ -395,8 +389,7 @@ const Diagnostics = () => {
                         />
                         <input
                             type="text"
-                            className="form-input"
-                            style={{ flex: 1, minWidth: '220px' }}
+                            className="form-input diag-pcap-filter"
                             value={pcapFilter}
                             onChange={(e) => setPcapFilter(e.target.value)}
                             placeholder="Optional filter: tcp, udp, icmp, arp, port 53, or host 192.168.1.10"
@@ -407,7 +400,7 @@ const Diagnostics = () => {
                         </button>
                     </div>
                     {pcapStatus && (
-                        <div style={{ marginTop: '10px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                        <div className="mt-2 text-sm text-muted">
                             {pcapStatus}
                         </div>
                     )}

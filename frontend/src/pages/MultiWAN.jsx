@@ -1,9 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity, Save, RefreshCw, Power, CheckCircle } from 'lucide-react';
 import './MultiWAN.css';
-import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
+import { useConfirm, useNotify } from '../components/FeedbackContext';
+import { usePolling } from '../hooks/usePolling';
 
 const MultiWAN = () => {
+    const confirm = useConfirm();
+    const notify = useNotify();
     // We now expect { mode: "...", interfaces: [...] }
     const [config, setConfig] = useState({ mode: 'failover', interfaces: [] });
     const [loading, setLoading] = useState(true);
@@ -14,19 +18,18 @@ const MultiWAN = () => {
     const initialLoaded = useRef(false);
 
     useEffect(() => {
-        fetchInterfaces();
         fetchWanCandidates();
-        const interval = setInterval(fetchInterfaces, 5000);
-        return () => clearInterval(interval);
     }, []);
+
+    usePolling(() => fetchInterfaces(), 5000);
 
     const [wanCandidates, setWanCandidates] = useState([]);
 
     const fetchWanCandidates = async () => {
         try {
             const [ifaceRes, metaRes] = await Promise.all([
-                authFetch('/api/interfaces'),
-                authFetch('/api/interfaces/metadata')
+                authFetch(API_ENDPOINTS.INTERFACES),
+                authFetch(API_ENDPOINTS.INTERFACE_METADATA)
             ]);
 
             if (ifaceRes.ok && metaRes.ok) {
@@ -48,7 +51,7 @@ const MultiWAN = () => {
 
     const fetchInterfaces = async () => {
         try {
-            const res = await authFetch('/api/wan');
+            const res = await authFetch(API_ENDPOINTS.WAN);
             if (res.ok) {
                 const data = await res.json();
 
@@ -102,7 +105,7 @@ const MultiWAN = () => {
         setSaving(true);
         setSaveStatus(null);
         try {
-            const res = await authFetch('/api/wan', {
+            const res = await authFetch(API_ENDPOINTS.WAN, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(config)
@@ -114,7 +117,7 @@ const MultiWAN = () => {
                 setTimeout(() => setSaveStatus(null), 3000);
             } else {
                 setSaveStatus('error');
-                alert("Failed to save configuration");
+                notify(await readApiError(res, 'Failed to save configuration'), 'danger');
             }
         } catch (err) {
             console.error(err);
@@ -150,8 +153,8 @@ const MultiWAN = () => {
         setConfig({ ...config, interfaces: newIfaces });
     };
 
-    const removeInterface = (index) => {
-        if (!window.confirm("Remove this WAN configuration?")) return;
+    const removeInterface = async (index) => {
+        if (!(await confirm('Remove this WAN configuration?'))) return;
         const newIfaces = [...config.interfaces];
         newIfaces.splice(index, 1);
         setConfig({ ...config, interfaces: newIfaces });
@@ -181,10 +184,10 @@ const MultiWAN = () => {
             </div>
 
             {/* Mode Selection */}
-            <div className="glass-panel" style={{ marginBottom: '2rem', padding: '1.5rem' }}>
-                <h3 style={{ marginTop: 0, marginBottom: '1rem', fontSize: '1rem' }}>Operating Mode</h3>
-                <div style={{ display: 'flex', gap: '2rem' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+            <div className="glass-panel mb-6 p-6">
+                <h3 className="mb-4">Operating Mode</h3>
+                <div className="flex-center flex-wrap gap-md">
+                    <label className="checkbox-label">
                         <input
                             type="radio"
                             name="wanMode"
@@ -193,10 +196,10 @@ const MultiWAN = () => {
                         />
                         <div>
                             <strong>Failover (Active/Passive)</strong>
-                            <div className="text-muted" style={{ fontSize: '0.85rem' }}>Uses highest priority healthy link.</div>
+                            <div className="text-muted text-sm">Uses highest priority healthy link.</div>
                         </div>
                     </label>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                    <label className="checkbox-label">
                         <input
                             type="radio"
                             name="wanMode"
@@ -205,20 +208,20 @@ const MultiWAN = () => {
                         />
                         <div>
                             <strong>Load Balance (Active/Active)</strong>
-                            <div className="text-muted" style={{ fontSize: '0.85rem' }}>Distributes traffic across all healthy links (ECMP).</div>
+                            <div className="text-muted text-sm">Distributes traffic across all healthy links (ECMP).</div>
                         </div>
                     </label>
                 </div>
             </div>
 
             {loading && config.interfaces.length === 0 ? (
-                <div className="glass-panel" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+                <div className="glass-panel p-8 text-center text-muted">
                     Loading WAN configuration...
                 </div>
             ) : (
                 <div className="wan-list">
                     {config.interfaces.length === 0 && (
-                        <div className="glass-panel" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)', marginBottom: '1rem' }}>
+                        <div className="glass-panel p-8 text-center text-muted mb-4">
                             No WAN interfaces configured. Click <strong>+ Add WAN Interface</strong> to get started.
                         </div>
                     )}

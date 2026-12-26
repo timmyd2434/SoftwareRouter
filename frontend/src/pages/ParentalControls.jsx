@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldAlert, Plus, Trash2, Save, Clock, Users, X, Edit2, AlertTriangle } from 'lucide-react';
 import { authFetch, API_BASE_URL } from '../apiConfig';
+import { useConfirm } from '../components/FeedbackContext';
+import { usePolling } from '../hooks/usePolling';
 import './ParentalControls.css';
 
 const ParentalControls = () => {
+    const confirm = useConfirm();
     const [policies, setPolicies] = useState([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -17,12 +20,7 @@ const ParentalControls = () => {
 
     const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-    useEffect(() => {
-        fetchPolicies();
-        // Poll for active status every 30 seconds
-        const poll = setInterval(fetchPolicies, 30000);
-        return () => clearInterval(poll);
-    }, []);
+    usePolling(() => fetchPolicies(), 30000);
 
     useEffect(() => {
         const dialog = dialogRef.current;
@@ -94,8 +92,8 @@ const ParentalControls = () => {
         handleSaveConfig(updated);
     };
 
-    const deletePolicy = (id) => {
-        if (!window.confirm("Are you sure you want to delete this policy?")) return;
+    const deletePolicy = async (id) => {
+        if (!(await confirm('Are you sure you want to delete this policy?'))) return;
         const updated = policies.filter(p => p.id !== id);
         handleSaveConfig(updated);
     };
@@ -196,7 +194,7 @@ const ParentalControls = () => {
                     <div className="loading-state">Loading policies...</div>
                 ) : policies.length === 0 ? (
                     <div className="empty-state">
-                        <Users size={48} className="text-muted" style={{ opacity: 0.5, marginBottom: '1rem' }} />
+                        <Users size={48} className="text-muted opacity-50 mb-4" />
                         <h3>No Policies Found</h3>
                         <p>Create a policy to manage access for your kids' devices.</p>
                         <button type="button" className="btn btn-primary mt" onClick={openCreateModal}>

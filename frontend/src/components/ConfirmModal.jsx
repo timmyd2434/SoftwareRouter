@@ -1,5 +1,5 @@
 import React from 'react';
-import './ConfirmModal.css';
+import Modal from './Modal';
 
 const ConfirmModal = ({
     isOpen,
@@ -11,32 +11,36 @@ const ConfirmModal = ({
     cancelText = 'Cancel',
     danger = false
 }) => {
-    if (!isOpen) return null;
-
     return (
-        <div className="modal-overlay" onClick={onCancel}>
-            <div className="modal-content modal-sm" onClick={(e) => e.stopPropagation()}>
-                <div className="modal-header">
-                    <h3>{title}</h3>
-                    <button type="button" className="modal-close" onClick={onCancel} aria-label="Close">&times;</button>
-                </div>
-                <div className="modal-body">
-                    <p>{message}</p>
-                </div>
-                <div className="modal-footer">
-                    <button type="button" className="btn btn-secondary" onClick={onCancel}>
-                        {cancelText}
-                    </button>
-                    <button
-                        type="button"
-                        className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`}
-                        onClick={onConfirm}
-                    >
-                        {confirmText}
-                    </button>
-                </div>
+        <Modal
+            isOpen={isOpen}
+            onClose={onCancel}
+            title={title}
+            size="sm"
+            closedBy="any"
+        >
+            <div className="modal-body">
+                <p>{message}</p>
             </div>
-        </div>
+            <div className="modal-footer">
+                <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={onCancel}
+                    autoFocus={danger}
+                >
+                    {cancelText}
+                </button>
+                <button
+                    type="button"
+                    className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`}
+                    onClick={onConfirm}
+                    autoFocus={!danger}
+                >
+                    {confirmText}
+                </button>
+            </div>
+        </Modal>
     );
 };
 

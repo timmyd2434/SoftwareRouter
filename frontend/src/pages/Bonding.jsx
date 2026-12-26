@@ -1,14 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { authFetch, API_ENDPOINTS } from '../apiConfig';
+import { authFetch, API_ENDPOINTS, readApiError } from '../apiConfig';
+import { useConfirm, useNotify } from '../components/FeedbackContext';
+import Modal from '../components/Modal';
 import {
     Plus, Trash2, Link as LinkIcon, Activity, Settings,
-    AlertCircle, CheckCircle, MinusCircle
+    AlertCircle, MinusCircle
 } from 'lucide-react';
 import './Bonding.css';
 
 const Bonding = () => {
     const navigate = useNavigate();
+    const confirm = useConfirm();
+    const notify = useNotify();
     const [bonds, setBonds] = useState([]);
     const [interfaces, setInterfaces] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -59,7 +63,7 @@ const Bonding = () => {
         e.preventDefault();
 
         if (selectedMembers.length === 0) {
-            alert('Please select at least one member interface');
+            notify('Please select at least one member interface', 'warning');
             return;
         }
 
@@ -70,44 +74,44 @@ const Bonding = () => {
                     name: newBondName,
                     members: selectedMembers,
                     mode: newBondMode,
-                    miimon: parseInt(miimon)
+                    miimon: parseInt(miimon, 10)
                 })
             });
 
             if (!response.ok) {
-                const errorData = await response.text();
-                throw new Error(errorData);
+                throw new Error(await readApiError(response, 'Failed to create bond'));
             }
 
             setShowCreateModal(false);
             resetForm();
             fetchData();
+            notify(`Created bond ${newBondName}`, 'success');
         } catch (err) {
-            alert('Error creating bond: ' + err.message);
+            notify('Error creating bond: ' + err.message, 'danger');
         }
     };
 
     const handleDeleteBond = async (bondName) => {
-        if (!confirm(`Are you sure you want to delete ${bondName}?`)) return;
+        if (!(await confirm(`Are you sure you want to delete ${bondName}?`))) return;
 
         try {
-            const response = await authFetch(`${API_ENDPOINTS.BONDS}?name=${bondName}`, {
+            const response = await authFetch(`${API_ENDPOINTS.BONDS}?name=${encodeURIComponent(bondName)}`, {
                 method: 'DELETE'
             });
 
             if (!response.ok) {
-                const errorData = await response.text();
-                throw new Error(errorData);
+                throw new Error(await readApiError(response, 'Failed to delete bond'));
             }
 
             fetchData();
+            notify(`Deleted bond ${bondName}`, 'success');
         } catch (err) {
-            alert('Error deleting bond: ' + err.message);
+            notify('Error deleting bond: ' + err.message, 'danger');
         }
     };
 
     const handleRemoveMember = async (bondName, member) => {
-        if (!confirm(`Remove ${member} from ${bondName}?`)) return;
+        if (!(await confirm(`Remove ${member} from ${bondName}?`))) return;
 
         try {
             const response = await authFetch(API_ENDPOINTS.BOND_MEMBER, {
@@ -119,13 +123,13 @@ const Bonding = () => {
             });
 
             if (!response.ok) {
-                const errorData = await response.text();
-                throw new Error(errorData);
+                throw new Error(await readApiError(response, 'Failed to remove member'));
             }
 
             fetchData();
+            notify(`Removed ${member} from ${bondName}`, 'success');
         } catch (err) {
-            alert('Error removing member: ' + err.message);
+            notify('Error removing member: ' + err.message, 'danger');
         }
     };
 
@@ -235,7 +239,7 @@ const Bonding = () => {
                                             </span>
                                         </div>
 
-                                        <div className="detail-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '0.5rem' }}>
+                                        <div className="detail-row flex-col-start gap-sm">
                                             <span className="label">Member Interfaces ({bond.members.length})</span>
                                             <div className="member-list">
                                                 {bond.memberState && bond.memberState.map(member => (
@@ -291,15 +295,12 @@ const Bonding = () => {
             )}
 
             {/* Create Bond Modal */}
-            {showCreateModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content">
-                        <div className="modal-header">
-                            <h3>Create Link Bond</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowCreateModal(false)} aria-label="Close">
-                                <MinusCircle size={20} style={{ transform: 'rotate(45deg)' }} />
-                            </button>
-                        </div>
+            <Modal
+                isOpen={showCreateModal}
+                onClose={() => setShowCreateModal(false)}
+                title="Create Link Bond"
+                closedBy="closerequest"
+            >
                         <form className="modal-form" onSubmit={handleCreateBond}>
                             <div className="modal-body">
                                 <div className="form-group">
@@ -362,13 +363,13 @@ const Bonding = () => {
                                                     onChange={() => { }} // Handled by onClick parent
                                                 />
                                                 <span className="monospace">{iface.name}</span>
-                                                <span className="text-muted" style={{ marginLeft: 'auto', fontSize: '0.85rem' }}>
+                                                <span className="text-muted text-sm ml-auto">
                                                     {iface.mac}
                                                 </span>
                                             </div>
                                         ))}
                                     </div>
-                                    <span className="form-hint" style={{ color: 'var(--warning-text)' }}>
+                                    <span className="form-hint text-warning">
                                         Warning: Selected interfaces will be disconnected momentarily.
                                     </span>
                                 </div>
@@ -382,9 +383,7 @@ const Bonding = () => {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Modal>
         </div>
     );
 };

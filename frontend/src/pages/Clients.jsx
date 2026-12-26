@@ -1,9 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { Smartphone, Monitor, Printer, Server, Laptop, Network, Search, LayoutGrid, List as ListIcon, Shield, Anchor, Trash2, RefreshCw, X, Save } from 'lucide-react';
+import React, { useState } from 'react';
+import { Smartphone, Monitor, Printer, Server, Laptop, Network, Search, LayoutGrid, List as ListIcon, Shield, Anchor, Trash2, RefreshCw, Save } from 'lucide-react';
 import './Clients.css';
-import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
+import { useConfirm, useNotify } from '../components/FeedbackContext';
+import { usePolling } from '../hooks/usePolling';
+import Modal from '../components/Modal';
 
 const Clients = () => {
+    const confirm = useConfirm();
+    const notify = useNotify();
     const [clients, setClients] = useState([]);
     const [loading, setLoading] = useState(true);
     const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'list'
@@ -36,11 +41,7 @@ const Clients = () => {
             });
     };
 
-    useEffect(() => {
-        fetchClients(); // eslint-disable-line react-hooks/set-state-in-effect
-        const interval = setInterval(fetchClients, 30000); // Auto refresh every 30s
-        return () => clearInterval(interval);
-    }, []);
+    usePolling(fetchClients, 30000);
 
     const handleMakeStatic = (client) => {
         setStaticForm({
@@ -55,36 +56,39 @@ const Clients = () => {
         try {
             const res = await authFetch(API_ENDPOINTS.DHCP_STATIC, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(staticForm)
             });
 
             if (res.ok) {
                 setShowStaticModal(false);
                 fetchClients(); // Refresh list to show change
+                notify('Static DHCP reservation saved', 'success');
             } else {
-                alert("Failed to save static lease.");
+                notify(await readApiError(res, 'Failed to save static lease.'), 'danger');
             }
         } catch (err) {
             console.error(err);
+            notify('Network error saving static lease.', 'danger');
         }
     };
 
     const handleRemoveStatic = async (mac) => {
-        if (!confirm("Are you sure you want to remove this static reservation? The device may get a different IP next time.")) return;
+        if (!(await confirm('Are you sure you want to remove this static reservation? The device may get a different IP next time.'))) return;
 
         try {
-            const res = await authFetch(`${API_ENDPOINTS.DHCP_STATIC}?mac=${mac}`, {
+            const res = await authFetch(`${API_ENDPOINTS.DHCP_STATIC}?mac=${encodeURIComponent(mac)}`, {
                 method: 'DELETE'
             });
 
             if (res.ok) {
                 fetchClients();
+                notify('Static DHCP reservation removed', 'success');
             } else {
-                alert("Failed to remove static lease.");
+                notify(await readApiError(res, 'Failed to remove static lease.'), 'danger');
             }
         } catch (err) {
             console.error(err);
+            notify('Network error removing static lease.', 'danger');
         }
     };
 
@@ -119,17 +123,17 @@ const Clients = () => {
 
     const handleSaveMeta = async () => {
         try {
-            const res = await authFetch('/api/devices/meta', {
+            const res = await authFetch(API_ENDPOINTS.DEVICES_META, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(metaForm)
             });
 
             if (res.ok) {
                 setShowMetaModal(false);
                 fetchClients();
+                notify('Device details saved', 'success');
             } else {
-                alert("Failed to save device details.");
+                notify(await readApiError(res, 'Failed to save device details.'), 'danger');
             }
         } catch (err) {
             console.error(err);
@@ -193,7 +197,7 @@ const Clients = () => {
                                     </div>
                                     <div className={`client-status-indicator`} title={client.is_active ? "Online" : "Offline"}></div>
                                 </div>
-                                <div className="client-info" onClick={() => handleEditMeta(client)} style={{ cursor: 'pointer' }} title="Click to edit device details">
+                                <div className="client-info cursor-pointer" onClick={() => handleEditMeta(client)} title="Click to edit device details">
                                     <h3>{client.device_name || client.hostname || "Unknown Device"}</h3>
                                     <div className="client-ip">{client.ip}</div>
                                 </div>
@@ -204,7 +208,7 @@ const Clients = () => {
                                     </div>
                                     <div className="detail-row">
                                         <span className="label">Vendor</span>
-                                        <span className="value" style={{ fontSize: '0.75rem', maxWidth: '120px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={client.vendor}>
+                                        <span className="value text-xs truncate client-vendor-grid" title={client.vendor}>
                                             {client.vendor || 'Unknown'}
                                         </span>
                                     </div>
@@ -252,13 +256,13 @@ const Clients = () => {
                                         <td>
                                             <div className={`status-dot ${client.is_active ? 'active' : ''}`}></div>
                                         </td>
-                                        <td onClick={() => handleEditMeta(client)} style={{ cursor: 'pointer', color: 'var(--primary-text)' }} title="Edit device details">
+                                        <td onClick={() => handleEditMeta(client)} className="cursor-pointer text-primary" title="Edit device details">
                                             {client.device_name || client.hostname || "Unknown"}
                                         </td>
                                         <td>{client.ip}</td>
                                         <td>{client.mac}</td>
                                         <td>
-                                            <span className="value" style={{ fontSize: '0.85rem', display: 'block', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={client.vendor}>
+                                            <span className="value text-sm truncate client-vendor-list" title={client.vendor}>
                                                 {client.vendor || 'Unknown'}
                                             </span>
                                         </td>
@@ -287,15 +291,13 @@ const Clients = () => {
                 </div>
             )}
 
-            {showStaticModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content modal-sm">
-                        <div className="modal-header">
-                            <h3>Static DHCP Reservation</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowStaticModal(false)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
+            <Modal
+                isOpen={showStaticModal}
+                onClose={() => setShowStaticModal(false)}
+                title="Static DHCP Reservation"
+                size="sm"
+                closedBy="closerequest"
+            >
                         <div className="modal-body">
                             <div className="form-group">
                                 <label>Hostname</label>
@@ -335,19 +337,15 @@ const Clients = () => {
                                 <Save size={16} /> Save Reservation
                             </button>
                         </div>
-                    </div>
-                </div>
-            )}
+            </Modal>
 
-            {showMetaModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content modal-sm">
-                        <div className="modal-header">
-                            <h3>Edit Device Details</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowMetaModal(false)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
+            <Modal
+                isOpen={showMetaModal}
+                onClose={() => setShowMetaModal(false)}
+                title="Edit Device Details"
+                size="sm"
+                closedBy="closerequest"
+            >
                         <div className="modal-body">
                             <div className="form-group">
                                 <label>Custom Name</label>
@@ -386,9 +384,7 @@ const Clients = () => {
                                 <Save size={16} /> Save Changes
                             </button>
                         </div>
-                    </div>
-                </div>
-            )}
+            </Modal>
         </div>
     );
 };

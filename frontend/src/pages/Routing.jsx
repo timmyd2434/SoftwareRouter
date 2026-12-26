@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Route, Plus, RefreshCw, X, Trash2, ArrowRight } from 'lucide-react';
+import { Route, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import './Routing.css';
-import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
+import { useConfirm, useNotify } from '../components/FeedbackContext';
+import Modal from '../components/Modal';
 
 const Routing = () => {
+    const confirm = useConfirm();
+    const notify = useNotify();
     const [routes, setRoutes] = useState([]);
     const [loading, setLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
@@ -18,7 +22,7 @@ const Routing = () => {
     const fetchRoutes = async () => {
         setLoading(true);
         try {
-            const res = await authFetch(API_ENDPOINTS.ROUTES || '/api/routes');
+            const res = await authFetch(API_ENDPOINTS.ROUTES);
             if (res.ok) {
                 const data = await res.json();
                 setRoutes(data || []);
@@ -36,13 +40,12 @@ const Routing = () => {
 
     const handleSubmit = async () => {
         try {
-            const res = await authFetch(API_ENDPOINTS.ROUTES || '/api/routes', {
+            const res = await authFetch(API_ENDPOINTS.ROUTES, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     destination: newRoute.destination,
                     gateway: newRoute.gateway,
-                    metric: parseInt(newRoute.metric),
+                    metric: parseInt(newRoute.metric, 10) || 0,
                     comment: newRoute.comment
                 })
             });
@@ -51,25 +54,31 @@ const Routing = () => {
                 setShowModal(false);
                 setNewRoute({ destination: '', gateway: '', metric: 0, comment: '' });
                 fetchRoutes();
+                notify('Static route added', 'success');
             } else {
-                alert("Failed to add route");
+                notify(await readApiError(res, 'Failed to add route'), 'danger');
             }
         } catch (err) {
             console.error(err);
+            notify('Network error adding route', 'danger');
         }
     };
 
     const handleDelete = async (id) => {
-        if (!window.confirm("Delete this route?")) return;
+        if (!(await confirm('Delete this route?'))) return;
         try {
-            const res = await authFetch(`${API_ENDPOINTS.ROUTES || '/api/routes'}?id=${id}`, {
+            const res = await authFetch(`${API_ENDPOINTS.ROUTES}?id=${encodeURIComponent(id)}`, {
                 method: 'DELETE'
             });
             if (res.ok) {
                 fetchRoutes();
+                notify('Static route deleted', 'success');
+            } else {
+                notify(await readApiError(res, 'Failed to delete route'), 'danger');
             }
         } catch (err) {
             console.error(err);
+            notify('Network error deleting route', 'danger');
         }
     };
 
@@ -102,7 +111,7 @@ const Routing = () => {
                             <th>Gateway</th>
                             <th>Metric</th>
                             <th>Comment</th>
-                            <th style={{ width: '60px' }}></th>
+                            <th className="routing-actions-col"></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -129,15 +138,12 @@ const Routing = () => {
                 </table>
             </div>
 
-            {showModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content">
-                        <div className="modal-header">
-                            <h3>Add Static Route</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowModal(false)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
+            <Modal
+                isOpen={showModal}
+                onClose={() => setShowModal(false)}
+                title="Add Static Route"
+                closedBy="closerequest"
+            >
                         <div className="modal-body">
                             <div className="form-group">
                                 <label>Destination Network (CIDR)</label>
@@ -183,9 +189,7 @@ const Routing = () => {
                             <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
                             <button type="button" className="btn btn-primary" onClick={handleSubmit}>Add Route</button>
                         </div>
-                    </div>
-                </div>
-            )}
+            </Modal>
         </div>
     );
 };

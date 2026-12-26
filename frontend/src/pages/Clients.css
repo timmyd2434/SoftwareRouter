@@ -153,4 +153,13 @@
         background-color: var(--success);
         box-shadow: 0 0 6px var(--success);
     }
+
+    .client-vendor-grid {
+        max-width: 120px;
+    }
+
+    .client-vendor-list {
+        display: block;
+        max-width: 150px;
+    }
 }

@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Activity, ArrowDown, ArrowUp, RefreshCw, Monitor, Search } from 'lucide-react';
-import { authFetch, API_BASE_URL } from '../apiConfig';
+import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { usePolling } from '../hooks/usePolling';
+import { formatBytes, formatRate } from '../utils/format';
 import './DeviceTraffic.css';
 
 const DeviceTraffic = () => {
@@ -10,15 +12,9 @@ const DeviceTraffic = () => {
     const [sortBy, setSortBy] = useState('total_today');
     const [sortDesc, setSortDesc] = useState(true);
 
-    useEffect(() => {
-        fetchDevices();
-        const interval = setInterval(fetchDevices, 10000);
-        return () => clearInterval(interval);
-    }, []);
-
     const fetchDevices = async () => {
         try {
-            const res = await authFetch(`${API_BASE_URL}/api/traffic/devices`);
+            const res = await authFetch(API_ENDPOINTS.TRAFFIC_DEVICES);
             if (res.ok) {
                 const data = await res.json();
                 setDevices(data || []);
@@ -30,23 +26,7 @@ const DeviceTraffic = () => {
         }
     };
 
-    const formatBytes = (bytes) => {
-        if (!bytes || bytes === 0) return '0 B';
-        const k = 1024;
-        const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-        const i = Math.floor(Math.log(bytes) / Math.log(k));
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-    };
-
-    const formatRate = (bytesPerSec) => {
-        // Convert to bits per second
-        const bps = bytesPerSec * 8;
-        if (!bps || bps === 0) return '0 bps';
-        const k = 1000;
-        const sizes = ['bps', 'Kbps', 'Mbps', 'Gbps'];
-        const i = Math.floor(Math.log(bps) / Math.log(k));
-        return parseFloat((bps / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-    };
+    usePolling(fetchDevices, 10000);
 
     const handleSort = (field) => {
         if (sortBy === field) {

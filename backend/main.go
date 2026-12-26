@@ -150,119 +150,6 @@ var (
 	configPath = "/etc/softrouter/config.json"
 )
 
-// wgBlanketMasqueradePostUp is the rule older versions wrote into wg0.conf. It has no
-// interface match, so it masqueraded every packet leaving the router, including
-// LAN-to-LAN and VLAN traffic, which hid real client addresses from servers.
-const wgBlanketMasqueradePostUp = "PostUp = nft add rule inet wg-filter postrouting masquerade"
-
-// wgScopedMasqueradePostUp only masquerades traffic that arrived from wg0 and is
-// leaving through another interface. Internet-bound traffic is also masqueraded by
-// the main firewall's WAN rules, so this only matters for peers reaching other networks.
-const wgScopedMasqueradePostUp = `PostUp = nft add rule inet wg-filter postrouting iifname "wg0" oifname != "wg0" masquerade`
-
-// wireGuardBaseConf returns a fresh server config for the given private key.
-func wireGuardBaseConf(privKey string) string {
-	return "[Interface]\n" +
-		"PrivateKey = " + privKey + "\n" +
-		"Address = 10.8.0.1/24\n" +
-		"ListenPort = 51820\n" +
-		"PostUp = nft add table inet wg-filter\n" +
-		"PostUp = nft add chain inet wg-filter postrouting '{ type nat hook postrouting priority 100; policy accept; }'\n" +
-		wgScopedMasqueradePostUp + "\n" +
-		"PostDown = nft delete table inet wg-filter\n"
-}
-
-// scopeWireGuardMasquerade replaces the legacy unscoped masquerade line in an existing
-// wg0.conf and leaves everything else (peers, hand edits) untouched.
-func scopeWireGuardMasquerade(conf string) (string, bool) {
-	lines := strings.Split(conf, "\n")
-	changed := false
-	for i, line := range lines {
-		if strings.TrimSpace(line) == wgBlanketMasqueradePostUp {
-			lines[i] = wgScopedMasqueradePostUp
-			changed = true
-		}
-	}
-	if !changed {
-		return conf, false
-	}
-	return strings.Join(lines, "\n"), true
-}
-
-func initWireGuard() {
-	configDir := "/etc/softrouter"
-	wgDir := "/etc/wireguard"
-	os.MkdirAll(configDir, 0750)
-	_ = mkdirManagedDir(wgDir, 0700)
-
-	privPath := filepath.Join(configDir, "vpn_server_private.key")
-	pubPath := filepath.Join(configDir, "vpn_server_public.key")
-	confPath := filepath.Join(wgDir, "wg0.conf")
-
-	if _, err := os.Stat(privPath); os.IsNotExist(err) {
-		fmt.Println("Initializing WireGuard Server Keys...")
-		privKey, err := runPrivilegedOutput("wg", "genkey")
-		if err != nil {
-			log.Printf("[WARN] WireGuard key generation failed (is wireguard-tools installed?): %v", err)
-			return
-		}
-		if len(strings.TrimSpace(string(privKey))) == 0 {
-			log.Printf("[WARN] WireGuard generated empty private key")
-			return
-		}
-		if err := os.WriteFile(privPath, privKey, 0600); err != nil {
-			log.Printf("[ERROR] Failed to write WireGuard private key: %v", err)
-			return
-		}
-
-		pubKey, err := deriveWireGuardPublicKey(privKey)
-		if err != nil {
-			log.Printf("[ERROR] WireGuard public key derivation failed: %v", err)
-			return
-		}
-		if err := os.WriteFile(pubPath, pubKey, 0600); err != nil {
-			log.Printf("[ERROR] Failed to write WireGuard public key: %v", err)
-			return
-		}
-	}
-
-	needConfig := false
-	if exists, existsErr := managedPathExists(confPath); existsErr != nil {
-		log.Printf("[ERROR] cannot check %s: %v", confPath, existsErr)
-	} else if !exists {
-		needConfig = true
-	} else if confData, err := readManagedFile(confPath); err == nil {
-		if strings.Contains(string(confData), "postrouting { type nat") {
-			log.Println("[INFO] WireGuard wg0.conf contains unquoted PostUp syntax. Updating...")
-			needConfig = true
-		} else if fixed, changed := scopeWireGuardMasquerade(string(confData)); changed {
-			// Older versions wrote a masquerade rule with no interface match, which
-			// rewrote the source address of ALL forwarded traffic (LAN, VLANs, ...).
-			if err := writeRootConfigAtomic(confPath, []byte(fixed), 0600); err != nil {
-				log.Printf("[ERROR] Failed to scope WireGuard masquerade rule: %v", err)
-			} else {
-				log.Println("[INFO] Scoped the WireGuard masquerade rule in wg0.conf to wg0 traffic; restart wg-quick@wg0 to apply it")
-			}
-		}
-	}
-
-	if needConfig {
-		fmt.Println("Initializing WireGuard Base Config...")
-		// #nosec G304 G703: path is validated or constructed from safe internal sources
-		privData, err := os.ReadFile(privPath)
-		if err != nil {
-			log.Printf("[ERROR] Failed to read WireGuard private key for config: %v", err)
-			return
-		}
-		baseConf := wireGuardBaseConf(strings.TrimSpace(string(privData)))
-		// #nosec G304 G703: path is validated or constructed from safe internal sources
-		if err := writeRootConfig(confPath, []byte(baseConf), 0600); err != nil {
-			log.Printf("[ERROR] Failed to write WireGuard config: %v", err)
-			return
-		}
-	}
-}
-
 type UpdateCredsRequest struct {
 	CurrentPassword string `json:"currentPassword"`
 	NewUsername     string `json:"newUsername"`
@@ -396,253 +283,11 @@ func isValidClientName(name string) bool {
 	return true
 }
 
-// writeJSON safely encodes data as JSON to the response writer with error handling
-func writeJSON(w http.ResponseWriter, data interface{}) {
-	if err := json.NewEncoder(w).Encode(data); err != nil {
-		log.Printf("ERROR: Failed to encode JSON response: %v", err)
-		// Don't write error to client if headers already sent
-	}
-}
-
 // safeClose safely closes a file and logs any errors
 func safeClose(f *os.File, context string) {
 	if err := f.Close(); err != nil {
 		log.Printf("WARNING: Failed to close file (%s): %v", context, err)
 	}
-}
-
-// hostHeaderAllowed implements the Host allowlist (P2-3). IP literals and
-// localhost are always accepted (not DNS-rebindable); hostnames must be listed
-// in config.allowed_hosts. If no allowlist is configured, behaviour is unchanged.
-func hostHeaderAllowed(hostport string) bool {
-	configLock.RLock()
-	allowedHosts := config.AllowedHosts
-	configLock.RUnlock()
-	if len(allowedHosts) == 0 {
-		return true
-	}
-	host := hostport
-	if h, _, err := net.SplitHostPort(hostport); err == nil {
-		host = h
-	}
-	host = strings.Trim(host, "[]")
-	if net.ParseIP(host) != nil || strings.EqualFold(host, "localhost") {
-		return true
-	}
-	for _, a := range allowedHosts {
-		if strings.EqualFold(a, host) {
-			return true
-		}
-	}
-	return false
-}
-
-// securityHeadersMiddleware sets every security header in one place and
-// enforces the Host allowlist. It must wrap the CORS middleware.
-func securityHeadersMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !hostHeaderAllowed(r.Host) {
-			log.Printf("SECURITY: Rejected request with unrecognised Host %q from %s", r.Host, r.RemoteAddr)
-			http.Error(w, "Misdirected request", http.StatusMisdirectedRequest)
-			return
-		}
-		h := w.Header()
-		h.Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("X-XSS-Protection", "0") // legacy auditor is itself an attack surface; rely on CSP
-		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
-		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		h.Set("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
-		if strings.HasPrefix(r.URL.Path, "/api/") {
-			h.Set("Cache-Control", "no-store")
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-// expensiveOpsMiddleware rate-limits costly endpoints per client IP and allows
-// only one such operation to run at a time (global semaphore).
-var expensiveSem = make(chan struct{}, 1)
-
-func expensiveOpsMiddleware(next http.Handler) http.Handler {
-	opLimiter := NewRateLimiter()    // 5 per 10 min
-	backupLimiter := NewRateLimiter() // 2 per 10 min
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			next.ServeHTTP(w, r)
-			return
-		}
-		ip := getClientIP(r)
-		switch r.URL.Path {
-		case "/api/backup/create":
-			if !backupLimiter.Allow(ip, 2, 10*time.Minute) {
-				http.Error(w, "Too many backup requests. Try again later.", http.StatusTooManyRequests)
-				return
-			}
-		case "/api/backup/restore", "/api/backup/restore-local", "/api/system/update/apply", "/api/diagnostics/speedtest":
-			if !opLimiter.Allow(ip, 5, 10*time.Minute) {
-				http.Error(w, "Too many requests. Try again later.", http.StatusTooManyRequests)
-				return
-			}
-			select {
-			case expensiveSem <- struct{}{}:
-				defer func() { <-expensiveSem }()
-			default:
-				http.Error(w, "Another maintenance operation is already running", http.StatusTooManyRequests)
-				return
-			}
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-func enableCORS(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Get allowed origins from config
-		configLock.RLock()
-		allowedOrigins := config.CORS.AllowedOrigins
-		configLock.RUnlock()
-
-		// Default to empty (same-origin only) in production, but localhost:5173 in testing/dev
-		if len(allowedOrigins) == 0 {
-			if isTesting || os.Getenv("ENV") == "development" {
-				allowedOrigins = []string{"http://localhost:5173"}
-			} else {
-				allowedOrigins = []string{}
-			}
-		}
-
-		origin := r.Header.Get("Origin")
-		allowed := false
-
-		if origin != "" {
-			// Check if same-origin (matches Host)
-			scheme := "http"
-			if r.TLS != nil {
-				scheme = "https"
-			}
-			sameOrigin := fmt.Sprintf("%s://%s", scheme, r.Host)
-			if origin == sameOrigin && hostHeaderAllowed(r.Host) {
-				allowed = true
-			}
-
-			// Check allowed origins config
-			if !allowed {
-				for _, allowedOrigin := range allowedOrigins {
-					if origin == allowedOrigin {
-						allowed = true
-						break
-					}
-				}
-			}
-
-			if allowed {
-				w.Header().Set("Access-Control-Allow-Origin", origin)
-				w.Header().Set("Access-Control-Allow-Credentials", "true")
-				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS, PUT, DELETE")
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-CSRF-Token")
-			} else {
-				log.Printf("SECURITY: Blocked CORS request from unauthorized origin: %s", origin)
-			}
-		}
-
-		// NOTE: security headers (CSP, HSTS, ...) are set in exactly one place:
-		// securityHeadersMiddleware, so nothing here can overwrite them.
-		w.Header().Add("Vary", "Origin")
-
-		if r.Method == "OPTIONS" {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-// maxBodyMiddleware wraps all request bodies with http.MaxBytesReader to prevent
-// memory exhaustion attacks (Go's equivalent of buffer overflow protection).
-// SECURITY: This is a defense-in-depth measure — individual endpoints with
-// multipart forms already have their own ParseMultipartForm limits.
-func maxBodyMiddleware(next http.Handler, maxBytes int64) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Skip body limit for multipart uploads (they have their own limits)
-		contentType := r.Header.Get("Content-Type")
-		if r.Body != nil && !strings.HasPrefix(contentType, "multipart/") {
-			r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-// --- Audit Helpers ---
-
-// getClientIP extracts the client IP address from the request
-func getClientIP(r *http.Request) string {
-	configLock.RLock()
-	trust := config.TrustProxies
-	trustedProxies := config.TrustedProxies
-	configLock.RUnlock()
-
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-
-	if trust {
-		isTrusted := false
-		for _, proxy := range trustedProxies {
-			if proxy == ip {
-				isTrusted = true
-				break
-			}
-			if _, subnet, err := net.ParseCIDR(proxy); err == nil {
-				parsedIP := net.ParseIP(ip)
-				if parsedIP != nil && subnet.Contains(parsedIP) {
-					isTrusted = true
-					break
-				}
-			}
-		}
-
-		// Also default to trust loopback proxies
-		if ip == "127.0.0.1" || ip == "::1" {
-			isTrusted = true
-		}
-
-		if isTrusted {
-			// Check X-Forwarded-For header first (if behind proxy)
-			if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-				ips := strings.Split(xff, ",")
-				for i := len(ips) - 1; i >= 0; i-- {
-					candidate := strings.TrimSpace(ips[i])
-					cTrusted := false
-					for _, proxy := range trustedProxies {
-						if proxy == candidate {
-							cTrusted = true
-							break
-						}
-						if _, subnet, err := net.ParseCIDR(proxy); err == nil {
-							if parsedIP := net.ParseIP(candidate); parsedIP != nil && subnet.Contains(parsedIP) {
-								cTrusted = true
-								break
-							}
-						}
-					}
-					if candidate == "127.0.0.1" || candidate == "::1" {
-						cTrusted = true
-					}
-					if !cTrusted {
-						return candidate
-					}
-				}
-				return strings.TrimSpace(ips[0])
-			}
-
-			// Check X-Real-IP header
-			if xri := r.Header.Get("X-Real-IP"); xri != "" {
-				return xri
-			}
-		}
-	}
-
-	return ip
 }
 
 // --- Handlers ---
@@ -668,110 +313,6 @@ type IPConfigRequest struct {
 type InterfaceStateRequest struct {
 	InterfaceName string `json:"interfaceName"`
 	State         string `json:"state"` // "up" or "down"
-}
-
-
-
-// loadSystemConfig loads configuration from file or uses defaults
-func loadSystemConfig() {
-	configLock.Lock()
-	defer configLock.Unlock()
-
-	// Create config directory if it doesn't exist
-	os.MkdirAll(filepath.Dir(configPath), 0750)
-
-	// Try to read existing config file
-	data, err := os.ReadFile(configPath)
-	if err != nil {
-		// File doesn't exist, use defaults
-		config = Config{
-			ProtectedSubnet: "10.0.0.0/24",
-			WebAccess: WebAccessConfig{
-				AllowWAN:     false,
-				WANPortHTTP:  980,
-				WANPortHTTPS: 9443,
-			},
-			FirewallEnabled: true,
-			AllowWANSSH:     true,
-			AllowWANDNS:     true,
-			TLS: TLSConfig{
-				Enabled:  true,
-				CertFile: tlsCertPath,
-				KeyFile:  tlsKeyPath,
-				Port:     ":443",
-			},
-			AdGuard: AdGuardConfig{
-				URL:      getEnvOrDefault("AGH_URL", "http://localhost:3000"),
-				Username: os.Getenv("AGH_USERNAME"),
-				Password: os.Getenv("AGH_PASSWORD"),
-			},
-		}
-		// Fresh install: open the time-boxed provisioning window
-		startProvisioningWindowLocked()
-		saveConfigLocked()
-		return
-	}
-
-	// Parse existing config
-	if err := json.Unmarshal(data, &config); err != nil {
-		fmt.Printf("Error parsing config file: %v. Using defaults.\n", err)
-	}
-
-	// Upgrade Logic: If WebAccess ports are uninitialized, set defaults
-	if config.WebAccess.WANPortHTTP == 0 {
-		config.WebAccess.WANPortHTTP = 980
-	}
-	if config.WebAccess.WANPortHTTPS == 0 {
-		config.WebAccess.WANPortHTTPS = 9443
-	}
-
-	// Upgrade Logic: If TLS is uninitialized, enable it with defaults
-	if !config.TLS.Enabled && config.TLS.CertFile == "" {
-		config.TLS.Enabled = true
-		config.TLS.CertFile = tlsCertPath
-		config.TLS.KeyFile = tlsKeyPath
-		config.TLS.Port = ":443"
-		saveConfigLocked()
-		log.Println("Config upgrade: TLS enabled with default self-signed certificate paths")
-	}
-
-	// Environment variables override config file
-	if url := os.Getenv("AGH_URL"); url != "" {
-		config.AdGuard.URL = url
-	}
-	if username := os.Getenv("AGH_USERNAME"); username != "" {
-		config.AdGuard.Username = username
-	}
-	if password := os.Getenv("AGH_PASSWORD"); password != "" {
-		config.AdGuard.Password = password
-	}
-}
-
-func getEnvOrDefault(key, defaultValue string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return defaultValue
-}
-
-func saveConfigLocked() error {
-	data, err := json.MarshalIndent(config, "", "  ")
-	if err != nil {
-		return fmt.Errorf("failed to marshal config: %w", err)
-	}
-
-	if err := os.WriteFile(configPath, data, 0600); err != nil {
-		return fmt.Errorf("failed to write config file: %w", err)
-	}
-
-	return nil
-}
-
-func maskPassword(password string) string {
-	if password == "" {
-		return ""
-	}
-	return "****"
 }
 
 
@@ -856,8 +397,7 @@ func main() {
 	// CSRF Token Endpoint  (authenticated)
 	mux.HandleFunc("GET /api/csrf-token", authMiddleware(func(w http.ResponseWriter, r *http.Request) {
 		token := generateCSRFToken()
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"token": token})
+		writeJSON(w, map[string]string{"token": token})
 	}))
 
 	// Protected Endpoints
@@ -874,8 +414,7 @@ func main() {
 		// This endpoint doesn't require auth - it's checked before login
 		needsSetup := isFirstBoot() && needsWANConfiguration()
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]bool{
+		writeJSON(w, map[string]bool{
 			"needs_setup": needsSetup,
 		})
 	}))
@@ -888,8 +427,7 @@ func main() {
 			} `json:"updates"`
 		}
 
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, "Invalid request", http.StatusBadRequest)
+		if !decodeJSON(w, r, &req) {
 			return
 		}
 
@@ -902,16 +440,16 @@ func main() {
 
 		// Validate everything BEFORE storing: these values end up in nft rulesets.
 		if len(req.Updates) > 128 {
-			http.Error(w, "Too many updates", http.StatusBadRequest)
+			respondInvalidRequest(w, "Too many updates")
 			return
 		}
 		for _, update := range req.Updates {
 			if !isValidInterfaceName(update.Interface) {
-				http.Error(w, "Invalid interface name", http.StatusBadRequest)
+				respondInvalidRequest(w, "Invalid interface name")
 				return
 			}
 			if err := validateInterfaceLabel(update.Label); err != nil {
-				http.Error(w, "Invalid label: "+err.Error(), http.StatusBadRequest)
+				respondInvalidRequest(w, "Invalid label: "+err.Error())
 				return
 			}
 		}
@@ -924,7 +462,7 @@ func main() {
 		}
 
 		if err := saveInterfaceMetadata(metaStore); err != nil {
-			http.Error(w, "Failed to save metadata", http.StatusInternalServerError)
+			respondSystemError(w, ErrSystemConfigSave, "Failed to save metadata", err)
 			return
 		}
 
@@ -944,8 +482,7 @@ func main() {
 			}
 		}()
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+		writeJSON(w, map[string]string{"status": "success"})
 	})))
 	mux.HandleFunc("POST /api/auth/update-credentials", authMiddleware(csrfMiddleware(updateCredentials)))
 	mux.HandleFunc("GET /api/settings", authMiddleware(getSettings))
@@ -997,8 +534,7 @@ func main() {
 			return
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(logs)
+		writeJSON(w, logs)
 	}))
 
 	// POST only, CSRF-protected; the password travels in the JSON body, never in the URL.
@@ -1006,13 +542,13 @@ func main() {
 		var req struct {
 			Password string `json:"password"`
 		}
-		if r.Body != nil {
-			_ = json.NewDecoder(r.Body).Decode(&req)
+		if !decodeJSON(w, r, &req) {
+			return
 		}
 		password := req.Password
 
 		if len(password) < 8 {
-			http.Error(w, "A backup password of at least 8 characters is required (JSON body)", http.StatusBadRequest)
+			respondInvalidRequest(w, "A backup password of at least 8 characters is required (JSON body)")
 			return
 		}
 
@@ -1046,7 +582,7 @@ func main() {
 				defer file.Close()
 				backupData, err = io.ReadAll(file)
 				if err != nil {
-					http.Error(w, "Failed to read uploaded file", http.StatusBadRequest)
+					respondInvalidRequest(w, "Failed to read uploaded file")
 					return
 				}
 			}
@@ -1080,12 +616,12 @@ func main() {
 		}
 
 		if len(backupData) == 0 {
-			http.Error(w, "No backup data provided", http.StatusBadRequest)
+			respondInvalidRequest(w, "No backup data provided")
 			return
 		}
 
 		if password == "" {
-			http.Error(w, "Password is required to restore an encrypted backup", http.StatusBadRequest)
+			respondInvalidRequest(w, "Password is required to restore an encrypted backup")
 			return
 		}
 
@@ -1100,8 +636,7 @@ func main() {
 		logAuditEvent(getUsernameFromToken(r), "backup.restore", "system",
 			"{\"status\":\"success\"}", getClientIP(r), true)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{
+		writeJSON(w, map[string]string{
 			"status":  "success",
 			"message": "System restored from backup. Please review settings and restart services if needed.",
 		})
@@ -1112,25 +647,24 @@ func main() {
 			Filename string `json:"filename"`
 			Password string `json:"password"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, "Invalid request", http.StatusBadRequest)
+		if !decodeJSON(w, r, &req) {
 			return
 		}
 
 		if req.Filename == "" {
-			http.Error(w, "Filename is required", http.StatusBadRequest)
+			respondInvalidRequest(w, "Filename is required")
 			return
 		}
 
 		if req.Password == "" {
-			http.Error(w, "Password is required for local restore", http.StatusBadRequest)
+			respondInvalidRequest(w, "Password is required for local restore")
 			return
 		}
 
 		// Prevent path traversal
 		safeName := filepath.Base(req.Filename)
 		if safeName == "." || safeName == "/" {
-			http.Error(w, "Invalid filename", http.StatusBadRequest)
+			respondInvalidRequest(w, "Invalid filename")
 			return
 		}
 
@@ -1155,8 +689,7 @@ func main() {
 		logAuditEvent(getUsernameFromToken(r), "backup.restore_local", "system",
 			fmt.Sprintf("{\"filename\":\"%s\",\"status\":\"success\"}", safeName), getClientIP(r), true)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{
+		writeJSON(w, map[string]string{
 			"status":  "success",
 			"message": "System restored from local backup successfully.",
 		})
@@ -1170,8 +703,7 @@ func main() {
 			return
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(backups)
+		writeJSON(w, backups)
 	}))
 
 	mux.HandleFunc("DELETE /api/backup/delete", authMiddleware(csrfMiddleware(func(w http.ResponseWriter, r *http.Request) {
@@ -1188,8 +720,7 @@ func main() {
 		}
 
 		logAuditEvent(getUsernameFromToken(r), "backup.delete", filename, "Deleted backup file", getClientIP(r), true)
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]bool{"success": true})
+		writeJSON(w, map[string]bool{"success": true})
 	})))
 
 	// System Update
@@ -1209,8 +740,7 @@ func main() {
 			safeInfo[i] = s.ToSafeInfo(currentToken)
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(safeInfo)
+		writeJSON(w, safeInfo)
 	}))
 
 	mux.HandleFunc("DELETE /api/sessions", authMiddleware(csrfMiddleware(func(w http.ResponseWriter, r *http.Request) {
@@ -1221,21 +751,20 @@ func main() {
 		username := getUsernameFromToken(r)
 
 		if sessionID == "" {
-			http.Error(w, "Session ID parameter required", http.StatusBadRequest)
+			respondInvalidRequest(w, "Session ID parameter required")
 			return
 		}
 
 		deleted := sessionStore.DeleteSessionByID(sessionID, username)
 		if !deleted {
-			http.Error(w, "Cannot revoke this session or session not found", http.StatusForbidden)
+			respondWithError(w, ErrGenericForbidden, "Cannot revoke this session or session not found", http.StatusForbidden, nil)
 			return
 		}
 
 		logAuditEvent(username, "session.revoke", "session",
 			fmt.Sprintf("{\"id\":\"%s\"}", sessionID), getClientIP(r), true)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+		writeJSON(w, map[string]string{"status": "success"})
 	})))
 
 	mux.HandleFunc("GET /api/interfaces", authMiddleware(getInterfaces))
@@ -1303,12 +832,9 @@ func main() {
 	mux.HandleFunc("GET /api/firewall/status", authMiddleware(func(w http.ResponseWriter, r *http.Request) {
 		configLock.RLock()
 		enabled := config.FirewallEnabled
-		configLock.RUnlock()
-		configLock.RLock()
 		prov := config.ProvisioningMode
 		configLock.RUnlock()
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]bool{
+		writeJSON(w, map[string]bool{
 			"enabled":           enabled,
 			"kernel_active":     kernelHasTable("inet", "softrouter"),
 			"provisioning_mode": prov,
@@ -1319,8 +845,7 @@ func main() {
 		var req struct {
 			Enabled bool `json:"enabled"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			respondInvalidRequest(w, "Invalid request body")
+		if !decodeJSON(w, r, &req) {
 			return
 		}
 
@@ -1349,8 +874,7 @@ func main() {
 			logAuditEvent(getUsernameFromToken(r), "firewall.toggle", "firewall", "Disabled firewall", getClientIP(r), true)
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]bool{"success": true, "enabled": req.Enabled})
+		writeJSON(w, map[string]bool{"success": true, "enabled": req.Enabled})
 	}))) // Watchdog confirmation
 	mux.HandleFunc("GET /api/firewall/aliases", authMiddleware(handleFirewallAliases))
 	mux.HandleFunc("POST /api/firewall/aliases", authMiddleware(csrfMiddleware(handleFirewallAliases)))
@@ -1421,16 +945,13 @@ func main() {
 	mux.HandleFunc("GET /api/vpn/endpoint", authMiddleware(func(w http.ResponseWriter, r *http.Request) {
 		endpoint, err := getVPNEndpoint()
 		if err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusOK)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			writeJSON(w, map[string]interface{}{
 				"success": false,
 				"error":   err.Error(),
 			})
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		writeJSON(w, map[string]interface{}{
 			"success":  true,
 			"endpoint": endpoint,
 			"dns":      resolveWireGuardDNS(),

@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Clock, Plus, X, Edit2, Trash2, Network } from 'lucide-react';
+import { Clock, Plus, Edit2, Trash2, Network } from 'lucide-react';
 import './Scheduling.css';
-import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
+import { useConfirm } from '../components/FeedbackContext';
+import Modal from '../components/Modal';
+import { toggleListItem } from '../utils/format';
 
 const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const Scheduling = () => {
+    const confirm = useConfirm();
     const [schedules, setSchedules] = useState([]);
     const [interfaces, setInterfaces] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -92,8 +96,8 @@ const Scheduling = () => {
                 setForm(emptyForm);
                 fetchSchedules();
             } else {
-                const text = await res.text();
-                showMsg('error', `Failed: ${text}`);
+                const detail = await readApiError(res, 'Failed to save schedule');
+                showMsg('error', `Failed: ${detail}`);
             }
         } catch (err) {
             showMsg('error', err.message);
@@ -118,9 +122,9 @@ const Scheduling = () => {
 
     // Delete
     const deleteSchedule = async (id) => {
-        if (!confirm('Delete this schedule?')) return;
+        if (!(await confirm('Delete this schedule?'))) return;
         try {
-            const res = await authFetch(`${API_ENDPOINTS.SCHEDULES}?id=${id}`, {
+            const res = await authFetch(`${API_ENDPOINTS.SCHEDULES}?id=${encodeURIComponent(id)}`, {
                 method: 'DELETE'
             });
             if (res.ok) {
@@ -150,9 +154,7 @@ const Scheduling = () => {
     const toggleDay = (day) => {
         setForm((prev) => ({
             ...prev,
-            days: prev.days.includes(day)
-                ? prev.days.filter((d) => d !== day)
-                : [...prev.days, day]
+            days: toggleListItem(prev.days, day)
         }));
     };
 
@@ -175,54 +177,35 @@ const Scheduling = () => {
             )}
 
             {/* Schedules Table */}
-            <div className="glass-panel" style={{ marginBottom: 'var(--space-6)' }}>
-                <div
-                    style={{
-                        padding: 'var(--space-6)',
-                        borderBottom: '1px solid var(--glass-border)'
-                    }}
-                >
-                    <div
-                        style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center'
+            <div className="glass-panel mb-6">
+                <div className="panel-header">
+                    <div>
+                        <h3>Schedules</h3>
+                        <p className="panel-subtitle">
+                            {schedules.length} schedule{schedules.length !== 1 ? 's' : ''}{' '}
+                            configured
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => {
+                            setEditingId(null);
+                            setForm(emptyForm);
+                            setShowModal(true);
                         }}
                     >
-                        <div>
-                            <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Schedules</h3>
-                            <p
-                                style={{
-                                    margin: '4px 0 0 0',
-                                    fontSize: '0.85rem',
-                                    color: 'var(--text-muted)'
-                                }}
-                            >
-                                {schedules.length} schedule{schedules.length !== 1 ? 's' : ''}{' '}
-                                configured
-                            </p>
-                        </div>
-                        <button
-                            type="button"
-                            className="btn btn-primary"
-                            onClick={() => {
-                                setEditingId(null);
-                                setForm(emptyForm);
-                                setShowModal(true);
-                            }}
-                        >
-                            <Plus size={18} />
-                            Add Schedule
-                        </button>
-                    </div>
+                        <Plus size={18} />
+                        Add Schedule
+                    </button>
                 </div>
 
-                <div className="table-container" style={{ padding: 'var(--space-4)' }}>
+                <div className="table-container p-4">
                     {loading ? (
                         <div className="loading-state">Loading schedules...</div>
                     ) : schedules.length === 0 ? (
                         <div className="empty-state">
-                            <Clock size={48} style={{ opacity: 0.3 }} />
+                            <Clock size={48} className="opacity-30" />
                             <p>No schedules configured</p>
                             <p>Create a schedule to automatically bring an interface down during specific hours</p>
                         </div>
@@ -257,10 +240,7 @@ const Scheduling = () => {
                                                 {ALL_DAYS.map((d) => (
                                                     <span
                                                         key={d}
-                                                        className="day-pill"
-                                                        style={{
-                                                            opacity: s.days.includes(d) ? 1 : 0.2
-                                                        }}
+                                                        className={`day-pill${s.days.includes(d) ? '' : ' day-pill-off'}`}
                                                     >
                                                         {d}
                                                     </span>
@@ -309,7 +289,7 @@ const Scheduling = () => {
                     )}
                 </div>
 
-                <div style={{ padding: '0 var(--space-6) var(--space-4)' }}>
+                <div className="panel-footer-note">
                     <div className="info-box">
                         <span><strong>How it works:</strong> The scheduler checks every 30 seconds. During
                         the down window the interface is brought offline; outside the window it is
@@ -319,21 +299,12 @@ const Scheduling = () => {
             </div>
 
             {/* Add/Edit Modal */}
-            {showModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content">
-                        <div className="modal-header">
-                            <h3>{editingId ? 'Edit Schedule' : 'Add Schedule'}</h3>
-                            <button
-                                type="button"
-                                className="modal-close"
-                                onClick={() => setShowModal(false)}
-                                aria-label="Close"
-                            >
-                                <X size={20} />
-                            </button>
-                        </div>
-
+            <Modal
+                isOpen={showModal}
+                onClose={() => setShowModal(false)}
+                title={editingId ? 'Edit Schedule' : 'Add Schedule'}
+                closedBy="closerequest"
+            >
                         <div className="modal-body">
                             {/* Interface */}
                             <div className="form-group">
@@ -358,8 +329,8 @@ const Scheduling = () => {
                             </div>
 
                             {/* Down / Up times */}
-                            <div style={{ display: 'flex', gap: 'var(--space-4)' }}>
-                                <div className="form-group" style={{ flex: 1 }}>
+                            <div className="form-row">
+                                <div className="form-group">
                                     <label>Interface Down At *</label>
                                     <input
                                         type="time"
@@ -370,7 +341,7 @@ const Scheduling = () => {
                                         }
                                     />
                                 </div>
-                                <div className="form-group" style={{ flex: 1 }}>
+                                <div className="form-group">
                                     <label>Interface Up At *</label>
                                     <input
                                         type="time"
@@ -431,9 +402,7 @@ const Scheduling = () => {
                                 {editingId ? 'Update' : 'Create'} Schedule
                             </button>
                         </div>
-                    </div>
-                </div>
-            )}
+            </Modal>
         </div>
     );
 };

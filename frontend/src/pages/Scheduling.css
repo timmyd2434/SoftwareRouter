@@ -121,6 +121,10 @@
         letter-spacing: 0.05em;
     }
 
+    .day-pill-off {
+        opacity: 0.2;
+    }
+
     @media (max-width: 900px) {
         .scheduling-container {
             padding: var(--space-4);

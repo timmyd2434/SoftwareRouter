@@ -1,9 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Shield, Plus, RefreshCw, X, Trash2, ShieldOff, Sparkles } from 'lucide-react';
 import './Firewall.css';
-import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
+import FirewallAliasesPanel from './firewall/FirewallAliasesPanel';
+import FirewallModals from './firewall/FirewallModals';
+import { useConfirm, useNotify } from '../components/FeedbackContext';
+import Modal from '../components/Modal';
 
 const Firewall = () => {
+    const confirm = useConfirm();
+    const notify = useNotify();
     const [rules, setRules] = useState([]);
     const [loading, setLoading] = useState(true);
     const [errorHeader, setErrorHeader] = useState(null);
@@ -380,11 +386,13 @@ const Firewall = () => {
             });
             if (res.ok) {
                 fetchRules();
+                notify('Firewall rule deleted', 'success');
             } else {
-                alert("Failed to delete rule");
+                notify(await readApiError(res, 'Failed to delete rule'), 'danger');
             }
         } catch (err) {
             console.error(err);
+            notify('Network error deleting rule', 'danger');
         }
         setDeleteTarget(null);
     };
@@ -421,7 +429,7 @@ const Firewall = () => {
     const handleSaveAlias = async () => {
         // Validate name
         if (!aliasForm.name || !aliasForm.name.match(/^[A-Z][A-Z0-9_]*$/)) {
-            alert("Alias name must start with uppercase letter and contain only uppercase letters, numbers, and underscores");
+            notify('Alias name must start with uppercase letter and contain only uppercase letters, numbers, and underscores', 'warning');
             return;
         }
 
@@ -431,7 +439,7 @@ const Firewall = () => {
             .filter(v => v !== '');
 
         if (values.length === 0) {
-            alert("Please provide at least one value");
+            notify('Please provide at least one value', 'warning');
             return;
         }
 
@@ -446,7 +454,6 @@ const Firewall = () => {
             const method = editingAlias ? 'PUT' : 'POST';
             const res = await authFetch(API_ENDPOINTS.FIREWALL_ALIASES, {
                 method,
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
 
@@ -454,18 +461,19 @@ const Firewall = () => {
                 setShowAliasModal(false);
                 fetchAliases();
                 fetchRules(); // Refresh rules as firewall was regenerated
+                notify('Alias saved', 'success');
             } else {
-                const text = await res.text();
-                alert(`Failed to save alias: ${text}`);
+                const detail = await readApiError(res, 'Failed to save alias');
+                notify(`Failed to save alias: ${detail}`, 'danger');
             }
         } catch (err) {
             console.error("Error saving alias:", err);
-            alert(`Error: ${err.message}`);
+            notify(`Error: ${err.message}`, 'danger');
         }
     };
 
     const handleDeleteAlias = async (name) => {
-        if (!confirm(`Delete alias "${name}"? This will regenerate the firewall.`)) {
+        if (!(await confirm(`Delete alias "${name}"? This will regenerate the firewall.`))) {
             return;
         }
 
@@ -477,13 +485,14 @@ const Firewall = () => {
             if (res.ok) {
                 fetchAliases();
                 fetchRules();
+                notify(`Deleted alias "${name}"`, 'success');
             } else {
-                const text = await res.text();
-                alert(`Failed to delete alias: ${text}`);
+                const detail = await readApiError(res, 'Failed to delete alias');
+                notify(`Failed to delete alias: ${detail}`, 'danger');
             }
         } catch (err) {
             console.error("Error deleting alias:", err);
-            alert(`Error: ${err.message}`);
+            notify(`Error: ${err.message}`, 'danger');
         }
     };
 
@@ -509,32 +518,32 @@ const Firewall = () => {
     const handleToggleFirewall = async () => {
         const newState = !firewallEnabled;
         const action = newState ? 'enable' : 'disable';
-        if (!confirm(`Are you sure you want to ${action} the firewall? ${!newState ? 'All traffic will be allowed through without filtering.' : 'Full firewall rules will be re-applied.'}`))
+        if (!(await confirm(`Are you sure you want to ${action} the firewall? ${!newState ? 'All traffic will be allowed through without filtering.' : 'Full firewall rules will be re-applied.'}`)))
             return;
 
         setTogglingFirewall(true);
         try {
             const res = await authFetch(API_ENDPOINTS.FIREWALL_TOGGLE, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ enabled: newState })
             });
             if (res.ok) {
                 setFirewallEnabled(newState);
                 fetchRules();
+                notify(`Firewall ${newState ? 'enabled' : 'disabled'}`, 'success');
             } else {
-                alert('Failed to toggle firewall');
+                notify(await readApiError(res, 'Failed to toggle firewall'), 'danger');
             }
         } catch (err) {
             console.error('Toggle firewall error:', err);
-            alert('Network error toggling firewall');
+            notify('Network error toggling firewall', 'danger');
         } finally {
             setTogglingFirewall(false);
         }
     };
 
     const handleCleanup = async () => {
-        if (!confirm('This will remove exact duplicate rules and rules referencing interfaces that no longer exist. Continue?'))
+        if (!(await confirm('This will remove exact duplicate rules and rules referencing interfaces that no longer exist. Continue?')))
             return;
 
         setCleaningUp(true);
@@ -547,11 +556,11 @@ const Firewall = () => {
                 setCleanupResult(data);
                 fetchRules();
             } else {
-                alert('Cleanup failed');
+                notify(await readApiError(res, 'Cleanup failed'), 'danger');
             }
         } catch (err) {
             console.error('Cleanup error:', err);
-            alert('Network error during cleanup');
+            notify('Network error during cleanup', 'danger');
         } finally {
             setCleaningUp(false);
         }
@@ -560,32 +569,29 @@ const Firewall = () => {
     return (
         <div className="firewall-container">
 
-            {/* Inject Confirmation Modal */}
-            {deleteTarget && (
-                <div className="modal-overlay">
-                    <div className="modal-content modal-sm">
-                        <div className="modal-header">
-                            <h3>Confirm Delete</h3>
-                            <button type="button" className="modal-close" onClick={() => setDeleteTarget(null)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            <p>Are you sure you want to delete this rule?</p>
-                            <div className="code-block monospace">
-                                {deleteTarget.table} {deleteTarget.chain} handle {deleteTarget.handle}
-                            </div>
-                        </div>
-                        <div className="modal-footer">
-                            <button type="button" className="btn btn-secondary" onClick={() => setDeleteTarget(null)}>Cancel</button>
-                            <button type="button" className="btn btn-danger" onClick={confirmDelete}>
-                                Delete
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
+            <FirewallModals
+                deleteTarget={deleteTarget}
+                setDeleteTarget={setDeleteTarget}
+                confirmDelete={confirmDelete}
+                showModal={showModal}
+                setShowModal={setShowModal}
+                isEditing={isEditing}
+                debugLog={debugLog}
+                newRule={newRule}
+                setNewRule={setNewRule}
+                availableTables={availableTables}
+                availableChains={availableChains}
+                duplicateDetected={duplicateDetected}
+                handleSubmitRule={handleSubmitRule}
+                showAliasModal={showAliasModal}
+                setShowAliasModal={setShowAliasModal}
+                editingAlias={editingAlias}
+                aliasForm={aliasForm}
+                setAliasForm={setAliasForm}
+                handleSaveAlias={handleSaveAlias}
+                cleanupResult={cleanupResult}
+                setCleanupResult={setCleanupResult}
+            />
             {/* Firewall Status Banner */}
             {!firewallEnabled && (
                 <div className="firewall-disabled-banner">
@@ -642,83 +648,12 @@ const Firewall = () => {
                 </div>
             )}
 
-            {/* Aliases Section */}
-            <div className="glass-panel" style={{ marginBottom: 'var(--space-6)', padding: 0 }}>
-                <div style={{ padding: 'var(--space-6)', borderBottom: '1px solid var(--glass-border)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                            <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Firewall Aliases</h3>
-                            <p style={{ margin: '4px 0 0 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                Named groups of IPs, networks, or ports (use $ALIAS_NAME in rules)
-                            </p>
-                        </div>
-                        <button type="button" className="btn btn-primary" onClick={openAddAliasModal}>
-                            <Plus size={18} />
-                            Add Alias
-                        </button>
-                    </div>
-                </div>
-                <div className="table-container">
-                    <table className="data-table table-sticky fw-table">
-                        <thead>
-                            <tr>
-                                <th style={{ width: '200px' }}>Name</th>
-                                <th style={{ width: '100px' }}>Type</th>
-                                <th>Values</th>
-                                <th style={{ width: '250px' }}>Description</th>
-                                <th style={{ width: '100px' }}></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {aliases.length === 0 ? (
-                                <tr>
-                                    <td colSpan="5" className="empty-state-cell">
-                                        No aliases defined. Create an alias to group IPs, networks, or ports.
-                                    </td>
-                                </tr>
-                            ) : (
-                                aliases.map((alias) => (
-                                    <tr key={alias.name}>
-                                        <td className="monospace text-primary" style={{ fontWeight: '600' }}>
-                                            ${alias.name}
-                                        </td>
-                                        <td>
-                                            <span className="chain-badge">
-                                                {alias.type.toUpperCase()}
-                                            </span>
-                                        </td>
-                                        <td className="monospace code-block" style={{ fontSize: '0.85rem' }}>
-                                            {alias.values.length} {alias.type === 'port' ? 'port(s)' : alias.type === 'network' ? 'network(s)' : 'address(es)'}
-                                        </td>
-                                        <td className="text-muted">{alias.description || '-'}</td>
-                                        <td>
-                                            <div style={{ display: 'flex', gap: '4px', justifyContent: 'center' }}>
-                                                <button
-                                                    type="button"
-                                                    className="btn-icon"
-                                                    title="Edit Alias"
-                                                    onClick={() => openEditAliasModal(alias)}
-                                                >
-                                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="btn-icon danger"
-                                                    title="Delete Alias"
-                                                    onClick={() => handleDeleteAlias(alias.name)}
-                                                >
-                                                    <Trash2 size={16} />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
+            <FirewallAliasesPanel
+                aliases={aliases}
+                openAddAliasModal={openAddAliasModal}
+                openEditAliasModal={openEditAliasModal}
+                handleDeleteAlias={handleDeleteAlias}
+            />
             <div className="firewall-table-container glass-panel">
                 <table className="data-table table-sticky fw-table">
                     <thead>
@@ -751,12 +686,11 @@ const Firewall = () => {
                                     </td>
                                     <td className="text-muted">{rule.comment || '-'}</td>
                                     <td>
-                                        <div style={{ display: 'flex', gap: '4px', justifyContent: 'center' }}>
+                                        <div className="fw-row-actions">
                                             <button
                                                 type="button"
-                                                className="btn-icon"
+                                                className="btn-icon fw-edit-btn"
                                                 title="Edit Rule"
-                                                style={{ position: 'relative', zIndex: 30 }}
                                                 onClick={() => openEditModal(rule)}
                                             >
                                                 {/* Edit Icon (Pencil) */}
@@ -779,241 +713,6 @@ const Firewall = () => {
                 </table>
             </div>
 
-            {/* Add/Edit Rule Modal */}
-            {showModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content modal-lg">
-                        <div className="modal-header">
-                            <h3>{isEditing ? 'Edit Rule' : 'Add New Rule'}</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowModal(false)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            {/* Debug Box */}
-                            <div className="fw-debug-log">
-                                <div className="fw-debug-log-title">Status Log:</div>
-                                {debugLog.length === 0 ? <div style={{ opacity: 0.5 }}>- Waiting -</div> : debugLog.map((l, i) => <div key={i}>{l}</div>)}
-                            </div>
-
-                            <div className="form-group">
-                                <label>Unsure Family/Table? Use 'inet' 'filter' for standard firewall.</label>
-                            </div>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem' }}>
-                                <div className="form-group">
-                                    <label>Family</label>
-                                    <select
-                                        className="form-select"
-                                        value={newRule.family}
-                                        onChange={e => setNewRule({ ...newRule, family: e.target.value })}
-                                    >
-                                        <option value="inet">inet (IPv4 + IPv6 - Recommended)</option>
-                                        <option value="ip">ip (IPv4 only)</option>
-                                        <option value="ip6">ip6 (IPv6 only)</option>
-                                    </select>
-                                    <small className="form-hint">Use 'inet' for rules that apply to both IP versions</small>
-                                </div>
-                                <div className="form-group">
-                                    <label>Table</label>
-                                    <select
-                                        className="form-select"
-                                        value={newRule.table}
-                                        onChange={e => setNewRule({ ...newRule, table: e.target.value })}
-                                    >
-                                        {availableTables.map(t => <option key={t} value={t}>{t}</option>)}
-                                    </select>
-                                </div>
-                                <div className="form-group">
-                                    <label>Chain</label>
-                                    <select
-                                        className="form-select"
-                                        value={newRule.chain}
-                                        onChange={e => setNewRule({ ...newRule, chain: e.target.value })}
-                                    >
-                                        {availableChains.map(c => <option key={c} value={c}>{c}</option>)}
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div className="form-group">
-                                <label>Rule Statement</label>
-                                <input
-                                    type="text"
-                                    className="form-input"
-                                    value={newRule.raw}
-                                    onChange={e => setNewRule({ ...newRule, raw: e.target.value })}
-                                />
-                            </div>
-                            <div className="form-group">
-                                <label>Comment</label>
-                                <input
-                                    type="text"
-                                    className="form-input"
-                                    placeholder="Optional description for this rule"
-                                    value={newRule.comment}
-                                    onChange={e => setNewRule({ ...newRule, comment: e.target.value })}
-                                />
-                            </div>
-
-                            {/* IPv6 Examples Section */}
-                            <div className="fw-examples-box">
-                                <strong className="fw-examples-title">IPv6 Rule Examples:</strong>
-                                <div className="fw-examples-list">
-                                    <code>
-                                        ip6 saddr 2001:db8::/32 accept
-                                    </code>
-                                    <code>
-                                        tcp dport 80 accept comment "works with inet family"
-                                    </code>
-                                    <code>
-                                        ip6 nexthdr icmpv6 accept comment "ICMPv6"
-                                    </code>
-                                </div>
-                                <small className="form-hint" style={{ marginTop: '6px' }}>
-                                    Note: ICMPv6 is already allowed by default (required for IPv6)
-                                </small>
-                            </div>
-                        </div>
-                        <div className="modal-footer fw-modal-footer">
-                            {duplicateDetected && (
-                                <div className="alert alert-warning w-full">
-                                    ⚠ A rule with this expression already exists. Add it anyway?
-                                </div>
-                            )}
-                            <div className="fw-modal-footer-actions">
-                                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-                                {duplicateDetected && (
-                                    <button
-                                        type="button"
-                                        className="btn btn-warning"
-                                        onClick={() => handleSubmitRule(true)}
-                                    >
-                                        Add Anyway
-                                    </button>
-                                )}
-                                <button type="button" className="btn btn-primary" onClick={() => handleSubmitRule(false)}>
-                                    {isEditing ? 'CONFIRM EDIT' : 'CONFIRM ADD'}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Alias Add/Edit Modal */}
-            {showAliasModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content">
-                        <div className="modal-header">
-                            <h3>{editingAlias ? 'Edit Alias' : 'Add New Alias'}</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowAliasModal(false)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            <div className="form-group">
-                                <label>Alias Name</label>
-                                <input
-                                    type="text"
-                                    className="form-input"
-                                    placeholder="TRUSTED_SERVERS"
-                                    value={aliasForm.name}
-                                    onChange={e => setAliasForm({ ...aliasForm, name: e.target.value.toUpperCase() })}
-                                    disabled={editingAlias !== null}
-                                />
-                                <small className="form-hint">Uppercase letters, numbers, and underscores only</small>
-                            </div>
-
-                            <div className="form-group">
-                                <label>Type</label>
-                                <select
-                                    className="form-select"
-                                    value={aliasForm.type}
-                                    onChange={e => setAliasForm({ ...aliasForm, type: e.target.value })}
-                                >
-                                    <option value="ip">IP Address</option>
-                                    <option value="network">Network (CIDR)</option>
-                                    <option value="port">Port</option>
-                                </select>
-                            </div>
-
-                            <div className="form-group">
-                                <label>Values (one per line)</label>
-                                <textarea
-                                    className="form-textarea"
-                                    rows="6"
-                                    placeholder={aliasForm.type === 'ip' ? '192.168.1.10\n192.168.1.20' : aliasForm.type === 'network' ? '192.168.0.0/24\n10.0.0.0/8' : '80\n443\n8080-8090'}
-                                    value={aliasForm.values}
-                                    onChange={e => setAliasForm({ ...aliasForm, values: e.target.value })}
-                                />
-                            </div>
-
-                            <div className="form-group">
-                                <label>Description (Optional)</label>
-                                <input
-                                    type="text"
-                                    className="form-input"
-                                    placeholder="Servers allowed admin access"
-                                    value={aliasForm.description}
-                                    onChange={e => setAliasForm({ ...aliasForm, description: e.target.value })}
-                                />
-                            </div>
-                        </div>
-                        <div className="modal-footer">
-                            <button type="button" className="btn btn-secondary" onClick={() => setShowAliasModal(false)}>Cancel</button>
-                            <button type="button" className="btn btn-primary" onClick={handleSaveAlias}>
-                                {editingAlias ? 'SAVE CHANGES' : 'CREATE ALIAS'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-            {/* Cleanup Results Modal */}
-            {cleanupResult && (
-                <div className="modal-overlay">
-                    <div className="modal-content modal-sm">
-                        <div className="modal-header">
-                            <h3>Cleanup Results</h3>
-                            <button type="button" className="modal-close" onClick={() => setCleanupResult(null)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            <div className="cleanup-stats">
-                                <div className="cleanup-stat">
-                                    <span className="stat-value">{cleanupResult.duplicates_removed || 0}</span>
-                                    <span className="stat-label">Duplicate rules removed</span>
-                                </div>
-                                <div className="cleanup-stat">
-                                    <span className="stat-value">{cleanupResult.stale_removed || 0}</span>
-                                    <span className="stat-label">Stale rules removed</span>
-                                </div>
-                            </div>
-                            {cleanupResult.details && cleanupResult.details.length > 0 && (
-                                <div className="cleanup-details">
-                                    <h4>Details</h4>
-                                    <div className="cleanup-detail-list">
-                                        {cleanupResult.details.map((d, i) => (
-                                            <div key={i} className="cleanup-detail-item">
-                                                <span className={`badge ${d.reason === 'duplicate' ? 'badge-warning' : 'badge-danger'}`}>{d.reason}</span>
-                                                <span className="monospace">{d.table}/{d.chain} handle {d.handle}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-                            {(cleanupResult.duplicates_removed === 0 && cleanupResult.stale_removed === 0) && (
-                                <p style={{ textAlign: 'center', color: 'var(--text-muted)', marginTop: '12px' }}>
-                                    ✓ No duplicate or stale rules found. Firewall is clean!
-                                </p>
-                            )}
-                        </div>
-                        <div className="modal-footer">
-                            <button type="button" className="btn btn-primary" onClick={() => setCleanupResult(null)}>Close</button>
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
 };

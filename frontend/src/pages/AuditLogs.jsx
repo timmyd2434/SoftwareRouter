@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch } from '../apiConfig';
 import './AuditLogs.css';
 
 const AuditLogs = () => {
@@ -26,7 +26,7 @@ const AuditLogs = () => {
             if (userFilter) params.append('user', userFilter);
             params.append('limit', limit);
 
-            const response = await authFetch(`/api/audit/logs?${params.toString()}`);
+            const response = await authFetch(`${API_ENDPOINTS.AUDIT_LOGS}?${params.toString()}`);
             const data = await response.json();
 
             setLogs(Array.isArray(data) ? data : []);

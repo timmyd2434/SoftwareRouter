@@ -901,36 +901,7 @@
     font-weight: 600;
   }
 
-  /* --- Modals (Overlay & Native <dialog>) --- */
-  .modal-overlay {
-    position: fixed;
-    inset: 0;
-    background: var(--overlay-bg);
-    backdrop-filter: blur(var(--modal-backdrop-blur));
-    -webkit-backdrop-filter: blur(var(--modal-backdrop-blur));
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--space-4);
-    overflow-y: auto;
-    z-index: 1000;
-  }
-
-  .modal-content {
-    background: var(--bg-panel);
-    color: var(--text-main);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-modal);
-    width: 100%;
-    max-width: 520px;
-    max-height: 90dvh;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    position: relative;
-  }
-
+  /* --- Modals (Native <dialog>) --- */
   dialog.modal-dialog {
     padding: 0;
     margin: auto;
@@ -1268,8 +1239,119 @@
   .monospace { font-family: var(--font-mono); }
   .flex-center { display: flex; align-items: center; }
   .flex-between { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+  .panel-header {
+    padding: var(--space-6);
+    border-bottom: 1px solid var(--glass-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+  }
+
+  .panel-header h3 {
+    margin: 0;
+    font-size: 1.1rem;
+  }
+
+  .panel-subtitle {
+    margin: var(--space-1) 0 0;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .panel-body {
+    padding: var(--space-6);
+  }
+
+  .panel-footer-note {
+    padding: 0 var(--space-6) var(--space-4);
+  }
+
+  .hidden { display: none; }
+  .flex-1 { flex: 1; }
+  .flex-wrap { flex-wrap: wrap; }
+  .inline-icon { display: inline-block; vertical-align: -3px; margin-right: var(--space-2); }
+  .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mb-0 { margin-bottom: 0; }
+  .mb-4 { margin-bottom: var(--space-4); }
+  .mb-6 { margin-bottom: var(--space-6); }
+  .mt-2 { margin-top: var(--space-2); }
+  .mt-4 { margin-top: var(--space-4); }
+  .mt-6 { margin-top: var(--space-6); }
+  .ml-2 { margin-left: var(--space-2); }
+  .p-4 { padding: var(--space-4); }
+  .p-6 { padding: var(--space-6); }
+  .p-8 { padding: var(--space-8); }
   .gap-sm { gap: var(--space-2); }
+  .gap-md { gap: var(--space-4); }
+  .flex-col-start { display: flex; flex-direction: column; align-items: flex-start; }
+  .ml-auto { margin-left: auto; }
+  .font-medium { font-weight: 500; }
+  .divider-top { border-top: 1px solid var(--glass-border); padding-top: var(--space-6); margin-top: var(--space-6); }
+  .divider-bottom { border-bottom: 1px solid var(--glass-border); padding-bottom: var(--space-6); margin-bottom: var(--space-6); }
+  .cursor-pointer { cursor: pointer; }
+  .font-semibold { font-weight: 600; }
+  .text-sm { font-size: 0.85rem; }
+  .text-xs { font-size: 0.75rem; }
+  .text-warning { color: var(--warning-text); }
+  .text-info { color: var(--info-text); }
+  .opacity-30 { opacity: 0.3; }
+  .opacity-50 { opacity: 0.5; }
   .animate-fade-in { animation: fadeIn 0.25s ease; }
+  .page-loader {
+    padding: var(--space-8);
+    color: var(--text-muted);
+    font-size: 0.9rem;
+  }
+
+  /* --- Toasts --- */
+  .toast-stack {
+    position: fixed;
+    right: var(--space-6);
+    bottom: var(--space-6);
+    z-index: 1200;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-width: min(420px, calc(100vw - 2rem));
+    pointer-events: none;
+  }
+
+  .toast-item {
+    pointer-events: auto;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin: 0;
+    background: var(--bg-panel);
+    box-shadow: var(--shadow-lg);
+    animation: fadeIn 0.2s ease-out;
+  }
+
+  .toast-text {
+    flex: 1;
+    line-height: 1.4;
+    word-break: break-word;
+  }
+
+  .toast-close {
+    background: transparent;
+    border: none;
+    color: inherit;
+    opacity: 0.75;
+    cursor: pointer;
+    padding: 0.1rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    flex-shrink: 0;
+  }
+
+  .toast-close:hover {
+    opacity: 1;
+    background: var(--surface-hover);
+  }
 
   @media (max-width: 640px) {
     .form-row {

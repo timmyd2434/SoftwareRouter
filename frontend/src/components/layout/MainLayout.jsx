@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import { API_ENDPOINTS, authFetch } from '../../apiConfig';
+import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../utils/storage';
+import { usePolling } from '../../hooks/usePolling';
 import { Menu, Bell, User } from 'lucide-react';
 import './MainLayout.css';
 
@@ -10,28 +12,20 @@ const MainLayout = ({ children, onLogout }) => {
     const [alertsLoading, setAlertsLoading] = useState(true);
     const [showAlerts, setShowAlerts] = useState(false);
     const [sidebarOpen, setSidebarOpen] = useState(false);
-    const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-        try {
-            return localStorage.getItem('sr_sidebar_collapsed') === 'true';
-        } catch {
-            return false;
-        }
-    });
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(
+        () => getStorageItem(STORAGE_KEYS.SIDEBAR_COLLAPSED) === 'true'
+    );
 
     const toggleSidebarCollapsed = () => {
         setSidebarCollapsed((prev) => {
             const next = !prev;
-            try {
-                localStorage.setItem('sr_sidebar_collapsed', String(next));
-            } catch {
-                // Ignore storage errors
-            }
+            setStorageItem(STORAGE_KEYS.SIDEBAR_COLLAPSED, String(next));
             return next;
         });
     };
     const [provisioning, setProvisioning] = useState(false);
     const [netCheckpoint, setNetCheckpoint] = useState(null);
-    const currentUser = localStorage.getItem('sr_user') || 'Admin';
+    const currentUser = getStorageItem(STORAGE_KEYS.USER, 'Admin');
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -43,7 +37,7 @@ const MainLayout = ({ children, onLogout }) => {
 
     useEffect(() => {
         const fetchCheckpoint = () => {
-            authFetch('/api/network/checkpoint')
+            authFetch(API_ENDPOINTS.NETWORK_CHECKPOINT)
                 .then(r => (r.ok ? r.json() : null))
                 .then(d => setNetCheckpoint(d && d.pending ? d : null))
                 .catch(() => {});
@@ -64,12 +58,12 @@ const MainLayout = ({ children, onLogout }) => {
     }, []);
 
     const confirmNetCheckpoint = async () => {
-        const res = await authFetch('/api/network/confirm', { method: 'POST' });
+        const res = await authFetch(API_ENDPOINTS.NETWORK_CONFIRM, { method: 'POST' });
         if (res.ok) setNetCheckpoint(null);
     };
 
     const rollbackNetCheckpoint = async () => {
-        const res = await authFetch('/api/network/rollback', { method: 'POST' });
+        const res = await authFetch(API_ENDPOINTS.NETWORK_ROLLBACK, { method: 'POST' });
         if (res.ok) {
             setNetCheckpoint(null);
             window.location.reload();
@@ -77,32 +71,27 @@ const MainLayout = ({ children, onLogout }) => {
     };
 
     const lockDownNow = async () => {
-        const res = await authFetch('/api/system/lockdown', { method: 'POST', body: JSON.stringify({}) });
+        const res = await authFetch(API_ENDPOINTS.SYSTEM_LOCKDOWN, { method: 'POST', body: JSON.stringify({}) });
         if (res.ok) setProvisioning(false);
     };
 
-    useEffect(() => {
-        const fetchAlerts = async () => {
-            try {
-                const res = await authFetch(API_ENDPOINTS.SECURITY_ALERTS);
-                if (res.ok) {
-                    const data = await res.json();
-                    // Sort by timestamp descending (newest first)
-                    const sorted = (data || []).reverse();
-                    setRecentAlerts(sorted);
-                }
-            } catch (err) {
-                console.error("Failed to fetch alerts", err);
-            } finally {
-                setAlertsLoading(false);
+    const fetchAlerts = async () => {
+        try {
+            const res = await authFetch(API_ENDPOINTS.SECURITY_ALERTS);
+            if (res.ok) {
+                const data = await res.json();
+                // Sort by timestamp descending (newest first)
+                const sorted = (data || []).reverse();
+                setRecentAlerts(sorted);
             }
-        };
+        } catch (err) {
+            console.error("Failed to fetch alerts", err);
+        } finally {
+            setAlertsLoading(false);
+        }
+    };
 
-        fetchAlerts();
-        // Poll every 30 seconds
-        const interval = setInterval(fetchAlerts, 30000);
-        return () => clearInterval(interval);
-    }, []);
+    usePolling(fetchAlerts, 30000);
 
     // Count high severity alerts (Severity 1 or 2)
     const highSeverityCount = recentAlerts.filter(a => a.severity <= 2).length;

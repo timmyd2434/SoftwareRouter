@@ -77,7 +77,12 @@
         margin-top: var(--space-6);
     }
 
-    .panel-body {
+    .tc-iface-desc {
+        font-style: italic;
+        margin-bottom: 2px;
+    }
+
+    .tc-panel-body {
         flex: 1;
         overflow-y: auto;
         padding-right: var(--space-2);

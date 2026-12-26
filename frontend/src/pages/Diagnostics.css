@@ -186,4 +186,10 @@
             grid-template-columns: 1fr;
         }
     }
+
+    .diag-full-span { grid-column: 1 / -1; }
+    .diag-log-select { padding: 4px 28px 4px 10px; font-size: 0.82rem; }
+    .diag-pcap-iface { max-width: 180px; }
+    .diag-pcap-count { max-width: 140px; }
+    .diag-pcap-filter { flex: 1; min-width: 220px; }
 }

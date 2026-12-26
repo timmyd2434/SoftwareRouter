@@ -1,9 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Trash2, Plus, ArrowRight, Save, X, Edit2 } from 'lucide-react';
-import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
+import { useConfirm, useNotify } from '../components/FeedbackContext';
+import Modal from '../components/Modal';
 import './PortForwarding.css';
 
 const PortForwarding = () => {
+    const confirm = useConfirm();
+    const notify = useNotify();
     const [rules, setRules] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -31,13 +35,6 @@ const PortForwarding = () => {
             if (!response.ok) throw new Error('Failed to fetch rules');
 
             const data = await response.json();
-            console.log('=== PORT FORWARDING DEBUG ===');
-            console.log('Full API Response:', data);
-            if (data && data.length > 0) {
-                console.log('First rule:', data[0]);
-                console.log('First rule protocol:', data[0].protocol);
-            }
-            console.log('=============================');
             setRules(data || []);
         } catch (err) {
             setError(err.message);
@@ -47,18 +44,18 @@ const PortForwarding = () => {
     };
 
     const handleDelete = async (id) => {
-        if (!window.confirm('Are you sure you want to delete this rule?')) return;
+        if (!(await confirm('Are you sure you want to delete this rule?'))) return;
 
         try {
-            const response = await authFetch(`${API_ENDPOINTS.PORT_FORWARDING}?id=${id}`, {
+            const response = await authFetch(`${API_ENDPOINTS.PORT_FORWARDING}?id=${encodeURIComponent(id)}`, {
                 method: 'DELETE'
             });
 
-            if (!response.ok) throw new Error('Failed to delete rule');
+            if (!response.ok) throw new Error(await readApiError(response, 'Failed to delete rule'));
 
             fetchRules();
         } catch (err) {
-            alert(err.message);
+            notify(err.message, 'danger');
         }
     };
 
@@ -69,19 +66,16 @@ const PortForwarding = () => {
                 enabled: !rule.enabled
             };
 
-            const response = await authFetch(`${API_ENDPOINTS.PORT_FORWARDING}?id=${rule.id}`, {
+            const response = await authFetch(`${API_ENDPOINTS.PORT_FORWARDING}?id=${encodeURIComponent(rule.id)}`, {
                 method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
                 body: JSON.stringify(updatedRule)
             });
 
-            if (!response.ok) throw new Error('Failed to toggle rule');
+            if (!response.ok) throw new Error(await readApiError(response, 'Failed to toggle rule'));
 
             fetchRules();
         } catch (err) {
-            alert(err.message);
+            notify(err.message, 'danger');
         }
     };
 
@@ -109,26 +103,20 @@ const PortForwarding = () => {
 
             if (editingRule) {
                 // Update existing rule
-                const response = await authFetch(`${API_ENDPOINTS.PORT_FORWARDING}?id=${editingRule.id}`, {
+                const response = await authFetch(`${API_ENDPOINTS.PORT_FORWARDING}?id=${encodeURIComponent(editingRule.id)}`, {
                     method: 'PUT',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
                     body: JSON.stringify(payload)
                 });
 
-                if (!response.ok) throw new Error('Failed to update rule');
+                if (!response.ok) throw new Error(await readApiError(response, 'Failed to update rule'));
             } else {
                 // Create new rule
                 const response = await authFetch(API_ENDPOINTS.PORT_FORWARDING, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
                     body: JSON.stringify(payload)
                 });
 
-                if (!response.ok) throw new Error('Failed to create rule');
+                if (!response.ok) throw new Error(await readApiError(response, 'Failed to create rule'));
             }
 
             setShowAddModal(false);
@@ -142,7 +130,7 @@ const PortForwarding = () => {
             });
             fetchRules();
         } catch (err) {
-            alert(err.message);
+            notify(err.message, 'danger');
         }
     };
 
@@ -232,15 +220,12 @@ const PortForwarding = () => {
                 )}
             </div>
 
-            {showAddModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content">
-                        <div className="modal-header">
-                            <h2>{editingRule ? 'Edit' : 'Add'} Port Forwarding Rule</h2>
-                            <button type="button" className="modal-close" onClick={() => setShowAddModal(false)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
+            <Modal
+                isOpen={showAddModal}
+                onClose={() => setShowAddModal(false)}
+                title={`${editingRule ? 'Edit' : 'Add'} Port Forwarding Rule`}
+                closedBy="closerequest"
+            >
                         <form className="modal-form" onSubmit={handleSubmit}>
                             <div className="modal-body">
                                 <div className="form-group">
@@ -328,9 +313,7 @@ const PortForwarding = () => {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Modal>
         </div>
     );
 };

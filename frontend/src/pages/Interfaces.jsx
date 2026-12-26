@@ -1,10 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Network, Plus, Trash2, Settings, Power, RefreshCw, X, AlertCircle } from 'lucide-react';
+import { Network, Plus, Trash2, Settings, Power, RefreshCw, AlertCircle } from 'lucide-react';
 import './Interfaces.css';
-import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
+import { useConfirm, useNotify } from '../components/FeedbackContext';
+import { usePolling } from '../hooks/usePolling';
+import { getSwatchClass } from './interfaces/swatch';
+import InterfaceCard from './interfaces/InterfaceCard';
+import InterfaceModals from './interfaces/InterfaceModals';
 
 const Interfaces = () => {
+    const confirm = useConfirm();
+    const notify = useNotify();
     const [searchParams, setSearchParams] = useSearchParams();
     const [interfaces, setInterfaces] = useState([]);
     const [metadata, setMetadata] = useState({});
@@ -142,20 +149,19 @@ const Interfaces = () => {
 
     const handleCreateVLAN = async () => {
         if (!vlanForm.parentInterface || !vlanForm.vlanId) {
-            alert('Please fill in all fields');
+            notify('Please fill in all fields', 'warning');
             return;
         }
 
-        const vlanId = parseInt(vlanForm.vlanId);
+        const vlanId = parseInt(vlanForm.vlanId, 10);
         if (vlanId < 1 || vlanId > 4094) {
-            alert('VLAN ID must be between 1 and 4094');
+            notify('VLAN ID must be between 1 and 4094', 'warning');
             return;
         }
 
         try {
             const res = await authFetch(API_ENDPOINTS.INTERFACE_VLAN, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     parentInterface: vlanForm.parentInterface,
                     vlanId: vlanId
@@ -164,59 +170,56 @@ const Interfaces = () => {
 
             if (res.ok) {
                 const result = await res.json();
-                alert(`VLAN created: ${result.interface}`);
+                notify(`VLAN created: ${result.interface}`, 'success');
                 setShowVLANModal(false);
                 setVlanForm({ parentInterface: '', vlanId: '' });
                 fetchInterfaces();
             } else {
-                const text = await res.text();
-                alert(`Failed to create VLAN:\n${text}`);
+                notify(`Failed to create VLAN: ${await readApiError(res, 'Request failed')}`, 'danger');
             }
         } catch (err) {
-            alert(`Error: ${err.message}`);
+            notify(`Error: ${err.message}`, 'danger');
         }
     };
 
     const handleDeleteVLAN = async (interfaceName) => {
         if (!interfaceName.includes('.')) {
-            alert('Can only delete VLAN interfaces');
+            notify('Can only delete VLAN interfaces', 'warning');
             return;
         }
 
-        if (!confirm(`Delete VLAN interface ${interfaceName}?`)) return;
+        if (!(await confirm(`Delete VLAN interface ${interfaceName}?`))) return;
 
         try {
-            const res = await authFetch(`${API_ENDPOINTS.INTERFACE_VLAN}?interface=${interfaceName}`, {
+            const res = await authFetch(`${API_ENDPOINTS.INTERFACE_VLAN}?interface=${encodeURIComponent(interfaceName)}`, {
                 method: 'DELETE'
             });
 
             if (res.ok) {
-                alert(`VLAN ${interfaceName} deleted`);
+                notify(`VLAN ${interfaceName} deleted`, 'success');
                 fetchInterfaces();
             } else {
-                const text = await res.text();
-                alert(`Failed to delete VLAN:\n${text}`);
+                notify(`Failed to delete VLAN: ${await readApiError(res, 'Request failed')}`, 'danger');
             }
         } catch (err) {
-            alert(`Error: ${err.message}`);
+            notify(`Error: ${err.message}`, 'danger');
         }
     };
 
     const handleCreateBridge = async () => {
         if (!bridgeForm.name || bridgeForm.members.length === 0) {
-            alert('Please enter a bridge name and select at least one member interface');
+            notify('Please enter a bridge name and select at least one member interface', 'warning');
             return;
         }
 
         if (!/^br[0-9]+$/.test(bridgeForm.name)) {
-            alert('Bridge name must match pattern: br[0-9]+ (e.g., br0, br1)');
+            notify('Bridge name must match pattern: br[0-9]+ (e.g., br0, br1)', 'warning');
             return;
         }
 
         try {
             const res = await authFetch(API_ENDPOINTS.BRIDGES, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     name: bridgeForm.name,
                     members: bridgeForm.members,
@@ -226,60 +229,57 @@ const Interfaces = () => {
 
             if (res.ok) {
                 const result = await res.json();
-                alert(result.message || `Bridge ${bridgeForm.name} created successfully`);
+                notify(result.message || `Bridge ${bridgeForm.name} created successfully`, 'success');
                 setShowBridgeModal(false);
                 setBridgeForm({ name: '', members: [], stp: false });
                 fetchInterfaces();
                 fetchBridges();
             } else {
-                const text = await res.text();
-                alert(`Failed to create bridge:\n${text}`);
+                notify(`Failed to create bridge: ${await readApiError(res, 'Request failed')}`, 'danger');
             }
         } catch (err) {
-            alert(`Error: ${err.message}`);
+            notify(`Error: ${err.message}`, 'danger');
         }
     };
 
     const handleDeleteBridge = async (bridgeName) => {
-        if (!confirm(`Delete bridge ${bridgeName}? All member interfaces will be released.`)) return;
+        if (!(await confirm(`Delete bridge ${bridgeName}? All member interfaces will be released.`))) return;
 
         try {
-            const res = await authFetch(`${API_ENDPOINTS.BRIDGES}?name=${bridgeName}`, {
+            const res = await authFetch(`${API_ENDPOINTS.BRIDGES}?name=${encodeURIComponent(bridgeName)}`, {
                 method: 'DELETE'
             });
 
             if (res.ok) {
-                alert(`Bridge ${bridgeName} deleted successfully`);
+                notify(`Bridge ${bridgeName} deleted successfully`, 'success');
                 fetchInterfaces();
                 fetchBridges();
             } else {
-                const text = await res.text();
-                alert(`Failed to delete bridge:\n${text}`);
+                notify(`Failed to delete bridge: ${await readApiError(res, 'Request failed')}`, 'danger');
             }
         } catch (err) {
-            alert(`Error: ${err.message}`);
+            notify(`Error: ${err.message}`, 'danger');
         }
     };
 
     const handleRemoveBridgeMember = async (bridgeName, member) => {
-        if (!confirm(`Remove ${member} from bridge ${bridgeName}?`)) return;
+        if (!(await confirm(`Remove ${member} from bridge ${bridgeName}?`))) return;
 
         try {
             const res = await authFetch(API_ENDPOINTS.BRIDGE_MEMBER, {
                 method: 'DELETE',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ bridgeName, member })
             });
 
             if (res.ok) {
                 fetchInterfaces();
                 fetchBridges();
+                notify(`Removed ${member} from ${bridgeName}`, 'success');
             } else {
-                const text = await res.text();
-                alert(`Failed to remove member:\n${text}`);
+                notify(`Failed to remove member: ${await readApiError(res, 'Request failed')}`, 'danger');
             }
         } catch (err) {
-            alert(`Error: ${err.message}`);
+            notify(`Error: ${err.message}`, 'danger');
         }
     };
 
@@ -294,48 +294,45 @@ const Interfaces = () => {
 
     const handleConfigureIP = async () => {
         if (!ipForm.ipAddress.includes('/')) {
-            alert('IP address must include CIDR notation (e.g., 192.168.1.1/24)');
+            notify('IP address must include CIDR notation (e.g., 192.168.1.1/24)', 'warning');
             return;
         }
 
         try {
             const res = await authFetch(API_ENDPOINTS.INTERFACE_IP, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(ipForm)
             });
 
             if (res.ok) {
                 const result = await res.json();
-                alert(result.message);
+                notify(result.message, 'success');
                 setShowIPModal(false);
                 setIpForm({ interfaceName: '', ipAddress: '', ipAddressIPv6: '', action: 'add' });
                 fetchInterfaces();
             } else {
-                const text = await res.text();
-                alert(`Failed to configure IP:\n${text}`);
+                notify(`Failed to configure IP: ${await readApiError(res, 'Request failed')}`, 'danger');
             }
         } catch (err) {
-            alert(`Error: ${err.message}`);
+            notify(`Error: ${err.message}`, 'danger');
         }
     };
 
     const handleConfigureIPv6 = async () => {
         if (!ipForm.ipAddressIPv6.includes('/')) {
-            alert('IPv6 address must include CIDR notation (e.g., 2001:db8::1/64)');
+            notify('IPv6 address must include CIDR notation (e.g., 2001:db8::1/64)', 'warning');
             return;
         }
 
         // Basic IPv6 format validation
         if (!ipForm.ipAddressIPv6.includes(':')) {
-            alert('Invalid IPv6 address format. IPv6 addresses must contain colons.');
+            notify('Invalid IPv6 address format. IPv6 addresses must contain colons.', 'warning');
             return;
         }
 
         try {
             const res = await authFetch(API_ENDPOINTS.CONFIGURE_IPV6, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     interfaceName: ipForm.interfaceName,
                     ipAddress: ipForm.ipAddressIPv6,
@@ -345,29 +342,27 @@ const Interfaces = () => {
 
             if (res.ok) {
                 const result = await res.json();
-                alert(result.message);
+                notify(result.message, 'success');
                 setIpForm({ interfaceName: '', ipAddress: '', ipAddressIPv6: '', action: 'add' });
                 fetchInterfaces();
             } else {
-                const text = await res.text();
-                alert(`Failed to configure IPv6:\n${text}`);
+                notify(`Failed to configure IPv6: ${await readApiError(res, 'Request failed')}`, 'danger');
             }
         } catch (err) {
-            alert(`Error: ${err.message}`);
+            notify(`Error: ${err.message}`, 'danger');
         }
     };
 
     const handleApplyRA = async () => {
         // Validate prefix if RA is enabled
         if (raForm.enabled && !raForm.prefix) {
-            alert('IPv6 prefix is required when enabling Router Advertisement (e.g., 2001:db8::/64)');
+            notify('IPv6 prefix is required when enabling Router Advertisement (e.g., 2001:db8::/64)', 'warning');
             return;
         }
 
         try {
             const res = await authFetch(API_ENDPOINTS.RA_CONFIG, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     interface: raForm.interfaceName,
                     enabled: raForm.enabled,
@@ -378,26 +373,24 @@ const Interfaces = () => {
 
             if (res.ok) {
                 const result = await res.json();
-                alert(result.message);
+                notify(result.message, 'success');
                 // Don't close modal, user might want to configure both IPv4/IPv6/RA
             } else {
-                const text = await res.text();
-                alert(`Failed to configure Router Advertisement:\n${text}`);
+                notify(`Failed to configure Router Advertisement: ${await readApiError(res, 'Request failed')}`, 'danger');
             }
         } catch (err) {
-            alert(`Error: ${err.message}`);
+            notify(`Error: ${err.message}`, 'danger');
         }
     };
 
     const handleToggleInterface = async (interfaceName, currentState) => {
         const newState = currentState ? 'down' : 'up';
 
-        if (!confirm(`Set ${interfaceName} to ${newState.toUpperCase()}?`)) return;
+        if (!(await confirm(`Set ${interfaceName} to ${newState.toUpperCase()}?`))) return;
 
         try {
             const res = await authFetch(API_ENDPOINTS.INTERFACE_STATE, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     interfaceName: interfaceName,
                     state: newState
@@ -407,11 +400,10 @@ const Interfaces = () => {
             if (res.ok) {
                 fetchInterfaces();
             } else {
-                const text = await res.text();
-                alert(`Failed to change interface state:\n${text}`);
+                notify(`Failed to change interface state: ${await readApiError(res, 'Request failed')}`, 'danger');
             }
         } catch (err) {
-            alert(`Error: ${err.message}`);
+            notify(`Error: ${err.message}`, 'danger');
         }
     };
 
@@ -430,19 +422,18 @@ const Interfaces = () => {
         try {
             const res = await authFetch(API_ENDPOINTS.INTERFACE_LABEL, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(labelForm)
             });
 
             if (res.ok) {
                 setShowLabelModal(false);
                 fetchMetadata();
+                notify('Interface label updated', 'success');
             } else {
-                const text = await res.text();
-                alert(`Failed to set label:\n${text}`);
+                notify(`Failed to set label: ${await readApiError(res, 'Request failed')}`, 'danger');
             }
         } catch (err) {
-            alert(`Error: ${err.message}`);
+            notify(`Error: ${err.message}`, 'danger');
         }
     };
 
@@ -509,14 +500,13 @@ const Interfaces = () => {
     const handleSetDhcpConfig = async () => {
         // Simple validation
         if (dhcpForm.enabled && (!dhcpForm.startIP || !dhcpForm.endIP)) {
-            alert('Start IP and End IP are required when DHCP is enabled');
+            notify('Start IP and End IP are required when DHCP is enabled', 'warning');
             return;
         }
 
         try {
             const res = await authFetch(API_ENDPOINTS.DHCP_CONFIG, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     interfaceName: dhcpForm.interfaceName,
                     config: {
@@ -539,34 +529,21 @@ const Interfaces = () => {
             if (res.ok) {
                 setShowDHCPModal(false);
                 fetchDhcpConfig();
+                notify('DHCP configuration saved', 'success');
             } else {
-                const text = await res.text();
-                alert(`Failed to set DHCP config:\n${text}`);
+                notify(`Failed to set DHCP config: ${await readApiError(res, 'Request failed')}`, 'danger');
             }
         } catch (err) {
-            alert(`Error: ${err.message}`);
+            notify(`Error: ${err.message}`, 'danger');
         }
     };
 
-    useEffect(() => {
-        const init = () => {
-            fetchInterfaces();
-            fetchMetadata();
-            fetchDhcpConfig();
-            fetchBridges();
-        };
-        // Run asynchronously in next tick to avoid synchronous setState in effect body
-        setTimeout(init, 0);
-
-        // Auto-refresh every 15 seconds
-        const interval = setInterval(() => {
-            fetchInterfaces();
-            fetchMetadata();
-            fetchDhcpConfig();
-            fetchBridges();
-        }, 15000);
-        return () => clearInterval(interval);
-    }, []);
+    usePolling(() => {
+        fetchInterfaces();
+        fetchMetadata();
+        fetchDhcpConfig();
+        fetchBridges();
+    }, 15000);
 
     useEffect(() => {
         const configureTarget = searchParams.get('configure');
@@ -668,10 +645,7 @@ const Interfaces = () => {
                                                 <div>
                                                     <h3>{bridge.name}</h3>
                                                     {metadata[bridge.name]?.label && (
-                                                        <span
-                                                            className="interface-label"
-                                                            style={{ backgroundColor: metadata[bridge.name].color || '#3b82f6' }}
-                                                        >
+                                                        <span className={`interface-label ${getSwatchClass(metadata[bridge.name].color)}`}>
                                                             {metadata[bridge.name].label}
                                                         </span>
                                                     )}
@@ -781,626 +755,45 @@ const Interfaces = () => {
                 </>
             )}
 
-            {/* Create VLAN Modal */}
-            {showVLANModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content">
-                        <div className="modal-header">
-                            <h3>Create VLAN Interface</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowVLANModal(false)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            <div className="form-group">
-                                <label>Parent Interface</label>
-                                <select
-                                    className="form-select"
-                                    value={vlanForm.parentInterface}
-                                    onChange={e => setVlanForm({ ...vlanForm, parentInterface: e.target.value })}
-                                >
-                                    <option value="">Select an interface...</option>
-                                    {physicalInterfaces.map(iface => (
-                                        <option key={iface.name} value={iface.name}>{iface.name}</option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div className="form-group">
-                                <label>VLAN ID (1-4094)</label>
-                                <input
-                                    type="number"
-                                    className="form-input"
-                                    min="1"
-                                    max="4094"
-                                    value={vlanForm.vlanId}
-                                    onChange={e => setVlanForm({ ...vlanForm, vlanId: e.target.value })}
-                                    placeholder="e.g., 10"
-                                />
-                            </div>
-                            <div className="info-box">
-                                <AlertCircle size={16} />
-                                <span>VLAN interface will be created as {vlanForm.parentInterface && vlanForm.vlanId ? `${vlanForm.parentInterface}.${vlanForm.vlanId}` : 'parent.vlan_id'}</span>
-                            </div>
-                        </div>
-                        <div className="modal-footer">
-                            <button type="button" className="btn btn-secondary" onClick={() => setShowVLANModal(false)}>Cancel</button>
-                            <button type="button" className="btn btn-primary" onClick={handleCreateVLAN}>Create VLAN</button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Create Bridge Modal */}
-            {showBridgeModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content">
-                        <div className="modal-header">
-                            <h3>Create Bridge Interface</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowBridgeModal(false)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            <div className="form-group">
-                                <label>Bridge Name</label>
-                                <input
-                                    type="text"
-                                    className="form-input"
-                                    value={bridgeForm.name}
-                                    onChange={e => setBridgeForm({ ...bridgeForm, name: e.target.value })}
-                                    placeholder="e.g., br0, br1"
-                                />
-                                <small className="form-hint" style={{ marginTop: '0.5rem' }}>
-                                    Must match format: br[0-9]+
-                                </small>
-                            </div>
-                            <div className="form-group">
-                                <label>Member Interfaces (select at least one)</label>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
-                                    {physicalInterfaces
-                                        .filter(iface => !iface.name.includes('.')) // Exclude VLANs
-                                        .map(iface => (
-                                            <label key={iface.name} className="checkbox-label" style={{ display: 'flex', alignItems: 'center' }}>
-                                                <input
-                                                    type="checkbox"
-                                                    checked={bridgeForm.members.includes(iface.name)}
-                                                    onChange={() => toggleBridgeMember(iface.name)}
-                                                    style={{ marginRight: '0.5rem' }}
-                                                />
-                                                {iface.name} {metadata[iface.name]?.label && `(${metadata[iface.name].label})`}
-                                            </label>
-                                        ))}
-                                </div>
-                            </div>
-                            <div className="form-group checkbox-group">
-                                <label className="checkbox-label">
-                                    <input
-                                        type="checkbox"
-                                        checked={bridgeForm.stp}
-                                        onChange={e => setBridgeForm({ ...bridgeForm, stp: e.target.checked })}
-                                    />
-                                    Enable STP (Spanning Tree Protocol)
-                                </label>
-                                <small className="form-hint" style={{ marginTop: '0.25rem' }}>
-                                    Prevents network loops - recommended for redundant connections
-                                </small>
-                            </div>
-                            <div className="info-box">
-                                <AlertCircle size={16} />
-                                <span>
-                                    Bridge combines multiple interfaces into a single L2 network segment.
-                                    All member ports will share the same IP subnet and DHCP pool.
-                                </span>
-                            </div>
-                        </div>
-                        <div className="modal-footer">
-                            <button type="button" className="btn btn-secondary" onClick={() => setShowBridgeModal(false)}>Cancel</button>
-                            <button type="button" className="btn btn-primary" onClick={handleCreateBridge}>Create Bridge</button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Configure IP Modal */}
-            {showIPModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content">
-                        <div className="modal-header">
-                            <h3>Configure IP Address</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowIPModal(false)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            <div className="form-group">
-                                <label>Interface: <strong>{ipForm.interfaceName}</strong></label>
-                            </div>
-
-                            {/* IPv4 Section */}
-                            <div style={{ marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--glass-border)' }}>
-                                <h4 style={{ marginBottom: '1rem', color: 'var(--success-text)' }}>IPv4 Configuration</h4>
-                                <div className="form-group">
-                                    <label>Action</label>
-                                    <select
-                                        className="form-select"
-                                        value={ipForm.action}
-                                        onChange={e => setIpForm({ ...ipForm, action: e.target.value })}
-                                    >
-                                        <option value="add">Add IP Address</option>
-                                        <option value="del">Remove IP Address</option>
-                                    </select>
-                                </div>
-                                <div className="form-group">
-                                    <label>IPv4 Address/Subnet (CIDR)</label>
-                                    <input
-                                        type="text"
-                                        className="form-input"
-                                        value={ipForm.ipAddress}
-                                        onChange={e => setIpForm({ ...ipForm, ipAddress: e.target.value })}
-                                        placeholder="e.g., 192.168.10.1/24"
-                                    />
-                                </div>
-                                <button type="button" className="btn btn-primary btn-block" onClick={handleConfigureIP}>
-                                    Apply IPv4 Configuration
-                                </button>
-                            </div>
-
-                            {/* IPv6 Section */}
-                            <div>
-                                <h4 style={{ marginBottom: '1rem', color: 'var(--primary-text)' }}>IPv6 Configuration</h4>
-                                <div className="form-group">
-                                    <label>Action</label>
-                                    <select
-                                        className="form-select"
-                                        value={ipForm.action}
-                                        onChange={e => setIpForm({ ...ipForm, action: e.target.value })}
-                                    >
-                                        <option value="add">Add IPv6 Address</option>
-                                        <option value="del">Remove IPv6 Address</option>
-                                    </select>
-                                </div>
-                                <div className="form-group">
-                                    <label>IPv6 Address/Subnet (CIDR)</label>
-                                    <input
-                                        type="text"
-                                        className="form-input"
-                                        value={ipForm.ipAddressIPv6}
-                                        onChange={e => setIpForm({ ...ipForm, ipAddressIPv6: e.target.value })}
-                                        placeholder="e.g., 2001:db8::1/64"
-                                    />
-                                </div>
-                                <button type="button" className="btn btn-primary btn-block" onClick={handleConfigureIPv6}>
-                                    Apply IPv6 Configuration
-                                </button>
-                            </div>
-
-                            {/* Router Advertisement Section */}
-                            <div style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--glass-border)' }}>
-                                <h4 style={{ marginBottom: '1rem', color: 'var(--info-text)' }}>Router Advertisement (SLAAC)</h4>
-                                <div className="form-group checkbox-group">
-                                    <label className="checkbox-label">
-                                        <input
-                                            type="checkbox"
-                                            checked={raForm.enabled}
-                                            onChange={e => setRaForm({ ...raForm, enabled: e.target.checked })}
-                                        />
-                                        Enable Router Advertisement
-                                    </label>
-                                    <small className="form-hint">
-                                        Allow clients to auto-configure IPv6 addresses (SLAAC)
-                                    </small>
-                                </div>
-                                {raForm.enabled && (
-                                    <div className="form-group">
-                                        <label>IPv6 Prefix to Advertise</label>
-                                        <input
-                                            type="text"
-                                            className="form-input"
-                                            value={raForm.prefix}
-                                            onChange={e => setRaForm({ ...raForm, prefix: e.target.value })}
-                                            placeholder="e.g., 2001:db8::/64"
-                                        />
-                                        <small className="form-hint">
-                                            Clients will auto-configure addresses from this prefix
-                                        </small>
-                                    </div>
-                                )}
-                                <button type="button" className="btn btn-primary btn-block" onClick={handleApplyRA}>
-                                    Apply Router Advertisement
-                                </button>
-                            </div>
-
-                            <div className="info-box" style={{ marginTop: '1rem' }}>
-                                <AlertCircle size={16} />
-                                <span>Use CIDR notation for subnet specification. IPv4 example: 192.168.1.1/24 | IPv6 example: 2001:db8::1/64</span>
-                            </div>
-                        </div>
-                        <div className="modal-footer">
-                            <button type="button" className="btn btn-secondary" onClick={() => setShowIPModal(false)}>Close</button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Set Label Modal */}
-            {showLabelModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content">
-                        <div className="modal-header">
-                            <h3>Set Interface Label</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowLabelModal(false)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            <div className="form-group">
-                                <label>Interface: <strong>{labelForm.interfaceName}</strong></label>
-                            </div>
-                            <div className="form-group">
-                                <label>Label Type</label>
-                                <div className="label-options">
-                                    {labelOptions.map(option => (
-                                        <button
-                                            key={option.value}
-                                            className={`label-option ${labelForm.label === option.value ? 'selected' : ''}`}
-                                            style={{ borderColor: option.color }}
-                                            onClick={() => setLabelForm({ ...labelForm, label: option.value, color: option.color })}
-                                        >
-                                            <span className="label-color" style={{ backgroundColor: option.color }}></span>
-                                            {option.value}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                            <div className="form-group">
-                                <label>Description (Optional)</label>
-                                <input
-                                    type="text"
-                                    className="form-input"
-                                    value={labelForm.description}
-                                    onChange={e => setLabelForm({ ...labelForm, description: e.target.value })}
-                                    placeholder="e.g., Primary WAN connection"
-                                />
-                            </div>
-                            <div className="info-box">
-                                <AlertCircle size={16} />
-                                <span>Labels help you organize and identify interfaces by their role in your network</span>
-                            </div>
-                        </div>
-                        <div className="modal-footer">
-                            <button type="button" className="btn btn-secondary" onClick={() => setShowLabelModal(false)}>Cancel</button>
-                            <button type="button" className="btn btn-primary" onClick={handleSetLabel}>Set Label</button>
-                        </div>
-                    </div>
-                </div>
-            )}
-            {/* DHCP Configuration Modal */}
-            {showDHCPModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content">
-                        <div className="modal-header">
-                            <h3>Configure DHCP Server</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowDHCPModal(false)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            <div className="form-group">
-                                <label>Interface: <strong>{dhcpForm.interfaceName}</strong></label>
-                            </div>
-
-                            <div className="form-group checkbox-group">
-                                <label className="checkbox-label">
-                                    <input
-                                        type="checkbox"
-                                        checked={dhcpForm.enabled}
-                                        onChange={e => setDhcpForm({ ...dhcpForm, enabled: e.target.checked })}
-                                    />
-                                    Enable DHCP Server on this interface
-                                </label>
-                            </div>
-
-                            {dhcpForm.enabled && (
-                                <>
-                                    <div className="form-row">
-                                        <div className="form-group">
-                                            <label>Start IP Address</label>
-                                            <input
-                                                type="text"
-                                                className="form-input"
-                                                value={dhcpForm.startIP}
-                                                onChange={e => setDhcpForm({ ...dhcpForm, startIP: e.target.value })}
-                                                placeholder="e.g., 192.168.1.50"
-                                            />
-                                        </div>
-                                        <div className="form-group">
-                                            <label>End IP Address</label>
-                                            <input
-                                                type="text"
-                                                className="form-input"
-                                                value={dhcpForm.endIP}
-                                                onChange={e => setDhcpForm({ ...dhcpForm, endIP: e.target.value })}
-                                                placeholder="e.g., 192.168.1.150"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div className="form-group">
-                                        <label>Lease Time</label>
-                                        <input
-                                            type="text"
-                                            className="form-input"
-                                            value={dhcpForm.leaseTime}
-                                            onChange={e => setDhcpForm({ ...dhcpForm, leaseTime: e.target.value })}
-                                            placeholder="e.g., 12h, 7d"
-                                        />
-                                    </div>
-
-                                    <div className="form-group">
-                                        <label>Gateway IP (Optional)</label>
-                                        <input
-                                            type="text"
-                                            className="form-input"
-                                            value={dhcpForm.gateway}
-                                            onChange={e => setDhcpForm({ ...dhcpForm, gateway: e.target.value })}
-                                            placeholder="Leave blank for router IP"
-                                        />
-                                    </div>
-
-                                    <div className="form-group">
-                                        <label>DNS Servers (Optional, Comma Separated)</label>
-                                        <input
-                                            type="text"
-                                            className="form-input"
-                                            value={(dhcpForm.dnsServers || []).join(', ')}
-                                            onChange={e => setDhcpForm({ ...dhcpForm, dnsServers: e.target.value.split(',').map(s => s.trim()).filter(s => s) })}
-                                            placeholder="e.g., 1.1.1.1, 8.8.8.8"
-                                        />
-                                    </div>
-                                </>
-                            )}
-
-                            {/* DHCPv6 Section */}
-                            <div style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--glass-border)' }}>
-                                <div className="form-group checkbox-group">
-                                    <label className="checkbox-label">
-                                        <input
-                                            type="checkbox"
-                                            checked={dhcpForm.enabledIPv6}
-                                            onChange={e => setDhcpForm({ ...dhcpForm, enabledIPv6: e.target.checked })}
-                                        />
-                                        Enable DHCPv6 Server
-                                    </label>
-                                    <small className="form-hint" style={{ marginTop: '0.25rem' }}>
-                                        Provide stateful IPv6 addresses to devices
-                                    </small>
-                                </div>
-
-                                {dhcpForm.enabledIPv6 && (
-                                    <>
-                                        <div className="form-group">
-                                            <label>Start IPv6 Address</label>
-                                            <input
-                                                type="text"
-                                                className="form-input"
-                                                value={dhcpForm.startIPv6}
-                                                onChange={e => setDhcpForm({ ...dhcpForm, startIPv6: e.target.value })}
-                                                placeholder="e.g., ::100"
-                                            />
-                                        </div>
-
-                                        <div className="form-group">
-                                            <label>End IPv6 Address</label>
-                                            <input
-                                                type="text"
-                                                className="form-input"
-                                                value={dhcpForm.endIPv6}
-                                                onChange={e => setDhcpForm({ ...dhcpForm, endIPv6: e.target.value })}
-                                                placeholder="e.g., ::200"
-                                            />
-                                        </div>
-
-                                        <div className="form-group">
-                                            <label>Lease Time (IPv6)</label>
-                                            <input
-                                                type="text"
-                                                className="form-input"
-                                                value={dhcpForm.leaseTimeIPv6}
-                                                onChange={e => setDhcpForm({ ...dhcpForm, leaseTimeIPv6: e.target.value })}
-                                                placeholder="e.g., 12h, 7d"
-                                            />
-                                        </div>
-
-                                        <div className="form-group">
-                                            <label>DNS Servers IPv6 (Optional, Comma Separated)</label>
-                                            <input
-                                                type="text"
-                                                className="form-input"
-                                                value={(dhcpForm.dnsServersIPv6 || []).join(', ')}
-                                                onChange={e => setDhcpForm({ ...dhcpForm, dnsServersIPv6: e.target.value.split(',').map(s => s.trim()).filter(s => s) })}
-                                                placeholder="e.g., 2001:4860:4860::8888"
-                                            />
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-
-                            <div className="info-box">
-                                <AlertCircle size={16} />
-                                <span>DHCP allows devices to automatically get IP addresses when connecting to this interface.</span>
-                            </div>
-                        </div>
-                        <div className="modal-footer">
-                            <button type="button" className="btn btn-secondary" onClick={() => setShowDHCPModal(false)}>Cancel</button>
-                            <button type="button" className="btn btn-primary" onClick={handleSetDhcpConfig}>Save Configuration</button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Leases Modal */}
-            {showLeasesModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content modal-xl">
-                        <div className="modal-header">
-                            <h3>Active DHCP Leases</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowLeasesModal(false)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            <div className="leases-table-container table-container">
-                                {leases.length === 0 ? (
-                                    <div className="empty-state">No active leases found</div>
-                                ) : (
-                                    <table className="data-table">
-                                        <thead>
-                                            <tr>
-                                                <th>IP Address</th>
-                                                <th>MAC Address</th>
-                                                <th>Hostname</th>
-                                                <th>Expires</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {leases.map((lease, idx) => (
-                                                <tr key={idx}>
-                                                    <td>{lease.ip}</td>
-                                                    <td>{lease.mac}</td>
-                                                    <td>{lease.hostname}</td>
-                                                    <td>{lease.expires}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                )}
-                            </div>
-                        </div>
-                        <div className="modal-footer">
-                            <button type="button" className="btn btn-primary" onClick={fetchLeases}>
-                                <RefreshCw size={16} /> Refresh
-                            </button>
-                            <button type="button" className="btn btn-secondary" onClick={() => setShowLeasesModal(false)}>Close</button>
-                        </div>
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-};
-
-// Interface Card Component
-const InterfaceCard = ({ iface, metadata, dhcpConfig, onToggle, onConfigureIP, onConfigureDHCP, onSetLabel, onDelete }) => {
-    return (
-        <div className={`interface-card glass-panel ${iface.is_up ? 'active' : 'inactive'}`}>
-            <div className="iface-header">
-                <div className="iface-title">
-                    <Network size={20} className="icon" />
-                    <div>
-                        <h3>{iface.name}</h3>
-                        {metadata?.label && (
-                            <span
-                                className="interface-label"
-                                style={{ backgroundColor: metadata.color || '#3b82f6' }}
-                            >
-                                {metadata.label}
-                            </span>
-                        )}
-                    </div>
-                </div>
-                <div className={`badge ${iface.is_up ? 'badge-success' : 'badge-neutral'}`}>
-                    {iface.is_up ? 'UP' : 'DOWN'}
-                </div>
-            </div>
-
-            <div className="iface-details">
-                {metadata?.description && (
-                    <div className="detail-row">
-                        <span className="label">Description</span>
-                        <span className="value">{metadata.description}</span>
-                    </div>
-                )}
-                <div className="detail-row">
-                    <span className="label">MAC Address</span>
-                    <span className="value">{iface.mac || 'N/A'}</span>
-                </div>
-                <div className="detail-row">
-                    <span className="label">MTU</span>
-                    <span className="value">{iface.mtu}</span>
-                </div>
-                <div className="detail-row ip-row">
-                    <span className="label">IP Addresses</span>
-                    <div className="ip-list">
-                        {iface.ip_addresses && iface.ip_addresses.length > 0 ? (
-                            iface.ip_addresses.map((ip, idx) => (
-                                <span key={idx} className="ip-tag">{ip}</span>
-                            ))
-                        ) : (
-                            <span className="no-ip">No IP Assigned</span>
-                        )}
-                    </div>
-                </div>
-                {iface.ipv6_addresses && iface.ipv6_addresses.length > 0 && (
-                    <div className="detail-row ip-row">
-                        <span className="label">IPv6 Addresses</span>
-                        <div className="ip-list">
-                            {iface.ipv6_addresses.map((ip, idx) => (
-                                <span key={idx} className="ip-tag" style={{ backgroundColor: 'var(--primary)', color: 'var(--text-on-primary)' }}>{ip}</span>
-                            ))}
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            <div className="iface-actions">
-                <button
-                    type="button"
-                    className="btn btn-sm btn-secondary"
-                    onClick={() => onSetLabel(iface.name)}
-                    title="Set Label"
-                >
-                    <Settings size={16} />
-                    Label
-                </button>
-                <button
-                    type="button"
-                    className="btn btn-sm btn-secondary"
-                    onClick={() => onConfigureIP(iface.name)}
-                    title="Configure IP"
-                >
-                    <Settings size={16} />
-                    IP
-                </button>
-                <button
-                    type="button"
-                    className={`btn btn-sm btn-secondary ${dhcpConfig?.enabled || dhcpConfig?.enabledIPv6 ? 'active-dhcp' : ''}`}
-                    onClick={() => onConfigureDHCP(iface.name)}
-                    title="Configure DHCP"
-                >
-                    <Network size={16} />
-                    DHCP
-                    {(dhcpConfig?.enabled || dhcpConfig?.enabledIPv6) && <span className="status-dot"></span>}
-                </button>
-                <button
-                    type="button"
-                    className={`btn btn-sm ${iface.is_up ? 'btn-outline-danger' : 'btn-success'}`}
-                    onClick={() => onToggle(iface.name, iface.is_up)}
-                    title={iface.is_up ? 'Bring Down' : 'Bring Up'}
-                >
-                    <Power size={16} />
-                    {iface.is_up ? 'Down' : 'Up'}
-                </button>
-                {onDelete && (
-                    <button
-                        type="button"
-                        className="btn-icon bordered danger"
-                        onClick={() => onDelete(iface.name)}
-                        title="Delete VLAN"
-                    >
-                        <Trash2 size={16} />
-                    </button>
-                )}
-            </div>
+            <InterfaceModals
+                showVLANModal={showVLANModal}
+                setShowVLANModal={setShowVLANModal}
+                vlanForm={vlanForm}
+                setVlanForm={setVlanForm}
+                physicalInterfaces={physicalInterfaces}
+                handleCreateVLAN={handleCreateVLAN}
+                showBridgeModal={showBridgeModal}
+                setShowBridgeModal={setShowBridgeModal}
+                bridgeForm={bridgeForm}
+                setBridgeForm={setBridgeForm}
+                metadata={metadata}
+                toggleBridgeMember={toggleBridgeMember}
+                handleCreateBridge={handleCreateBridge}
+                showIPModal={showIPModal}
+                setShowIPModal={setShowIPModal}
+                ipForm={ipForm}
+                setIpForm={setIpForm}
+                raForm={raForm}
+                setRaForm={setRaForm}
+                handleConfigureIP={handleConfigureIP}
+                handleConfigureIPv6={handleConfigureIPv6}
+                handleApplyRA={handleApplyRA}
+                showLabelModal={showLabelModal}
+                setShowLabelModal={setShowLabelModal}
+                labelForm={labelForm}
+                setLabelForm={setLabelForm}
+                labelOptions={labelOptions}
+                handleSetLabel={handleSetLabel}
+                showDHCPModal={showDHCPModal}
+                setShowDHCPModal={setShowDHCPModal}
+                dhcpForm={dhcpForm}
+                setDhcpForm={setDhcpForm}
+                handleSetDhcpConfig={handleSetDhcpConfig}
+                showLeasesModal={showLeasesModal}
+                setShowLeasesModal={setShowLeasesModal}
+                leases={leases}
+                fetchLeases={fetchLeases}
+            />
         </div>
     );
 };

@@ -276,4 +276,16 @@
         margin-top: var(--space-3);
         font-style: italic;
     }
+
+    .ddns-form {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+        margin-top: var(--space-4);
+    }
+
+    .stat-row-last {
+        border-bottom: none;
+        padding-bottom: 0;
+    }
 }

@@ -1,9 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Gauge, Save, RefreshCw, AlertTriangle, Settings, Trash2 } from 'lucide-react';
 import './TrafficControl.css';
-import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
+import { useConfirm, useNotify } from '../components/FeedbackContext';
+import { usePolling } from '../hooks/usePolling';
 
 const TrafficControl = () => {
+    const confirm = useConfirm();
+    const notify = useNotify();
     const [configs, setConfigs] = useState({});
     const [interfaces, setInterfaces] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -11,20 +15,16 @@ const TrafficControl = () => {
     const [editConfig, setEditConfig] = useState({ mode: 'cake', upload: '', download: '', overhead: 0 });
     const [saving, setSaving] = useState(false);
 
-    useEffect(() => {
-        fetchData();
-        const interval = setInterval(fetchData, 10000);
-        return () => clearInterval(interval);
-    }, []);
+    usePolling(() => fetchData(), 10000);
 
     const [metadata, setMetadata] = useState({});
 
     const fetchData = async () => {
         try {
             const [qosRes, ifaceRes, metaRes] = await Promise.all([
-                authFetch('/api/qos'),
-                authFetch('/api/interfaces'),
-                authFetch('/api/interfaces/metadata')
+                authFetch(API_ENDPOINTS.QOS),
+                authFetch(API_ENDPOINTS.INTERFACES),
+                authFetch(API_ENDPOINTS.INTERFACE_METADATA)
             ]);
 
             if (qosRes.ok) {
@@ -68,7 +68,7 @@ const TrafficControl = () => {
         setSaving(true);
         try {
             const payload = { ...editConfig, interface: selectedIface };
-            const res = await authFetch('/api/qos', {
+            const res = await authFetch(API_ENDPOINTS.QOS, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -76,21 +76,22 @@ const TrafficControl = () => {
             if (res.ok) {
                 setSelectedIface(null);
                 fetchData();
+                notify('QoS settings applied', 'success');
             } else {
-                alert("Failed to apply QoS settings");
+                notify(await readApiError(res, 'Failed to apply QoS settings'), 'danger');
             }
         } catch (err) {
             console.error(err);
-            alert("Error saving settings");
+            notify('Error saving settings', 'danger');
         } finally {
             setSaving(false);
         }
     };
 
     const handleDelete = async (ifaceName) => {
-        if (!window.confirm(`Disable QoS on ${ifaceName}?`)) return;
+        if (!(await confirm(`Disable QoS on ${ifaceName}?`))) return;
         try {
-            const res = await authFetch(`/api/qos?interface=${ifaceName}`, {
+            const res = await authFetch(`${API_ENDPOINTS.QOS}?interface=${encodeURIComponent(ifaceName)}`, {
                 method: 'DELETE'
             });
             if (res.ok) {
@@ -132,7 +133,7 @@ const TrafficControl = () => {
                                     <div className="iface-info">
                                         <strong>{iface.name}</strong>
                                         {meta.description && (
-                                            <span className="text-muted" style={{ fontSize: '0.8rem', fontStyle: 'italic', marginBottom: '2px' }}>
+                                            <span className="text-muted text-xs tc-iface-desc">
                                                 {meta.description}
                                             </span>
                                         )}
@@ -164,7 +165,7 @@ const TrafficControl = () => {
                                 )}
                             </div>
 
-                            <div className="panel-body">
+                            <div className="tc-panel-body">
                                 <div className="form-group">
                                     <label>Queue Discipline</label>
                                     <select

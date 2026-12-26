@@ -114,7 +114,7 @@ const GeoBlocking = () => {
                         />
                         <span className="slider"></span>
                     </label>
-                    <span style={{ fontWeight: '500' }}>
+                    <span className="font-medium">
                         {config.enabled ? 'Enabled' : 'Disabled'}
                     </span>
                 </div>
@@ -127,9 +127,9 @@ const GeoBlocking = () => {
             )}
 
             {/* Configuration Panel */}
-            <div className="glass-panel" style={{ marginBottom: 'var(--space-6)' }}>
-                <div style={{ padding: 'var(--space-6)' }}>
-                    <h3 style={{ margin: '0 0 16px 0', fontSize: '1.1rem' }}>
+            <div className="glass-panel mb-6">
+                <div className="panel-body">
+                    <h3 className="mb-4">
                         Blocked Countries ({config.blockedCountries.length})
                     </h3>
 
@@ -159,8 +159,8 @@ const GeoBlocking = () => {
                     )}
 
                     {/* Quick Add Common Countries */}
-                    <div style={{ marginTop: 'var(--space-4)' }}>
-                        <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500' }}>
+                    <div className="mt-4">
+                        <label className="geo-field-label">
                             Quick Add Common Countries
                         </label>
                         <div className="common-countries-grid">
@@ -184,14 +184,14 @@ const GeoBlocking = () => {
                     </div>
 
                     {/* Add Custom Country */}
-                    <div style={{ marginTop: 'var(--space-4)' }}>
-                        <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500' }}>
+                    <div className="mt-4">
+                        <label className="geo-field-label">
                             Add Custom Country (ISO Code)
                         </label>
-                        <div style={{ display: 'flex', gap: '8px' }}>
+                        <div className="flex-center gap-sm">
                             <input
                                 type="text"
-                                className="form-input"
+                                className="form-input geo-country-input"
                                 placeholder="US, GB, DE, etc."
                                 value={customCountry}
                                 onChange={(e) => setCustomCountry(e.target.value.toUpperCase().substring(0, 2))}
@@ -200,7 +200,6 @@ const GeoBlocking = () => {
                                         addCountry(customCountry);
                                     }
                                 }}
-                                style={{ maxWidth: '200px' }}
                             />
                             <button
                                 type="button"
@@ -212,14 +211,14 @@ const GeoBlocking = () => {
                                 Add
                             </button>
                         </div>
-                        <small className="form-hint" style={{ marginTop: '4px' }}>
+                        <small className="form-hint mt-2">
                             Use 2-letter ISO 3166-1 country codes (e.g., US, GB, CN, RU)
                         </small>
                     </div>
 
                     {/* Options */}
-                    <div style={{ marginTop: 'var(--space-6)', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--glass-border)' }}>
-                        <h4 style={{ margin: '0 0 12px 0', fontSize: '0.95rem' }}>Options</h4>
+                    <div className="divider-top">
+                        <h4 className="mb-4">Options</h4>
 
                         <label className="checkbox-label">
                             <input
@@ -230,13 +229,12 @@ const GeoBlocking = () => {
                             <span>Allow private/local IP addresses (RFC1918)</span>
                         </label>
 
-                        <div style={{ marginTop: '12px' }}>
-                            <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem' }}>Mode</label>
+                        <div className="mt-4">
+                            <label className="geo-field-label">Mode</label>
                             <select
-                                className="form-select"
+                                className="form-select geo-mode-select"
                                 value={config.mode}
                                 onChange={(e) => setConfig({ ...config, mode: e.target.value })}
-                                style={{ maxWidth: '300px' }}
                             >
                                 <option value="blocklist">Blocklist (Block selected countries)</option>
                                 <option value="allowlist">Allowlist (Only allow selected countries)</option>
@@ -245,19 +243,18 @@ const GeoBlocking = () => {
                     </div>
 
                     {/* Info Box */}
-                    <div className="info-box" style={{ marginTop: 'var(--space-4)' }}>
+                    <div className="info-box mt-4">
                         <strong>How it works:</strong> IP ranges for selected countries are automatically downloaded from ipdeny.com
                         when you save. Firewall rules are applied immediately. Country IP lists are cached locally.
                     </div>
 
                     {/* Save Button */}
-                    <div style={{ marginTop: 'var(--space-6)', display: 'flex', gap: '12px' }}>
+                    <div className="mt-6 flex-center gap-md">
                         <button
                             type="button"
-                            className="btn btn-primary"
+                            className="btn btn-primary geo-apply-btn"
                             onClick={saveConfig}
                             disabled={saving}
-                            style={{ minWidth: '140px' }}
                         >
                             {saving ? 'Applying...' : 'Apply Changes'}
                         </button>

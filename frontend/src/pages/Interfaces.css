@@ -217,4 +217,34 @@
         opacity: 1;
         color: var(--danger-text);
     }
+
+    .iface-member-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        margin-top: var(--space-2);
+    }
+
+    .iface-swatch-blue { --swatch-color: #3b82f6; }
+    .iface-swatch-red { --swatch-color: #ef4444; }
+    .iface-swatch-green { --swatch-color: #22c55e; }
+    .iface-swatch-amber { --swatch-color: #f59e0b; }
+    .iface-swatch-violet { --swatch-color: #8b5cf6; }
+    .iface-swatch-pink { --swatch-color: #ec4899; }
+    .iface-swatch-cyan { --swatch-color: #06b6d4; }
+    .iface-swatch-indigo { --swatch-color: #6366f1; }
+
+    .interface-label[class*="iface-swatch-"],
+    .label-color[class*="iface-swatch-"] {
+        background-color: var(--swatch-color);
+    }
+
+    .label-option[class*="iface-swatch-"] {
+        border-color: var(--swatch-color);
+    }
+
+    .ip-tag-v6 {
+        background-color: var(--primary);
+        color: var(--text-on-primary);
+    }
 }

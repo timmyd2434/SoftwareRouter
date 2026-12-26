@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -108,14 +107,20 @@ func (liveDeviceEnv) SetLabel(mac, label string) {
 	saveDeviceMetas()
 }
 
-// writeAccessError turns an error from the registry logic into an HTTP response.
+// writeAccessError turns an error from the registry logic into a sanitized JSON HTTP response.
 func writeAccessError(w http.ResponseWriter, err error) {
 	var ae *accessError
 	if errors.As(err, &ae) {
-		http.Error(w, ae.Msg, ae.Status)
+		code := ErrGenericInvalidRequest
+		if ae.Status == http.StatusNotFound {
+			code = ErrGenericNotFound
+		} else if ae.Status >= 500 {
+			code = ErrGenericInternalError
+		}
+		respondWithError(w, code, ae.Msg, ae.Status, nil)
 		return
 	}
-	http.Error(w, "internal error", http.StatusInternalServerError)
+	respondSystemError(w, ErrGenericInternalError, "internal error", err)
 }
 
 func auditDevice(r *http.Request, action, mac string, ok bool) {
@@ -133,8 +138,7 @@ func listDeviceAccess(w http.ResponseWriter, r *http.Request) {
 	if sources == nil {
 		sources = []SourceNetwork{}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	writeJSON(w, map[string]interface{}{
 		"devices":           accessDeviceViews(env),
 		"isolated_networks": nets,
 		"source_networks":   sources,
@@ -144,16 +148,14 @@ func listDeviceAccess(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/device-access/candidates
 func listDeviceCandidates(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(accessCandidates(liveDeviceEnv{}))
+	writeJSON(w, accessCandidates(liveDeviceEnv{}))
 }
 
 // POST /api/device-access
 func createDeviceAccess(w http.ResponseWriter, r *http.Request) {
 	var req registerRequest
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 	dev, err := registerAccessDevice(liveDeviceEnv{}, req)
@@ -163,8 +165,7 @@ func createDeviceAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auditDevice(r, "add", dev.MAC, true)
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(dev)
+	writeJSON(w, dev)
 }
 
 // PUT /api/device-access?mac=...   body: {"label": "..."}
@@ -173,8 +174,7 @@ func renameDeviceAccess(w http.ResponseWriter, r *http.Request) {
 		Label string `json:"label"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 	mac := r.URL.Query().Get("mac")
@@ -184,8 +184,7 @@ func renameDeviceAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auditDevice(r, "rename", mac, true)
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+	writeJSON(w, map[string]string{"status": "success"})
 }
 
 // PUT /api/device-access/rules?mac=...   body: {"enabled": true, "features": ["roku"], "source_networks": ["br0"], ...}
@@ -199,8 +198,7 @@ func configureDeviceAccessHandler(w http.ResponseWriter, r *http.Request) {
 		CustomRules      []CustomPortRule `json:"custom_rules"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 	mac := r.URL.Query().Get("mac")
@@ -234,8 +232,7 @@ func configureDeviceAccessHandler(w http.ResponseWriter, r *http.Request) {
 		len(updated.AllowedSourceIPs) > 0 || len(previous.AllowedSourceIPs) > 0 {
 		auditDevice(r, "custom_rules", updated.MAC, true)
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(updated)
+	writeJSON(w, updated)
 }
 
 // DELETE /api/device-access?mac=...
@@ -252,8 +249,7 @@ func deleteDeviceAccess(w http.ResponseWriter, r *http.Request) {
 		_ = firewallManager.ApplyFirewallRules(true)
 	}
 	auditDevice(r, "remove", mac, true)
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+	writeJSON(w, map[string]string{"status": "success"})
 }
 
 // GET /api/device-access/learn?mac=...
@@ -264,8 +260,7 @@ func getDeviceAccessLearnHandler(w http.ResponseWriter, r *http.Request) {
 		writeAccessError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(view)
+	writeJSON(w, view)
 }
 
 // POST /api/device-access/learn?mac=...
@@ -278,8 +273,7 @@ func startDeviceAccessLearnHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auditDevice(r, "learn_start", view.MAC, true)
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(view)
+	writeJSON(w, view)
 }
 
 // DELETE /api/device-access/learn?mac=...
@@ -292,8 +286,7 @@ func stopDeviceAccessLearnHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auditDevice(r, "learn_stop", view.MAC, true)
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(view)
+	writeJSON(w, view)
 }
 
 // POST /api/device-access/wake?mac=...
@@ -322,8 +315,7 @@ func wakeDeviceAccessHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auditDevice(r, "wake", dev.MAC, true)
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":    "success",
 		"mac":       dev.MAC,
 		"interface": dev.Interface,

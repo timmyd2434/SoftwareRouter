@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Server, CheckCircle, XCircle, Power, RotateCw, AlertCircle } from 'lucide-react';
 import './Services.css';
-import { API_ENDPOINTS, API_BASE_URL, authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
+import { useNotify } from '../components/FeedbackContext';
+import { usePolling } from '../hooks/usePolling';
 
 const Services = () => {
+    const notify = useNotify();
     const [services, setServices] = useState([]);
     const [loading, setLoading] = useState(true);
     const [actionLoading, setActionLoading] = useState({});
@@ -24,7 +27,7 @@ const Services = () => {
 
     const handleServiceAction = async (serviceName, displayName, action) => {
         if (!serviceName) {
-            alert('Unknown service ID for ' + displayName);
+            notify('Unknown service ID for ' + displayName, 'danger');
             return;
         }
 
@@ -34,7 +37,6 @@ const Services = () => {
         try {
             const res = await authFetch(API_ENDPOINTS.SERVICES_CONTROL, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ serviceName, action })
             });
 
@@ -46,30 +48,24 @@ const Services = () => {
                     setActionLoading(prev => ({ ...prev, [displayName]: null }));
                 }, 1000);
             } else {
-                const text = await res.text();
-                console.error('Service action failed:', text);
+                const detail = await readApiError(res, `Failed to ${action} ${displayName}`);
+                console.error('Service action failed:', detail);
 
-                // More helpful error message
-                if (text.includes('failed because the control process exited')) {
-                    alert(`Failed to ${action} ${displayName}\n\nThis service may be misconfigured or have conflicts.\n\nSuggested actions:\n• Check: sudo systemctl status ${serviceName}\n• View logs: sudo journalctl -xeu ${serviceName}\n\nNote: DHCP services typically require proper network configuration.`);
+                if (detail.includes('failed because the control process exited')) {
+                    notify(`Failed to ${action} ${displayName}. Check systemctl status ${serviceName} or journalctl -xeu ${serviceName}.`, 'danger');
                 } else {
-                    alert(`Action failed: ${text}`);
+                    notify(`Action failed: ${detail}`, 'danger');
                 }
                 setActionLoading(prev => ({ ...prev, [displayName]: null }));
             }
         } catch (err) {
             console.error(err);
-            alert(`Network error: ${err.message}`);
+            notify(`Network error: ${err.message}`, 'danger');
             setActionLoading(prev => ({ ...prev, [displayName]: null }));
         }
     };
 
-    useEffect(() => {
-        fetchServices(); // eslint-disable-line react-hooks/set-state-in-effect
-        // Auto-refresh every 10 seconds
-        const interval = setInterval(fetchServices, 10000);
-        return () => clearInterval(interval);
-    }, []);
+    usePolling(fetchServices, 10000);
 
     return (
         <div className="services-container">
@@ -154,7 +150,7 @@ const Services = () => {
                 </div>
             )}
 
-            <div className="section-header" style={{ marginTop: '2rem' }}>
+            <div className="section-header mt-6">
                 <div>
                     <h2>UPnP & NAT-PMP Configuration</h2>
                     <span className="subtitle">Automatically configure port forwarding for compatible devices</span>
@@ -171,13 +167,14 @@ const Services = () => {
 
 // UPnP Configuration Component
 const UPnPConfig = () => {
+    const notify = useNotify();
     const [config, setConfig] = useState(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
 
     useEffect(() => {
-        authFetch(`${API_BASE_URL}/api/upnp/config`)
+        authFetch(API_ENDPOINTS.UPNP_CONFIG)
             .then(res => {
                 if (!res.ok) throw new Error(`Server returned ${res.status}`);
                 return res.json();
@@ -196,68 +193,67 @@ const UPnPConfig = () => {
     const handleSave = async () => {
         setSaving(true);
         try {
-            const res = await authFetch(`${API_BASE_URL}/api/upnp/config`, {
+            const res = await authFetch(API_ENDPOINTS.UPNP_CONFIG, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(config)
             });
             if (res.ok) {
-                alert('UPnP Configuration Saved');
+                notify('UPnP configuration saved', 'success');
             } else {
-                const text = await res.text();
-                alert('Failed to save config: ' + text);
+                const detail = await readApiError(res, 'Failed to save config');
+                notify('Failed to save config: ' + detail, 'danger');
             }
         } catch (err) {
-            alert('Failed to save config: ' + err.message);
+            notify('Failed to save config: ' + err.message, 'danger');
         }
         setSaving(false);
     };
 
-    if (loading) return <div style={{ padding: '1.5rem' }}>Loading UPnP settings...</div>;
-    if (error) return <div style={{ padding: '1.5rem', color: 'var(--danger-text)' }}>Failed to load UPnP settings: {error}</div>;
-    if (!config) return <div style={{ padding: '1.5rem' }}>No UPnP configuration found.</div>;
+    if (loading) return <div className="panel-body">Loading UPnP settings...</div>;
+    if (error) return <div className="panel-body text-danger">Failed to load UPnP settings: {error}</div>;
+    if (!config) return <div className="panel-body">No UPnP configuration found.</div>;
 
     return (
-        <div style={{ padding: '1.5rem' }}>
-            <div style={{ display: 'flex', gap: '2rem', marginBottom: '1.5rem' }}>
-                <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <label className="switch switch-sm">
+        <div className="panel-body">
+            <div className="flex-center flex-wrap gap-md mb-6">
+                <label className="checkbox-label">
+                    <span className="switch switch-sm">
                         <input
                             type="checkbox"
                             checked={config.enabled}
                             onChange={(e) => setConfig({ ...config, enabled: e.target.checked })}
                         />
                         <span className="slider"></span>
-                    </label>
+                    </span>
                     <span>Enable UPnP Service Node</span>
-                </div>
+                </label>
                 
                 {config.enabled && (
                     <>
-                        <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <label className="checkbox-label">
                             <input
                                 type="checkbox"
                                 checked={config.enable_upnp}
                                 onChange={(e) => setConfig({ ...config, enable_upnp: e.target.checked })}
                             />
                             <span>Allow UPnP Port Mapping</span>
-                        </div>
-                        <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        </label>
+                        <label className="checkbox-label">
                             <input
                                 type="checkbox"
                                 checked={config.enable_nat_pmp}
                                 onChange={(e) => setConfig({ ...config, enable_nat_pmp: e.target.checked })}
                             />
                             <span>Allow NAT-PMP Mapping</span>
-                        </div>
-                        <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        </label>
+                        <label className="checkbox-label">
                             <input
                                 type="checkbox"
                                 checked={config.secure_mode}
                                 onChange={(e) => setConfig({ ...config, secure_mode: e.target.checked })}
                             />
                             <span>Secure Mode (Only requesting IP)</span>
-                        </div>
+                        </label>
                     </>
                 )}
             </div>

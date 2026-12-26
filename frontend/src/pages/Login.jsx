@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Shield, Lock, User, AlertCircle, Loader2 } from 'lucide-react';
 import { API_ENDPOINTS } from '../apiConfig';
+import { STORAGE_KEYS, setStorageItem } from '../utils/storage';
 import './Login.css';
 
 const Login = ({ onLogin }) => {
@@ -25,7 +26,7 @@ const Login = ({ onLogin }) => {
             if (res.ok) {
                 const data = await res.json();
                 // The session token is an HttpOnly cookie; only the display name is kept.
-                localStorage.setItem('sr_user', data.user);
+                setStorageItem(STORAGE_KEYS.USER, data.user);
                 onLogin(data);
             } else {
                 setError('Invalid username or password');

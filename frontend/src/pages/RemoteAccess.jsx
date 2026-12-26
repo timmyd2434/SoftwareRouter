@@ -5,7 +5,12 @@ import {
     Upload, Power, Network, Lock
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
-import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
+import { useConfirm, useNotify } from '../components/FeedbackContext';
+import { usePolling } from '../hooks/usePolling';
+import Modal from '../components/Modal';
+import DDNSTab from './remote-access/DDNSTab';
+import RemoteAccessModals from './remote-access/RemoteAccessModals';
 import './RemoteAccess.css';
 
 const RemoteAccess = () => {
@@ -60,6 +65,8 @@ const RemoteAccess = () => {
     const [savingDdns, setSavingDdns] = useState(false);
     const [syncingDdns, setSyncingDdns] = useState(false);
     const [verifyingDdns, setVerifyingDdns] = useState(false);
+    const confirm = useConfirm();
+    const notify = useNotify();
 
     useEffect(() => {
         if (activeTab === 'server') {
@@ -69,17 +76,18 @@ const RemoteAccess = () => {
         } else if (activeTab === 'ddns') {
             fetchDDNSConfig();
         } else {
-            fetchClientStatus();
             fetchPolicies();
-            const interval = setInterval(fetchClientStatus, 5000);
-            return () => clearInterval(interval);
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeTab]);
 
+    usePolling(() => fetchClientStatus(), 5000, {
+        enabled: activeTab !== 'server' && activeTab !== 'openvpn-server' && activeTab !== 'ddns'
+    });
+
     const fetchDDNSConfig = async () => {
         try {
-            const res = await authFetch('/api/ddns/config');
+            const res = await authFetch(API_ENDPOINTS.DDNS_CONFIG);
             if (res.ok) {
                 const data = await res.json();
                 setDdnsConfig(data);
@@ -94,9 +102,8 @@ const RemoteAccess = () => {
         setSavingDdns(true);
         setMessage({ type: '', text: '' });
         try {
-            const res = await authFetch('/api/ddns/config', {
+            const res = await authFetch(API_ENDPOINTS.DDNS_CONFIG, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(ddnsConfig)
             });
             if (res.ok) {
@@ -104,7 +111,7 @@ const RemoteAccess = () => {
                 setDdnsConfig(data);
                 setMessage({ type: 'success', text: 'Cloudflare DDNS configuration saved.' });
             } else {
-                setMessage({ type: 'error', text: 'Failed to save DDNS configuration.' });
+                setMessage({ type: 'error', text: await readApiError(res, 'Failed to save DDNS configuration.') });
             }
         } catch {
             setMessage({ type: 'error', text: 'Network error saving DDNS configuration.' });
@@ -117,9 +124,8 @@ const RemoteAccess = () => {
         setVerifyingDdns(true);
         setMessage({ type: '', text: '' });
         try {
-            const res = await authFetch('/api/ddns/verify', {
+            const res = await authFetch(API_ENDPOINTS.DDNS_VERIFY, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     api_token: ddnsConfig.api_token,
                     account_id: ddnsConfig.zone_id,
@@ -143,16 +149,15 @@ const RemoteAccess = () => {
         setMessage({ type: '', text: '' });
         try {
             // Persist any unsaved form edits before syncing
-            const saveRes = await authFetch('/api/ddns/config', {
+            const saveRes = await authFetch(API_ENDPOINTS.DDNS_CONFIG, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(ddnsConfig)
             });
             if (!saveRes.ok) {
-                setMessage({ type: 'error', text: 'Failed to save DDNS configuration before sync.' });
+                setMessage({ type: 'error', text: await readApiError(saveRes, 'Failed to save DDNS configuration before sync.') });
                 return;
             }
-            const res = await authFetch('/api/ddns/sync', { method: 'POST' });
+            const res = await authFetch(API_ENDPOINTS.DDNS_SYNC, { method: 'POST' });
             const data = await res.json();
             if (res.ok) {
                 setDdnsConfig(data);
@@ -192,17 +197,17 @@ const RemoteAccess = () => {
     };
 
     const handleSetupOvpn = async () => {
-        if (!confirm("This will initialize the PKI and generate certificates. It may take a minute. Continue?")) return;
+        if (!(await confirm('This will initialize the PKI and generate certificates. It may take a minute. Continue?'))) return;
         setLoadingOvpn(true);
         try {
             const res = await authFetch(API_ENDPOINTS.OVPN_SERVER_SETUP, { method: 'POST' });
             if (res.ok) {
-                alert("OpenVPN Server Setup Complete!");
+                notify('OpenVPN server setup complete!', 'success');
                 fetchOvpnServerData();
             } else {
-                alert("Setup Failed. Check logs.");
+                notify(await readApiError(res, 'Setup failed. Check logs.'), 'danger');
             }
-        } catch { alert("Network Error"); }
+        } catch { notify('Network error', 'danger'); }
         finally { setLoadingOvpn(false); }
     };
 
@@ -219,23 +224,28 @@ const RemoteAccess = () => {
                 setNewOvpnClientName('');
                 fetchOvpnClients();
                 fetchOvpnServerData(); // Update count
-                alert("Client Generated Successfully!");
-            } else { alert("Failed to generate client"); }
-        } catch { alert("Error"); }
+                notify('Client generated successfully!', 'success');
+            } else { notify(await readApiError(res, 'Failed to generate client'), 'danger'); }
+        } catch { notify('Network error generating client', 'danger'); }
         finally { setGenerating(false); }
     };
 
     const handleRevokeOvpnClient = async (name) => {
-        if (!confirm(`Revoke certificate for ${name}?`)) return;
+        if (!(await confirm(`Revoke certificate for ${name}?`))) return;
         try {
-            await authFetch(`${API_ENDPOINTS.OVPN_SERVER_CLIENTS}?name=${name}`, { method: 'DELETE' });
-            fetchOvpnClients();
-        } catch { alert("Error revoking"); }
+            const res = await authFetch(`${API_ENDPOINTS.OVPN_SERVER_CLIENTS}?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
+            if (res.ok) {
+                fetchOvpnClients();
+                notify(`Revoked certificate for ${name}`, 'success');
+            } else {
+                notify(await readApiError(res, 'Error revoking certificate'), 'danger');
+            }
+        } catch { notify('Error revoking certificate', 'danger'); }
     };
 
     const handleDownloadOvpn = async (name) => {
         try {
-            const res = await authFetch(`${API_ENDPOINTS.OVPN_SERVER_DOWNLOAD}?name=${name}`);
+            const res = await authFetch(`${API_ENDPOINTS.OVPN_SERVER_DOWNLOAD}?name=${encodeURIComponent(name)}`);
             if (res.ok) {
                 const blob = await res.blob();
                 const url = window.URL.createObjectURL(blob);
@@ -247,11 +257,11 @@ const RemoteAccess = () => {
                 a.remove();
                 window.URL.revokeObjectURL(url);
             } else {
-                alert("Failed to download configuration");
+                notify(await readApiError(res, 'Failed to download configuration'), 'danger');
             }
         } catch (err) {
             console.error(err);
-            alert("Error downloading configuration");
+            notify('Error downloading configuration', 'danger');
         }
     };
 
@@ -259,7 +269,7 @@ const RemoteAccess = () => {
         setTestingEndpoint(true);
         setEndpointResult(null);
         try {
-            const res = await authFetch('/api/vpn/endpoint');
+            const res = await authFetch(API_ENDPOINTS.VPN_ENDPOINT);
             if (res.ok) {
                 const data = await res.json();
                 setEndpointResult(data);
@@ -275,7 +285,7 @@ const RemoteAccess = () => {
         setSavingConfig(true);
         setMessage({ type: '', text: '' });
         try {
-            const configRes = await authFetch('/api/config');
+            const configRes = await authFetch(API_ENDPOINTS.CONFIG);
             if (!configRes.ok) {
                 throw new Error('Failed to load existing router config');
             }
@@ -290,9 +300,8 @@ const RemoteAccess = () => {
                 protocol: config.vpn_server?.protocol || 'udp'
             };
 
-            const res = await authFetch('/api/config', {
+            const res = await authFetch(API_ENDPOINTS.CONFIG, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(config)
             });
 
@@ -300,8 +309,7 @@ const RemoteAccess = () => {
                 setMessage({ type: 'success', text: 'VPN endpoint & DNS configuration saved.' });
                 handleTestEndpoint();
             } else {
-                const detail = (await res.text()).trim();
-                setEndpointResult({ success: false, error: detail || 'Failed to save configuration' });
+                setEndpointResult({ success: false, error: await readApiError(res, 'Failed to save configuration') });
             }
         } catch (err) {
             setEndpointResult({ success: false, error: err.message });
@@ -313,7 +321,7 @@ const RemoteAccess = () => {
     // Load current VPN endpoint & WireGuard DNS configuration
     useEffect(() => {
         if (activeTab === 'server' || activeTab === 'openvpn-server') {
-            authFetch('/api/config')
+            authFetch(API_ENDPOINTS.CONFIG)
                 .then(r => (r.ok ? r.json() : null))
                 .then(config => {
                     if (config?.vpn_server) {
@@ -464,24 +472,23 @@ const RemoteAccess = () => {
                 setShowQR({ name: newClientName, config: result.config });
                 fetchClients();
             } else {
-                const detail = (await res.text()).trim();
-                setMessage({ type: 'error', text: detail || 'Failed to generate profile.' });
+                setMessage({ type: 'error', text: await readApiError(res, 'Failed to generate profile.') });
             }
         } catch { setMessage({ type: 'error', text: 'Network error' }); }
         finally { setGenerating(false); }
     };
 
     const handleDeleteClient = async (name) => {
-        if (!confirm(`Revoke access for ${name}?`)) return;
+        if (!(await confirm(`Revoke access for ${name}?`))) return;
         try {
-            const res = await authFetch(`${API_ENDPOINTS.VPN_CLIENTS}?name=${name}`, { method: 'DELETE' });
+            const res = await authFetch(`${API_ENDPOINTS.VPN_CLIENTS}?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
             if (res.ok) { fetchClients(); setMessage({ type: 'success', text: 'Access revoked.' }); }
         } catch { setMessage({ type: 'error', text: 'Failed to delete.' }); }
     };
 
     const handleDownload = async (name) => {
         try {
-            const res = await authFetch(`${API_ENDPOINTS.VPN_DOWNLOAD}?name=${name}`);
+            const res = await authFetch(`${API_ENDPOINTS.VPN_DOWNLOAD}?name=${encodeURIComponent(name)}`);
             if (res.ok) {
                 const blob = await res.blob();
                 const url = window.URL.createObjectURL(blob);
@@ -493,11 +500,11 @@ const RemoteAccess = () => {
                 a.remove();
                 window.URL.revokeObjectURL(url);
             } else {
-                alert("Failed to download configuration");
+                notify(await readApiError(res, 'Failed to download configuration'), 'danger');
             }
         } catch (err) {
             console.error(err);
-            alert("Error downloading configuration");
+            notify('Error downloading configuration', 'danger');
         }
     };
 
@@ -524,14 +531,14 @@ const RemoteAccess = () => {
                 body: JSON.stringify({ action })
             });
             setTimeout(fetchClientStatus, 2000); // Wait for service to react
-        } catch { alert('Action failed'); }
+        } catch { notify('Action failed', 'danger'); }
         finally { setRefreshingClient(false); }
     };
 
     const handleConfigUpload = async (e) => {
         e.preventDefault();
         if (!configUpload.file || !configUpload.username || !configUpload.password) {
-            alert("Please fill in all fields");
+            notify('Please fill in all fields', 'warning');
             return;
         }
 
@@ -549,12 +556,12 @@ const RemoteAccess = () => {
                 body: formData
             });
             if (res.ok) {
-                alert("Configuration uploaded successfully!");
+                notify('Configuration uploaded successfully!', 'success');
                 setConfigUpload({ username: '', password: '', file: null });
             } else {
-                alert("Upload failed.");
+                notify(await readApiError(res, 'Upload failed.'), 'danger');
             }
-        } catch { alert("Upload error"); }
+        } catch { notify('Upload error', 'danger'); }
         finally { setUploading(false); }
     };
 
@@ -568,23 +575,24 @@ const RemoteAccess = () => {
             if (res.ok) {
                 setPolicies(await res.json());
                 setNewPolicyIP('');
+                notify('Routing policy added', 'success');
             } else {
-                alert("Failed to add policy (duplicate?)");
+                notify(await readApiError(res, 'Failed to add policy (duplicate?)'), 'danger');
             }
-        } catch { alert("Error adding policy"); }
+        } catch { notify('Error adding policy', 'danger'); }
     };
 
     const handleDeletePolicy = async (ip) => {
-        if (!confirm(`Remove routing rule for ${ip}?`)) return;
+        if (!(await confirm(`Remove routing rule for ${ip}?`))) return;
         try {
-            const res = await authFetch(`${API_ENDPOINTS.VPN_CLIENT_POLICIES}?ip=${ip}`, { method: 'DELETE' });
+            const res = await authFetch(`${API_ENDPOINTS.VPN_CLIENT_POLICIES}?ip=${encodeURIComponent(ip)}`, { method: 'DELETE' });
             if (res.ok) setPolicies(await res.json());
-        } catch { alert("Error deleting policy"); }
+        } catch { notify('Error deleting policy', 'danger'); }
     };
 
     const copyToClipboard = (text) => {
         navigator.clipboard.writeText(text);
-        alert('Copied!');
+        notify('Copied to clipboard', 'success');
     };
 
     return (
@@ -860,222 +868,35 @@ const RemoteAccess = () => {
                     </div>
                 </div>
             ) : (
-                // --- DYNAMIC DNS (CLOUDFLARE) TAB CONTENT ---
-                <div className="vpn-grid">
-                    <div className="clients-section glass-panel">
-                        <div className="card-header">
-                            <h3>Cloudflare Dynamic DNS</h3>
-                            <div style={{ display: 'flex', gap: '8px' }}>
-                                <button
-                                    type="button"
-                                    className="btn btn-sm btn-secondary"
-                                    onClick={handleVerifyDDNS}
-                                    disabled={verifyingDdns}
-                                >
-                                    {verifyingDdns ? <Loader2 size={16} className="spin" /> : <CheckCircle size={16} />}
-                                    Verify Token
-                                </button>
-                                <button
-                                    type="button"
-                                    className="btn btn-sm btn-secondary"
-                                    onClick={handleSyncDDNS}
-                                    disabled={syncingDdns}
-                                >
-                                    {syncingDdns ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />}
-                                    Sync Now
-                                </button>
-                            </div>
-                        </div>
-                        <form onSubmit={handleSaveDDNS} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1rem' }}>
-                            <label className="form-check">
-                                <input
-                                    className="form-check-input"
-                                    type="checkbox"
-                                    checked={ddnsConfig.enabled}
-                                    onChange={e => setDdnsConfig({ ...ddnsConfig, enabled: e.target.checked })}
-                                />
-                                <span>Enable automatic Cloudflare DDNS updates</span>
-                            </label>
-                            <div className="form-group">
-                                <label>Record Name (FQDN)</label>
-                                <input
-                                    className="form-input"
-                                    type="text"
-                                    placeholder="vpn.example.com"
-                                    value={ddnsConfig.record_name}
-                                    onChange={e => setDdnsConfig({ ...ddnsConfig, record_name: e.target.value })}
-                                    required
-                                />
-                            </div>
-                            <div className="form-group">
-                                <label>Cloudflare API Token (Zone:DNS:Edit)</label>
-                                <input
-                                    className="form-input"
-                                    type="password"
-                                    placeholder="Paste Cloudflare API Token (not Global API Key)"
-                                    value={ddnsConfig.api_token}
-                                    onChange={e => setDdnsConfig({ ...ddnsConfig, api_token: e.target.value })}
-                                />
-                            </div>
-                            <div className="form-group">
-                                <label>Zone ID (optional — leave blank to auto-resolve from domain)</label>
-                                <input
-                                    className="form-input"
-                                    type="text"
-                                    placeholder="Leave blank to auto-resolve (do not enter Account ID)"
-                                    value={ddnsConfig.zone_id}
-                                    onChange={e => setDdnsConfig({ ...ddnsConfig, zone_id: e.target.value })}
-                                />
-                            </div>
-                            <div className="form-row">
-                                <div className="form-group">
-                                    <label>Check Interval (minutes)</label>
-                                    <input
-                                        className="form-input"
-                                        type="number"
-                                        min="1"
-                                        max="1440"
-                                        value={ddnsConfig.interval_minutes}
-                                        onChange={e => setDdnsConfig({ ...ddnsConfig, interval_minutes: parseInt(e.target.value, 10) || 5 })}
-                                    />
-                                </div>
-                                <div className="form-group">
-                                    <label>TTL (1 = Auto)</label>
-                                    <input
-                                        className="form-input"
-                                        type="number"
-                                        min="1"
-                                        max="86400"
-                                        value={ddnsConfig.ttl}
-                                        onChange={e => setDdnsConfig({ ...ddnsConfig, ttl: parseInt(e.target.value, 10) || 1 })}
-                                    />
-                                </div>
-                            </div>
-                            <label className="form-check">
-                                <input
-                                    className="form-check-input"
-                                    type="checkbox"
-                                    checked={ddnsConfig.sync_vpn_endpoint}
-                                    onChange={e => setDdnsConfig({ ...ddnsConfig, sync_vpn_endpoint: e.target.checked })}
-                                />
-                                <span>Use this hostname as the WireGuard / OpenVPN endpoint</span>
-                            </label>
-                            <label className="form-check">
-                                <input
-                                    className="form-check-input"
-                                    type="checkbox"
-                                    checked={ddnsConfig.proxied}
-                                    onChange={e => setDdnsConfig({ ...ddnsConfig, proxied: e.target.checked })}
-                                />
-                                <span>Cloudflare Proxied (keep unchecked for UDP WireGuard/OpenVPN)</span>
-                            </label>
-                            <button type="submit" className="btn btn-primary btn-block" disabled={savingDdns}>
-                                {savingDdns ? 'Saving...' : 'Save DDNS Settings'}
-                            </button>
-                        </form>
-                    </div>
-
-                    <div className="vpn-info-section">
-                        <div className="info-card glass-panel">
-                            <div className="card-header">
-                                <h3>Sync Status</h3>
-                            </div>
-                            <div className="status-stats">
-                                <div className="stat-row">
-                                    <span>Status</span>
-                                    <strong>{ddnsConfig.last_status || 'Not synced yet'}</strong>
-                                </div>
-                                <div className="stat-row">
-                                    <span>Public IPv4</span>
-                                    <strong>{ddnsConfig.last_ip || '---'}</strong>
-                                </div>
-                                <div className="stat-row">
-                                    <span>Last Updated</span>
-                                    <strong>{ddnsConfig.last_updated || '---'}</strong>
-                                </div>
-                                <div className="stat-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
-                                    <span>Zone ID</span>
-                                    <strong>{ddnsConfig.zone_id || 'Auto'}</strong>
-                                </div>
-                            </div>
-                            {ddnsConfig.last_error && (
-                                <div className="alert alert-danger" style={{ marginTop: '1rem', marginBottom: 0 }}>
-                                    <AlertCircle size={16} /> {ddnsConfig.last_error}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
+                <DDNSTab
+                    ddnsConfig={ddnsConfig}
+                    setDdnsConfig={setDdnsConfig}
+                    savingDdns={savingDdns}
+                    verifyingDdns={verifyingDdns}
+                    syncingDdns={syncingDdns}
+                    handleSaveDDNS={handleSaveDDNS}
+                    handleVerifyDDNS={handleVerifyDDNS}
+                    handleSyncDDNS={handleSyncDDNS}
+                />
             )}
 
-            {/* Modals (Server Only) */}
-            {showModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content modal-sm">
-                        <div className="modal-header">
-                            <h3>Authorize New Peer</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowModal(false)} aria-label="Close"><X size={20} /></button>
-                        </div>
-                        <form className="modal-form" onSubmit={handleAddClient}>
-                            <div className="modal-body">
-                                <div className="form-group">
-                                    <label>Device Name</label>
-                                    <input className="form-input" type="text" autoFocus value={newClientName} onChange={e => setNewClientName(e.target.value)} required />
-                                </div>
-                            </div>
-                            <div className="modal-footer">
-                                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-                                <button type="submit" className="btn btn-primary" disabled={generating}>{generating ? <Loader2 className="spin" /> : 'Generate'}</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-            {showQR && (
-                <div className="modal-overlay">
-                    <div className="modal-content modal-sm qr-modal">
-                        <button type="button" className="modal-close qr-modal-close" onClick={() => setShowQR(null)} aria-label="Close"><X size={20} /></button>
-                        <h3>Scan to Connect 📱</h3>
-                        <div className="qr-container">
-                            <QRCode value={showQR.config} size={256} />
-                        </div>
-                        <div className="qr-actions">
-                            <button type="button" className="btn btn-secondary" onClick={() => copyToClipboard(showQR.config)}><Copy size={16} /> Copy</button>
-                            <button type="button" className="btn btn-primary" onClick={() => handleDownload(showQR.name)}><Download size={16} /> Download</button>
-                        </div>
-                    </div>
-                </div>
-            )}
-            {showOvpnModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content modal-sm">
-                        <div className="modal-header">
-                            <h3>Create OpenVPN Peer</h3>
-                            <button type="button" className="modal-close" onClick={() => setShowOvpnModal(false)} aria-label="Close"><X size={20} /></button>
-                        </div>
-                        <form className="modal-form" onSubmit={handleAddOvpnClient}>
-                            <div className="modal-body">
-                                <div className="form-group">
-                                    <label>Client Name (No spaces)</label>
-                                    <input
-                                        className="form-input"
-                                        type="text"
-                                        autoFocus
-                                        placeholder="laptop-user"
-                                        value={newOvpnClientName}
-                                        onChange={e => setNewOvpnClientName(e.target.value.replace(/\s/g, ''))}
-                                        required
-                                    />
-                                </div>
-                            </div>
-                            <div className="modal-footer">
-                                <button type="button" className="btn btn-secondary" onClick={() => setShowOvpnModal(false)}>Cancel</button>
-                                <button type="submit" className="btn btn-primary" disabled={generating}>{generating ? <Loader2 className="spin" /> : 'Generate Cert'}</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+            <RemoteAccessModals
+                showModal={showModal}
+                setShowModal={setShowModal}
+                newClientName={newClientName}
+                setNewClientName={setNewClientName}
+                generating={generating}
+                handleAddClient={handleAddClient}
+                showQR={showQR}
+                setShowQR={setShowQR}
+                copyToClipboard={copyToClipboard}
+                handleDownload={handleDownload}
+                showOvpnModal={showOvpnModal}
+                setShowOvpnModal={setShowOvpnModal}
+                newOvpnClientName={newOvpnClientName}
+                setNewOvpnClientName={setNewOvpnClientName}
+                handleAddOvpnClient={handleAddOvpnClient}
+            />
         </div>
     );
 };

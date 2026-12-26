@@ -9,6 +9,7 @@ import {
     PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
 import { API_ENDPOINTS, authFetch } from '../../apiConfig';
+import { STORAGE_KEYS, getStorageItem, setStorageItem, sanitizeHttpUrl } from '../../utils/storage';
 import './Sidebar.css';
 
 const NAV_GROUPS = [
@@ -80,13 +81,9 @@ const Sidebar = ({ isOpen, toggleSidebar, isCollapsed = false, toggleCollapsed, 
     const location = useLocation();
     const searchInputRef = useRef(null);
     const [query, setQuery] = useState('');
-    const [customUnifiUrl, setCustomUnifiUrl] = useState(() => {
-        try {
-            return localStorage.getItem('sr_unifi_url') || '';
-        } catch {
-            return '';
-        }
-    });
+    const [customUnifiUrl, setCustomUnifiUrl] = useState(
+        () => sanitizeHttpUrl(getStorageItem(STORAGE_KEYS.UNIFI_URL, ''))
+    );
 
     useEffect(() => {
         let mounted = true;
@@ -94,24 +91,18 @@ const Sidebar = ({ isOpen, toggleSidebar, isCollapsed = false, toggleCollapsed, 
             .then((res) => (res.ok ? res.json() : null))
             .then((data) => {
                 if (mounted && data && typeof data.unifi_url === 'string') {
-                    setCustomUnifiUrl(data.unifi_url);
-                    try {
-                        localStorage.setItem('sr_unifi_url', data.unifi_url);
-                    } catch {
-                        // Ignore storage errors
-                    }
+                    const safeUrl = sanitizeHttpUrl(data.unifi_url);
+                    setCustomUnifiUrl(safeUrl);
+                    setStorageItem(STORAGE_KEYS.UNIFI_URL, safeUrl);
                 }
             })
             .catch(() => {});
 
         const onSettingsUpdated = (e) => {
             if (e.detail && typeof e.detail.unifi_url === 'string') {
-                setCustomUnifiUrl(e.detail.unifi_url);
-                try {
-                    localStorage.setItem('sr_unifi_url', e.detail.unifi_url);
-                } catch {
-                    // Ignore storage errors
-                }
+                const safeUrl = sanitizeHttpUrl(e.detail.unifi_url);
+                setCustomUnifiUrl(safeUrl);
+                setStorageItem(STORAGE_KEYS.UNIFI_URL, safeUrl);
             }
         };
         window.addEventListener('sr-settings-updated', onSettingsUpdated);

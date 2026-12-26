@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import Card from '../components/dashboard/Card';
 import { Cpu, HardDrive, Wifi, Activity, ArrowUp, ArrowDown } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import './Dashboard.css';
 import { API_ENDPOINTS, authFetch } from '../apiConfig';
+import { usePolling } from '../hooks/usePolling';
+import { formatBytes, getSeverityLabel } from '../utils/format';
 
 const Dashboard = () => {
     const [systemStatus, setSystemStatus] = useState(null);
@@ -62,7 +64,7 @@ const Dashboard = () => {
 
     const fetchTopDevices = async () => {
         try {
-            const res = await authFetch('/api/traffic/devices');
+            const res = await authFetch(API_ENDPOINTS.TRAFFIC_DEVICES);
             if (res.ok) {
                 const data = await res.json();
                 if (data && Array.isArray(data)) {
@@ -77,68 +79,17 @@ const Dashboard = () => {
         }
     };
 
-    useEffect(() => {
-        fetchStatus();
-        fetchTrafficHistory();
-        fetchSecurityAlerts();
-        fetchTopDevices();
-
-        let statusInterval = setInterval(fetchStatus, 10000);
-        let trafficInterval = setInterval(fetchTrafficHistory, 2000);
-        let securityInterval = setInterval(fetchSecurityAlerts, 30000);
-        let deviceInterval = setInterval(fetchTopDevices, 5000);
-
-        const handleVisibilityChange = () => {
-            if (document.hidden) {
-                clearInterval(statusInterval);
-                clearInterval(trafficInterval);
-                clearInterval(securityInterval);
-                clearInterval(deviceInterval);
-            } else {
-                fetchStatus();
-                fetchTrafficHistory();
-                fetchSecurityAlerts();
-                fetchTopDevices();
-                statusInterval = setInterval(fetchStatus, 10000);
-                trafficInterval = setInterval(fetchTrafficHistory, 2000);
-                securityInterval = setInterval(fetchSecurityAlerts, 30000);
-                deviceInterval = setInterval(fetchTopDevices, 5000);
-            }
-        };
-
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-
-        return () => {
-            clearInterval(statusInterval);
-            clearInterval(trafficInterval);
-            clearInterval(securityInterval);
-            clearInterval(deviceInterval);
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-        };
-    }, []);
+    usePolling(fetchStatus, 10000);
+    usePolling(fetchTrafficHistory, 2000);
+    usePolling(fetchSecurityAlerts, 30000);
+    usePolling(fetchTopDevices, 5000);
 
     const formatMemory = (kb) => {
         if (!kb) return "0 GB";
         return (kb / (1024 * 1024)).toFixed(2) + " GB";
     };
 
-    const formatBandwidth = (bytesPerSec) => {
-        if (bytesPerSec === undefined || bytesPerSec === null) return "0 B/s";
-        if (bytesPerSec === 0) return "0 B/s";
-        const k = 1024;
-        const sizes = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
-        const i = Math.floor(Math.log(bytesPerSec) / Math.log(k));
-        return parseFloat((bytesPerSec / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-    };
-
-    const getSeverityLabel = (severity) => {
-        switch (severity) {
-            case 1: return 'HIGH';
-            case 2: return 'MEDIUM';
-            case 3: return 'LOW';
-            default: return 'INFO';
-        }
-    };
+    const formatBandwidth = (bytesPerSec) => `${formatBytes(bytesPerSec || 0)}/s`;
 
     const getSeverityClass = (severity) => {
         switch (severity) {
@@ -245,7 +196,7 @@ const Dashboard = () => {
                             </AreaChart>
                         </ResponsiveContainer>
                     ) : (
-                        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: 'var(--text-muted)' }}>
+                        <div className="dashboard-chart-empty">
                             Waiting for traffic data...
                         </div>
                     )}
@@ -277,12 +228,12 @@ const Dashboard = () => {
                         {topDevices.length === 0 ? (
                             <div className="empty-state">No device data yet</div>
                         ) : (
-                            <table style={{width: '100%', fontSize: '0.85rem'}}>
+                            <table className="dashboard-mini-table">
                                 <tbody>
                                     {topDevices.map((d, i) => (
-                                        <tr key={i} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                                            <td style={{padding: '8px 0'}}>{d.hostname || d.ip}</td>
-                                            <td style={{padding: '8px 0', textAlign: 'right'}}>{formatBandwidth(d.rx_rate)}</td>
+                                        <tr key={i}>
+                                            <td>{d.hostname || d.ip}</td>
+                                            <td className="text-right">{formatBandwidth(d.rx_rate)}</td>
                                         </tr>
                                     ))}
                                 </tbody>

@@ -1,10 +1,10 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import MainLayout from './components/layout/MainLayout';
-import { clearCSRFToken } from './apiConfig';
+import { API_ENDPOINTS, authFetch } from './apiConfig';
+import { STORAGE_KEYS, removeStorageItem } from './utils/storage';
 import Login from './pages/Login';
 import SetupWizard from './components/SetupWizard';
-import './App.css';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Interfaces = lazy(() => import('./pages/Interfaces'));
@@ -37,7 +37,7 @@ const Notifications = lazy(() => import('./pages/Notifications'));
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 
 const PageLoader = () => (
-  <div style={{ padding: '2rem', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+  <div className="page-loader">
     Loading...
   </div>
 );
@@ -45,67 +45,54 @@ const PageLoader = () => (
 function App() {
   // null = still probing the cookie session, true/false afterwards
   const [isAuthenticated, setIsAuthenticated] = useState(null);
-  const [lastActivity, setLastActivity] = useState(Date.now());
+  const lastActivityRef = useRef(0);
   const [showWizard, setShowWizard] = useState(false);
 
-  const handleLogin = () => {
+  const handleLogin = useCallback(() => {
+    lastActivityRef.current = Date.now();
     setIsAuthenticated(true);
-    setLastActivity(Date.now());
-  };
+  }, []);
 
   // Probe the cookie session once on load (plain fetch: a 401 must not trigger a reload loop)
   useEffect(() => {
-    fetch('/api/status', { credentials: 'include' })
-      .then(r => setIsAuthenticated(r.ok))
+    fetch(API_ENDPOINTS.STATUS, { credentials: 'include' })
+      .then(r => {
+        if (r.ok) lastActivityRef.current = Date.now();
+        setIsAuthenticated(r.ok);
+      })
       .catch(() => setIsAuthenticated(false));
   }, []);
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     try {
-      let csrfToken = null;
-      try {
-        const csrfRes = await fetch('/api/csrf-token', { credentials: 'include' });
-        if (csrfRes.ok) {
-          csrfToken = (await csrfRes.json()).token;
-        }
-      } catch {
-        // Ignore CSRF fetch errors during logout
-      }
-
-      await fetch('/api/logout', {
+      await authFetch(API_ENDPOINTS.LOGOUT, {
         method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
-        },
-      }).catch(() => {
-        // Ignore errors - logout locally regardless
+        skipAuthReload: true,
       });
+    } catch {
+      // Ignore network errors — clear local auth state regardless
     } finally {
-      localStorage.removeItem('sr_user');
-      clearCSRFToken();
+      removeStorageItem(STORAGE_KEYS.USER);
       setIsAuthenticated(false);
     }
-  };
+  }, []);
 
-  // Tier 4: Track user activity and auto-logout after idle timeout
+  // Tier 4: Track user activity via ref so input events never re-render App
   useEffect(() => {
     if (!isAuthenticated) return;
 
+    lastActivityRef.current = Date.now();
     const activityEvents = ['mousedown', 'keydown', 'scroll', 'touchstart'];
-
     const resetActivity = () => {
-      setLastActivity(Date.now());
+      lastActivityRef.current = Date.now();
     };
 
     activityEvents.forEach(event => {
-      document.addEventListener(event, resetActivity);
+      document.addEventListener(event, resetActivity, { passive: true });
     });
 
     const timeoutCheck = setInterval(() => {
-      const idleTime = Date.now() - lastActivity;
-      if (idleTime > SESSION_TIMEOUT_MS) {
+      if (Date.now() - lastActivityRef.current > SESSION_TIMEOUT_MS) {
         console.log('Session timed out due to inactivity');
         handleLogout();
       }
@@ -117,15 +104,15 @@ function App() {
       });
       clearInterval(timeoutCheck);
     };
-  }, [isAuthenticated, lastActivity]);
+  }, [isAuthenticated, handleLogout]);
 
   // Tier 4: Check if setup wizard is needed (first boot with no WAN configured)
   useEffect(() => {
     if (isAuthenticated) {
-      fetch('/api/system/needs-setup', { credentials: 'include' })
-        .then(r => r.json())
+      authFetch(API_ENDPOINTS.SYSTEM_NEEDS_SETUP, { skipAuthReload: true })
+        .then(r => (r.ok ? r.json() : null))
         .then(data => {
-          if (data.needs_setup) {
+          if (data && data.needs_setup) {
             setShowWizard(true);
           }
         })

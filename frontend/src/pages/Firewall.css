@@ -284,4 +284,12 @@
         justify-content: flex-end;
         width: 100%;
     }
+
+    .fw-col-name { width: 200px; }
+    .fw-col-type { width: 100px; }
+    .fw-col-desc { width: 250px; }
+    .fw-col-actions { width: 100px; }
+    .fw-row-actions { display: flex; gap: 4px; justify-content: center; }
+    .fw-triple-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--space-4); }
+    .fw-edit-btn { position: relative; z-index: 30; }
 }

@@ -232,7 +232,7 @@ func csrfMiddleware(next http.HandlerFunc) http.HandlerFunc {
 			token := r.Header.Get("X-CSRF-Token")
 			if !validateCSRFToken(token) {
 				log.Printf("SECURITY: CSRF validation failed from %s for %s %s", r.RemoteAddr, r.Method, r.URL.Path)
-				http.Error(w, "Invalid or missing CSRF token", http.StatusForbidden)
+				respondWithError(w, ErrGenericForbidden, "Invalid or missing CSRF token", http.StatusForbidden, nil)
 				return
 			}
 		}
@@ -257,12 +257,12 @@ func authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		}
 
 		if tokenValue == "" || !verifySecureToken(tokenValue) {
-			http.Error(w, "Unauthorized: Invalid or missing token", http.StatusUnauthorized)
+			respondAuthError(w, "Unauthorized: Invalid or missing token", nil)
 			return
 		}
 
 		if !sessionStore.ValidateSession(tokenValue) {
-			http.Error(w, "Unauthorized: Session expired or logged out", http.StatusUnauthorized)
+			respondAuthError(w, "Unauthorized: Session expired or logged out", nil)
 			return
 		}
 
@@ -274,8 +274,7 @@ func authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 
 func login(w http.ResponseWriter, r *http.Request) {
 	var req LoginRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
@@ -288,7 +287,7 @@ func login(w http.ResponseWriter, r *http.Request) {
 		if time.Now().Before(banTime) {
 			loginMu.Unlock()
 			time.Sleep(2 * time.Second) // Tarpit
-			http.Error(w, "Too many failed attempts. Try again later.", http.StatusTooManyRequests)
+			respondWithError(w, ErrAuthRateLimited, "Too many failed attempts. Try again later.", http.StatusTooManyRequests, nil)
 			return
 		}
 		delete(loginBanUntil, ip) // Expired ban
@@ -340,8 +339,7 @@ func login(w http.ResponseWriter, r *http.Request) {
 			SameSite: http.SameSiteStrictMode,
 		})
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{
+		writeJSON(w, map[string]string{
 			// The session token is delivered ONLY via the HttpOnly cookie.
 			"message": "Login successful",
 			"user":    req.Username,
@@ -370,7 +368,7 @@ func login(w http.ResponseWriter, r *http.Request) {
 	loginMu.Unlock()
 
 	time.Sleep(2 * time.Second)
-	http.Error(w, "Invalid credentials", http.StatusUnauthorized)
+	respondAuthError(w, "Invalid credentials", nil)
 	logAuditEvent(req.Username, "login", "failure",
 		fmt.Sprintf("{\"ip\":\"%s\"}", ip), ip, false)
 }
@@ -414,33 +412,29 @@ func logout(w http.ResponseWriter, r *http.Request) {
 	logAuditEvent(username, "logout", "success",
 		fmt.Sprintf("{\"ip\":\"%s\"}", ip), ip, true)
 
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"message": "Logged out successfully",
-	}); err != nil {
-		log.Printf("ERROR: Failed to encode logout response: %v", err)
-	}
+	})
 }
 
 func updateCredentials(w http.ResponseWriter, r *http.Request) {
 	var req UpdateCredsRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	if len(req.NewUsername) < 1 || len(req.NewUsername) > 128 {
-		http.Error(w, "Invalid username length", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid username length")
 		return
 	}
 	for _, c := range req.NewUsername {
 		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
-			http.Error(w, "Invalid username format", http.StatusBadRequest)
+			respondInvalidRequest(w, "Invalid username format")
 			return
 		}
 	}
 	if len(req.NewPassword) < 8 || len(req.NewPassword) > 128 {
-		http.Error(w, "Invalid password length", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid password length")
 		return
 	}
 
@@ -448,7 +442,7 @@ func updateCredentials(w http.ResponseWriter, r *http.Request) {
 	if !verifyPassword(req.CurrentPassword, storedCreds.Password) {
 		logAuditEvent(getUsernameFromToken(r), "credentials.update", "password",
 			"{\"error\":\"incorrect current password\"}", getClientIP(r), false)
-		http.Error(w, "Incorrect current password", http.StatusUnauthorized)
+		respondAuthError(w, "Incorrect current password", nil)
 		return
 	}
 
@@ -457,7 +451,7 @@ func updateCredentials(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		logAuditEvent(getUsernameFromToken(r), "credentials.update", "password",
 			fmt.Sprintf("{\"error\":\"%s\"}", err.Error()), getClientIP(r), false)
-		http.Error(w, "Failed to hash password", http.StatusInternalServerError)
+		respondSystemError(w, ErrGenericInternalError, "Failed to hash password", err)
 		return
 	}
 
@@ -469,7 +463,7 @@ func updateCredentials(w http.ResponseWriter, r *http.Request) {
 	if err := saveCredentials(newCreds); err != nil {
 		logAuditEvent(getUsernameFromToken(r), "credentials.update", "password",
 			fmt.Sprintf("{\"error\":\"%s\"}", err.Error()), getClientIP(r), false)
-		http.Error(w, "Failed to save credentials", http.StatusInternalServerError)
+		respondSystemError(w, ErrSystemConfigSave, "Failed to save credentials", err)
 		return
 	}
 
@@ -490,6 +484,5 @@ func updateCredentials(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
 	})
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{"status": "success", "relogin_required": true})
+	writeJSON(w, map[string]interface{}{"status": "success", "relogin_required": true})
 }

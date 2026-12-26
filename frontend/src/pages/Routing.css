@@ -11,6 +11,10 @@
         overflow: hidden;
     }
 
+    .routing-actions-col {
+        width: 60px;
+    }
+
     .font-bold {
         font-weight: 600;
     }

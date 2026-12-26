@@ -193,4 +193,11 @@
     .info-tip:focus-within .info-tip-popover {
         display: block;
     }
+
+    .da-preset-row { margin-bottom: var(--space-2); }
+    .da-advanced-toggle { justify-content: space-between; }
+    .da-advanced-panel { margin-top: var(--space-3); padding-left: 0.6rem; border-left: 2px solid var(--border-color); }
+    .da-custom-rule-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem; }
+    .da-custom-rule-grid { display: grid; grid-template-columns: 1.3fr 0.8fr 0.8fr 0.8fr auto; gap: 0.35rem; align-items: center; margin-top: 0.4rem; }
+    .da-learn-toolbar { display: flex; gap: var(--space-3); align-items: center; margin-bottom: var(--space-2); flex-wrap: wrap; }
 }
