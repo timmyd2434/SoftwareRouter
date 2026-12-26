@@ -77,26 +77,28 @@ const SessionManagement = () => {
             {sessions.length === 0 ? (
                 <div className="empty-state-sm">No active sessions</div>
             ) : (
-                <div className="table-container">
-                <table className="data-table">
+                <div className="table-container" tabIndex={0} role="region" aria-label="Active sessions">
+                <table className="data-table session-table">
                     <thead>
                         <tr>
                             <th>IP Address</th>
                             <th>Last Used</th>
                             <th>Expires</th>
-                            <th>Actions</th>
+                            <th className="actions-cell">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         {sessions.map((session, idx) => (
                             <tr key={idx} className={session.is_current ? 'current-session' : ''}>
                                 <td>
-                                    {session.ip_address}
-                                    {session.is_current && <span className="badge badge-info ml-2">Current</span>}
+                                    <div className="session-ip-cell">
+                                        <span>{session.ip_address}</span>
+                                        {session.is_current && <span className="badge badge-info">Current</span>}
+                                    </div>
                                 </td>
                                 <td>{new Date(session.last_used).toLocaleString()}</td>
                                 <td>{new Date(session.expires_at).toLocaleString()}</td>
-                                <td>
+                                <td className="actions-cell">
                                     {!session.is_current && (
                                         <button
                                             type="button"

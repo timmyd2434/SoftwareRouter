@@ -15,6 +15,11 @@
         padding: var(--space-6);
         display: flex;
         flex-direction: column;
+        min-width: 0;
+    }
+
+    .settings-card-wide {
+        grid-column: 1 / -1;
     }
 
     .settings-card .card-header {
@@ -184,6 +189,7 @@
         display: flex;
         gap: var(--space-3);
         flex-wrap: wrap;
+        flex-wrap: balance;
     }
 
     .file-upload-btn {
@@ -217,13 +223,90 @@
         gap: var(--space-2);
     }
 
+    .settings-card .table-container {
+        container-type: inline-size;
+    }
+
+    .settings-card .data-table {
+        font-size: 0.875rem;
+    }
+
+    .settings-card .data-table th,
+    .settings-card .data-table td {
+        padding: var(--space-3);
+    }
+
+    .settings-card .data-table th {
+        font-size: 0.75rem;
+        white-space: nowrap;
+    }
+
+    .session-ip-cell {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+    }
+
+    .session-table {
+        --label-1: "IP Address";
+        --label-2: "Last Used";
+        --label-3: "Expires";
+        --label-4: "Actions";
+    }
+
+    .backup-table {
+        --label-1: "Filename";
+        --label-2: "Date";
+        --label-3: "Size";
+        --label-4: "Actions";
+    }
+
     .current-session {
         background-color: var(--info-soft);
     }
 
-    .actions-cell {
+    .settings-card .data-table .actions-cell {
         text-align: right;
-        padding-right: var(--space-6);
+        white-space: nowrap;
+    }
+
+    @container (width < 520px) {
+        .settings-card .data-table,
+        .settings-card .data-table tbody,
+        .settings-card .data-table tr,
+        .settings-card .data-table td {
+            display: block;
+        }
+
+        .settings-card .data-table thead {
+            display: none;
+        }
+
+        .settings-card .data-table tr {
+            margin-block-end: var(--space-3);
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius-md);
+            overflow: hidden;
+        }
+
+        .settings-card .data-table td {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: var(--space-3);
+            padding: var(--space-2) var(--space-3);
+        }
+
+        .settings-card .data-table td:nth-child(1)::before { content: var(--label-1) ": "; color: var(--text-muted); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+        .settings-card .data-table td:nth-child(2)::before { content: var(--label-2) ": "; color: var(--text-muted); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+        .settings-card .data-table td:nth-child(3)::before { content: var(--label-3) ": "; color: var(--text-muted); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+        .settings-card .data-table td:nth-child(4)::before { content: var(--label-4) ": "; color: var(--text-muted); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+
+        .settings-card .data-table td.actions-cell {
+            text-align: left;
+            padding-right: var(--space-3);
+        }
     }
 
     .update-branch-selector {

@@ -638,15 +638,6 @@ const Settings = () => {
                     </div>
                 </div>
 
-                {/* Backup & Restore */}
-                <div className="settings-card glass-panel">
-                    <div className="card-header">
-                        <Save size={20} className="header-icon" />
-                        <h3>Backup & Restore</h3>
-                    </div>
-                    <BackupRestore />
-                </div>
-
                 {/* System Update */}
                 <div className="settings-card glass-panel">
                     <div className="card-header">
@@ -656,8 +647,17 @@ const Settings = () => {
                     <SystemUpdate />
                 </div>
 
+                {/* Backup & Restore */}
+                <div className="settings-card settings-card-wide glass-panel">
+                    <div className="card-header">
+                        <Save size={20} className="header-icon" />
+                        <h3>Backup & Restore</h3>
+                    </div>
+                    <BackupRestore />
+                </div>
+
                 {/* Session Management */}
-                <div className="settings-card glass-panel">
+                <div className="settings-card settings-card-wide glass-panel">
                     <div className="card-header">
                         <Shield size={20} className="header-icon" />
                         <h3>Active Sessions</h3>

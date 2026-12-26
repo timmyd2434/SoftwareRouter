@@ -171,9 +171,10 @@ const BackupRestore = () => {
             </div>
 
             {backups.length > 0 && (
-                <div className="backup-list table-container">
+                <div className="backup-list">
                     <h4>Available Backups</h4>
-                    <table className="data-table">
+                    <div className="table-container" tabIndex={0} role="region" aria-label="Available backups">
+                    <table className="data-table backup-table">
                         <thead>
                             <tr>
                                 <th>Filename</th>
@@ -215,6 +216,7 @@ const BackupRestore = () => {
                             ))}
                         </tbody>
                     </table>
+                    </div>
                 </div>
             )}
 
