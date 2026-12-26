@@ -263,7 +263,7 @@
     }
 
     .current-session {
-        background-color: var(--info-soft);
+        background-color: var(--primary-soft);
     }
 
     .settings-card .data-table .actions-cell {

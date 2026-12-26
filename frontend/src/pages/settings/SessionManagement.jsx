@@ -93,7 +93,7 @@ const SessionManagement = () => {
                                 <td>
                                     <div className="session-ip-cell">
                                         <span>{session.ip_address}</span>
-                                        {session.is_current && <span className="badge badge-info">Current</span>}
+                                        {session.is_current && <span className="badge badge-primary">Current</span>}
                                     </div>
                                 </td>
                                 <td>{new Date(session.last_used).toLocaleString()}</td>
