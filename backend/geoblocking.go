@@ -11,12 +11,13 @@ import (
 // GeoBlockingConfig represents the geoblocking configuration
 type GeoBlockingConfig struct {
 	Enabled          bool     `json:"enabled"`          // Master switch
-	BlockedCountries []string `json:"blockedCountries"` // ISO codes: ["CN", "RU", "KP"]
+	BlockedCountries []string `json:"blockedCountries"` // Blacklist ISO codes: ["CN", "RU", "KP"]
+	AllowedCountries []string `json:"allowedCountries"` // Whitelist ISO codes: ["US", "CA"]
 	AllowPrivateIPs  bool     `json:"allowPrivateIPs"`  // Don't block RFC1918 addresses
 	Mode             string   `json:"mode"`             // "blocklist" or "allowlist"
 }
 
-const (
+var (
 	geoBlockingConfigPath = "/etc/softrouter/geoblocking.json"
 	countryIPListsDir     = "/etc/softrouter/country-ip-lists"
 )
@@ -35,6 +36,7 @@ func loadGeoBlockingConfig() (*GeoBlockingConfig, error) {
 		return &GeoBlockingConfig{
 			Enabled:          false,
 			BlockedCountries: []string{},
+			AllowedCountries: []string{},
 			AllowPrivateIPs:  true,
 			Mode:             "blocklist",
 		}, nil
@@ -50,6 +52,7 @@ func loadGeoBlockingConfig() (*GeoBlockingConfig, error) {
 		return nil, fmt.Errorf("failed to parse config JSON: %w", err)
 	}
 
+	normalizeGeoBlockingConfig(&cfg)
 	return &cfg, nil
 }
 
@@ -73,20 +76,73 @@ func saveGeoBlockingConfig(cfg *GeoBlockingConfig) error {
 	return nil
 }
 
+func normalizeGeoCountryList(list []string) []string {
+	if len(list) == 0 {
+		return []string{}
+	}
+	seen := make(map[string]bool, len(list))
+	out := make([]string, 0, len(list))
+	for _, raw := range list {
+		code := strings.ToUpper(strings.TrimSpace(raw))
+		if code == "" || seen[code] {
+			continue
+		}
+		seen[code] = true
+		out = append(out, code)
+	}
+	return out
+}
+
+func normalizeGeoBlockingConfig(cfg *GeoBlockingConfig) {
+	if cfg == nil {
+		return
+	}
+	if cfg.Mode == "" {
+		cfg.Mode = "blocklist"
+	} else {
+		cfg.Mode = strings.ToLower(strings.TrimSpace(cfg.Mode))
+	}
+	cfg.BlockedCountries = normalizeGeoCountryList(cfg.BlockedCountries)
+	cfg.AllowedCountries = normalizeGeoCountryList(cfg.AllowedCountries)
+}
+
+func activeGeoCountries(cfg *GeoBlockingConfig) []string {
+	if cfg == nil {
+		return nil
+	}
+	if cfg.Mode == "allowlist" {
+		return cfg.AllowedCountries
+	}
+	return cfg.BlockedCountries
+}
+
+func validateGeoCountryList(name string, countries []string) error {
+	for _, code := range countries {
+		if code != strings.ToUpper(code) {
+			return fmt.Errorf("invalid %s country code '%s': must be uppercase", name, code)
+		}
+		if len(code) != 2 || code[0] < 'A' || code[0] > 'Z' || code[1] < 'A' || code[1] > 'Z' {
+			return fmt.Errorf("invalid %s country code '%s': must be 2 uppercase letters", name, code)
+		}
+	}
+	return nil
+}
+
 // validateGeoBlockingConfig validates the configuration
 func validateGeoBlockingConfig(cfg *GeoBlockingConfig) error {
 	if cfg.Mode != "blocklist" && cfg.Mode != "allowlist" {
 		return fmt.Errorf("invalid mode: must be 'blocklist' or 'allowlist'")
 	}
 
-	// Validate country codes (must be 2-letter uppercase)
-	for _, code := range cfg.BlockedCountries {
-		if len(code) != 2 {
-			return fmt.Errorf("invalid country code '%s': must be 2 letters", code)
-		}
-		if code != strings.ToUpper(code) {
-			return fmt.Errorf("invalid country code '%s': must be uppercase", code)
-		}
+	if err := validateGeoCountryList("blocked", cfg.BlockedCountries); err != nil {
+		return err
+	}
+	if err := validateGeoCountryList("allowed", cfg.AllowedCountries); err != nil {
+		return err
+	}
+
+	if cfg.Enabled && cfg.Mode == "allowlist" && len(cfg.AllowedCountries) == 0 {
+		return fmt.Errorf("allowlist mode requires at least one allowed country when enabled")
 	}
 
 	return nil

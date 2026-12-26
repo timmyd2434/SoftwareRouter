@@ -306,17 +306,37 @@ func (fm *FirewallManager) generateFullRulesetWithDevicesV6(wanInterfaces, lanIn
 		b.WriteString(generateAliasDefines(aliasStore.Aliases))
 	}
 
-	// Load and generate geoblocking defines
-	geoConfig, err := loadGeoBlockingConfig()
-	if err != nil {
-		fmt.Printf("Warning: Failed to load geoblocking config: %v\n", err)
-	} else if geoConfig.Enabled && len(geoConfig.BlockedCountries) > 0 {
-		geoDefines, err := generateGeoBlockingDefines(geoConfig)
-		if err != nil {
-			fmt.Printf("Warning: Failed to generate geoblocking defines: %v\n", err)
-		} else {
-			b.WriteString(geoDefines)
+	// Load and generate geoblocking defines & chain
+	var geoConfig *GeoBlockingConfig
+	var geoChain string
+	if !baseline {
+		loadedGeo, gErr := loadGeoBlockingConfig()
+		if gErr != nil {
+			fmt.Printf("Warning: Failed to load geoblocking config: %v\n", gErr)
+		} else if loadedGeo.Enabled && len(activeGeoCountries(loadedGeo)) > 0 {
+			geoDefines, dErr := generateGeoBlockingDefines(loadedGeo)
+			if dErr != nil {
+				fmt.Printf("Warning: Failed to generate geoblocking defines: %v\n", dErr)
+			} else if geoDefines != "" {
+				geoChain = generateGeoBlockingChain(loadedGeo)
+				if geoChain != "" {
+					geoConfig = loadedGeo
+					b.WriteString(geoDefines)
+				}
+			}
 		}
+	}
+	geoActive := geoConfig != nil && geoChain != ""
+
+	wanMatch := ""
+	if len(wanInterfaces) == 1 {
+		wanMatch = fmt.Sprintf("iifname \"%s\" ", wanInterfaces[0])
+	} else if len(wanInterfaces) > 1 {
+		quoted := make([]string, len(wanInterfaces))
+		for i, w := range wanInterfaces {
+			quoted[i] = fmt.Sprintf("\"%s\"", w)
+		}
+		wanMatch = fmt.Sprintf("iifname { %s } ", strings.Join(quoted, ", "))
 	}
 
 	// ===== INET FILTER TABLE =====
@@ -329,14 +349,19 @@ func (fm *FirewallManager) generateFullRulesetWithDevicesV6(wanInterfaces, lanIn
 	// Accept loopback
 	b.WriteString("    iif lo accept\n")
 
-	// GeoBlocking rules (before established/related to block early)
-	geoConfig, err = loadGeoBlockingConfig()
-	if err == nil && geoConfig.Enabled && !baseline {
-		b.WriteString(generateGeoBlockingRules(geoConfig))
+	// In blocklist mode, drop explicitly blocked WAN sources early (before established/related)
+	if geoActive && geoConfig.Mode == "blocklist" {
+		b.WriteString(fmt.Sprintf("    %sjump geoblock comment \"GeoBlocking input\"\n", wanMatch))
 	}
 
 	// Accept established/related
 	b.WriteString("    ct state established,related accept\n")
+
+	// In allowlist mode, filter only NEW inbound WAN connections after established/related
+	// so outbound router connections (apt, NTP, DoT, ipdeny updates) keep receiving replies.
+	if geoActive && geoConfig.Mode == "allowlist" {
+		b.WriteString(fmt.Sprintf("    %sct state new jump geoblock comment \"GeoBlocking input\"\n", wanMatch))
+	}
 
 	// Drop invalid
 	b.WriteString("    ct state invalid drop\n")
@@ -433,6 +458,11 @@ func (fm *FirewallManager) generateFullRulesetWithDevicesV6(wanInterfaces, lanIn
 	// Accept established/related
 	b.WriteString("    ct state established,related accept\n")
 
+	// GeoBlocking for forwarded WAN traffic (e.g., port forwards); established LAN->WAN replies are already accepted above
+	if geoActive {
+		b.WriteString(fmt.Sprintf("    %sct state new jump geoblock comment \"GeoBlocking forward\"\n", wanMatch))
+	}
+
 	// Accept ICMPv6 (required for IPv6 routing and neighbor discovery)
 	b.WriteString("    ip6 nexthdr icmpv6 accept\n")
 
@@ -477,6 +507,9 @@ func (fm *FirewallManager) generateFullRulesetWithDevicesV6(wanInterfaces, lanIn
 	b.WriteString("    limit rate 5/minute burst 10 packets log prefix \"[FORWARD DROP] \"\n")
 
 	b.WriteString("  }\n")
+	if geoActive {
+		b.WriteString("\n" + geoChain)
+	}
 	b.WriteString("}\n\n")
 
 	// ===== IP NAT TABLE =====

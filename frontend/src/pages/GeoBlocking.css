@@ -1,114 +1,461 @@
-/* GeoBlocking.css — Headers, buttons, switches, checkboxes, and alerts live in src/index.css */
+/* GeoBlocking.css — Shared tokens, headers, buttons, switches, checkboxes, badges, and alerts live in src/index.css */
+
 @layer pages {
-    .geoblocking-container {
-        max-width: 1200px;
-        margin: 0 auto;
-        padding: var(--space-6);
-    }
+  .geoblocking-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
 
-    .selected-countries {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--space-2);
-        margin-bottom: var(--space-4);
-    }
+  .geo-master-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
 
-    .country-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        background: var(--primary-soft);
-        border: 1px solid var(--primary-border);
-        border-radius: var(--radius-full);
-        padding: 6px 12px;
-        font-size: 0.85rem;
-        color: var(--text-main);
-        transition: background-color 0.2s, border-color 0.2s;
-    }
+  .geo-master-label {
+    font-size: 0.92rem;
+    font-weight: 500;
+    color: var(--text-main);
+    cursor: pointer;
+    user-select: none;
+  }
 
-    .country-chip:hover {
-        background: color-mix(in oklab, var(--primary) 24%, transparent);
-        border-color: var(--primary);
-    }
+  .geo-loading {
+    padding: var(--space-6);
+    text-align: center;
+    color: var(--text-muted);
+  }
 
-    .chip-remove {
-        background: none;
-        border: none;
-        color: var(--text-muted);
-        cursor: pointer;
-        padding: 0;
-        display: flex;
-        align-items: center;
-        transition: color 0.2s;
-    }
+  .geo-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
 
-    .chip-remove:hover {
-        color: var(--danger-text);
-    }
+  /* --- Functional Mode Selector --- */
+  .geo-mode-panel {
+    padding: var(--space-5);
+  }
 
-    .common-countries-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-        gap: var(--space-2);
-    }
+  .geo-mode-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
 
-    .country-btn {
-        padding: 10px 16px;
-        border: 1px solid var(--glass-border);
-        border-radius: var(--radius-md);
-        background: var(--glass-bg);
-        color: var(--text-main);
-        cursor: pointer;
-        font-size: 0.9rem;
-        transition: background-color 0.2s, border-color 0.2s;
-        text-align: left;
-    }
+  .geo-panel-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-main);
+    padding: 0 var(--space-1);
+    margin-bottom: 0;
+  }
 
-    .country-btn:hover {
-        background: var(--primary-soft);
-        border-color: var(--primary);
-    }
+  .geo-panel-desc {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+  }
 
-    .country-btn.selected {
-        background: color-mix(in oklab, var(--primary) 22%, transparent);
-        border-color: var(--primary);
-        font-weight: 500;
-    }
+  .geo-mode-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--space-4);
+    margin-top: var(--space-2);
+  }
 
-    .empty-state-inline {
-        text-align: center;
-        padding: var(--space-4);
-        color: var(--text-muted);
-        background: var(--surface-subtle);
-        border-radius: var(--radius-md);
-    }
+  .geo-mode-card {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+    background: var(--surface-subtle);
+    border: 2px solid var(--glass-border);
+    cursor: pointer;
+    transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+  }
 
-    .geo-field-label {
-        display: block;
-        margin-bottom: var(--space-2);
-        font-weight: 500;
-        font-size: 0.9rem;
-    }
+  .geo-mode-card > input[type="radio"] {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    flex-shrink: 0;
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
 
-    .geo-country-input {
-        max-width: 200px;
-    }
+  .geo-mode-card:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+  }
 
-    .geo-mode-select {
-        max-width: 300px;
-    }
+  .geo-mode-card:has(> input[type="radio"]:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
 
-    .geo-apply-btn {
-        min-width: 140px;
-    }
+  .geo-mode-card:has(> input[value="blocklist"]:checked) {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+    box-shadow: var(--shadow-sm);
+  }
 
-    @media (max-width: 768px) {
-        .geoblocking-container {
-            padding: var(--space-4);
-        }
+  .geo-mode-card:has(> input[value="allowlist"]:checked) {
+    border-color: var(--success);
+    background: var(--success-soft);
+    box-shadow: var(--shadow-sm);
+  }
 
-        .common-countries-grid {
-            grid-template-columns: 1fr;
-        }
-    }
+  .geo-mode-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    flex: 1;
+    min-width: 0;
+  }
+
+  .geo-mode-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+
+  .geo-mode-card-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: 0.96rem;
+    font-weight: 600;
+    color: var(--text-main);
+  }
+
+  .geo-mode-card-desc {
+    font-size: 0.85rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+  }
+
+  /* --- Dual Country List Grid --- */
+  .geo-dual-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: var(--space-5);
+    align-items: stretch;
+  }
+
+  .geo-list-card {
+    padding: var(--space-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    border: 2px solid var(--glass-border);
+    height: 100%;
+  }
+
+  .geo-list-card.is-blocklist.is-active {
+    border-color: var(--primary-border);
+  }
+
+  .geo-list-card.is-allowlist.is-active {
+    border-color: var(--success-border);
+  }
+
+  .geo-list-card.is-standby {
+    opacity: 0.92;
+  }
+
+  .geo-list-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+  }
+
+  .geo-list-title-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    flex: 1;
+  }
+
+  .geo-list-title-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .geo-list-title-row h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    color: var(--text-main);
+  }
+
+  .geo-list-card.is-blocklist .geo-list-icon {
+    color: var(--primary-text);
+    flex-shrink: 0;
+  }
+
+  .geo-list-card.is-allowlist .geo-list-icon {
+    color: var(--success-text);
+    flex-shrink: 0;
+  }
+
+  .geo-list-subtitle {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+  }
+
+  .geo-list-badges {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+
+  .geo-list-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .geo-section-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 28px;
+  }
+
+  .geo-section-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+
+  .geo-section-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .geo-empty-state {
+    margin: 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    border: 1px dashed var(--glass-border);
+    background: var(--surface-subtle);
+    color: var(--text-muted);
+    font-size: 0.86rem;
+  }
+
+  .geo-tag-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .geo-country-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0.3rem 0.55rem;
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+    border: 1px solid var(--glass-border);
+    color: var(--text-main);
+    font-size: 0.84rem;
+  }
+
+  .geo-tag-code {
+    font-family: var(--font-mono);
+    font-weight: 700;
+  }
+
+  .geo-tag-name {
+    color: var(--text-muted);
+  }
+
+  .geo-tag-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+  }
+
+  .geo-tag-remove:hover {
+    background: var(--danger-soft);
+    color: var(--danger-text);
+  }
+
+  .geo-tag-remove:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+
+  .geo-preset-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    gap: var(--space-2);
+  }
+
+  .geo-preset-btn {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0.48rem 0.65rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--glass-border);
+    background: var(--surface-subtle);
+    color: var(--text-main);
+    font-size: 0.83rem;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s;
+  }
+
+  .geo-preset-btn:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+  }
+
+  .geo-preset-btn:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+
+  .geo-list-card.is-blocklist .geo-preset-btn.selected {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+    color: var(--primary-text);
+  }
+
+  .geo-list-card.is-allowlist .geo-preset-btn.selected {
+    background: var(--success-soft);
+    border-color: var(--success);
+    color: var(--success-text);
+  }
+
+  .geo-preset-code {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .geo-preset-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .geo-list-footer {
+    margin-top: auto;
+    border-top: 1px solid var(--border-subtle);
+    padding-top: var(--space-3);
+  }
+
+  .geo-custom-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .geo-custom-label {
+    font-size: 0.86rem;
+    font-weight: 500;
+    color: var(--text-main);
+  }
+
+  .geo-input-hint {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-bottom: var(--space-1);
+  }
+
+  .geo-custom-controls {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .geo-country-input {
+    max-width: 145px;
+    font-family: var(--font-mono);
+    text-transform: uppercase;
+  }
+
+  .geo-field-error {
+    font-size: 0.82rem;
+    color: var(--danger-text);
+    margin-top: var(--space-1);
+  }
+
+  /* --- Footer Options & Apply Panel --- */
+  .geo-settings-card {
+    padding: var(--space-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .geo-private-option {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .geo-option-note {
+    margin: 0;
+    padding-left: calc(16px + var(--space-2));
+    font-size: 0.84rem;
+    color: var(--text-muted);
+  }
+
+  .geo-note-icon {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .geo-apply-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+    border-top: 1px solid var(--border-subtle);
+    padding-top: var(--space-4);
+  }
+
+  .geo-apply-summary {
+    font-size: 0.86rem;
+    color: var(--text-muted);
+    flex: 1;
+    min-width: 240px;
+  }
 }
