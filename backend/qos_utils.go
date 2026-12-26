@@ -165,47 +165,45 @@ func GetQoSStatus(iface string) (string, error) {
 func getQoSConfig(w http.ResponseWriter, r *http.Request) {
 	qosLock.RLock()
 	defer qosLock.RUnlock()
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(qosConfigs)
+	writeJSON(w, qosConfigs)
 }
 
 func updateQoSConfig(w http.ResponseWriter, r *http.Request) {
 	var req QoSConfig
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	if req.Interface == "" {
-		http.Error(w, "Interface is required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Interface is required")
 		return
 	}
 
 	// SECURITY: Validate interface name to prevent command injection via tc args
 	if !isValidInterfaceName(req.Interface) {
-		http.Error(w, "Invalid interface name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name")
 		return
 	}
 
 	// SECURITY: Validate mode
 	if !validQoSModes[req.Mode] {
-		http.Error(w, "Invalid QoS mode: must be 'cake', 'htb', or 'none'", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid QoS mode: must be 'cake', 'htb', or 'none'")
 		return
 	}
 
 	// SECURITY: Validate bandwidth format to prevent command injection
 	if req.Upload != "" && !validBandwidth.MatchString(req.Upload) {
-		http.Error(w, "Invalid upload bandwidth format (e.g. '100mbit', '1gbit')", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid upload bandwidth format (e.g. '100mbit', '1gbit')")
 		return
 	}
 	if req.Download != "" && !validBandwidth.MatchString(req.Download) {
-		http.Error(w, "Invalid download bandwidth format (e.g. '100mbit', '1gbit')", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid download bandwidth format (e.g. '100mbit', '1gbit')")
 		return
 	}
 
 	// SECURITY: Validate overhead range
 	if req.Overhead < 0 || req.Overhead > 128 {
-		http.Error(w, "Invalid overhead: must be 0-128", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid overhead: must be 0-128")
 		return
 	}
 
@@ -222,21 +220,20 @@ func updateQoSConfig(w http.ResponseWriter, r *http.Request) {
 
 	saveQoSConfigs()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "applied"})
+	writeJSON(w, map[string]string{"status": "applied"})
 }
 
 func deleteQoSConfig(w http.ResponseWriter, r *http.Request) {
 	// Assuming /api/qos?interface=eth0
 	iface := r.URL.Query().Get("interface")
 	if iface == "" {
-		http.Error(w, "Interface param required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Interface param required")
 		return
 	}
 
 	// SECURITY: Validate interface name to prevent command injection
 	if !isValidInterfaceName(iface) {
-		http.Error(w, "Invalid interface name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name")
 		return
 	}
 

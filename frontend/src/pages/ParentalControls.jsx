@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldAlert, Plus, Trash2, Save, Clock, Users, X, Edit2, AlertTriangle } from 'lucide-react';
-import { authFetch, API_BASE_URL } from '../apiConfig';
+import { API_ENDPOINTS, authFetch } from '../apiConfig';
 import { useConfirm } from '../components/FeedbackContext';
 import { usePolling } from '../hooks/usePolling';
 import './ParentalControls.css';
@@ -42,7 +42,7 @@ const ParentalControls = () => {
 
     const fetchPolicies = async () => {
         try {
-            const res = await authFetch(`${API_BASE_URL}/api/parental/config`);
+            const res = await authFetch(API_ENDPOINTS.PARENTAL_CONFIG);
             if (res.ok) {
                 const data = await res.json();
                 setPolicies(data.policies || []);
@@ -60,7 +60,7 @@ const ParentalControls = () => {
         setError('');
         setSuccessMsg('');
         try {
-            const res = await authFetch(`${API_BASE_URL}/api/parental/config`, {
+            const res = await authFetch(API_ENDPOINTS.PARENTAL_CONFIG, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ policies: newPoliciesList })

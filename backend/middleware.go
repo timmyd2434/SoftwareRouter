@@ -76,19 +76,19 @@ func expensiveOpsMiddleware(next http.Handler) http.Handler {
 		switch r.URL.Path {
 		case "/api/backup/create":
 			if !backupLimiter.Allow(ip, 2, 10*time.Minute) {
-				http.Error(w, "Too many backup requests. Try again later.", http.StatusTooManyRequests)
+				respondWithError(w, ErrGenericInvalidRequest, "Too many backup requests. Try again later.", http.StatusTooManyRequests, nil)
 				return
 			}
 		case "/api/backup/restore", "/api/backup/restore-local", "/api/system/update/apply", "/api/diagnostics/speedtest":
 			if !opLimiter.Allow(ip, 5, 10*time.Minute) {
-				http.Error(w, "Too many requests. Try again later.", http.StatusTooManyRequests)
+				respondWithError(w, ErrGenericInvalidRequest, "Too many requests. Try again later.", http.StatusTooManyRequests, nil)
 				return
 			}
 			select {
 			case expensiveSem <- struct{}{}:
 				defer func() { <-expensiveSem }()
 			default:
-				http.Error(w, "Another maintenance operation is already running", http.StatusTooManyRequests)
+				respondWithError(w, ErrGenericInvalidRequest, "Another maintenance operation is already running", http.StatusTooManyRequests, nil)
 				return
 			}
 		}

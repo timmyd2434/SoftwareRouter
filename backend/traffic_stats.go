@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"net/http"
 	"os"
 	"strconv"
@@ -172,7 +171,6 @@ func getTrafficHistory(w http.ResponseWriter, r *http.Request) {
 	defer historyMutex.RUnlock()
 
 	// Add cache headers - data updates every second
-	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "private, max-age=1, must-revalidate")
 
 	// If interface specified, return only that
@@ -183,10 +181,10 @@ func getTrafficHistory(w http.ResponseWriter, r *http.Request) {
 			if len(h.Points) > 120 {
 				start = len(h.Points) - 120
 			}
-			json.NewEncoder(w).Encode(h.Points[start:])
+			writeJSON(w, h.Points[start:])
 			return
 		}
-		json.NewEncoder(w).Encode([]TrafficPoint{})
+		writeJSON(w, []TrafficPoint{})
 		return
 	}
 
@@ -196,10 +194,10 @@ func getTrafficHistory(w http.ResponseWriter, r *http.Request) {
 		if len(h.Points) > 120 {
 			start = len(h.Points) - 120
 		}
-		json.NewEncoder(w).Encode(h.Points[start:])
+		writeJSON(w, h.Points[start:])
 		return
 	}
 
 	// Fallback to empty list
-	json.NewEncoder(w).Encode([]TrafficPoint{})
+	writeJSON(w, []TrafficPoint{})
 }

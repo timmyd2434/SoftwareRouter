@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -10,7 +9,7 @@ import (
 // handleWakeOnLAN handles sending a Wake-on-LAN packet
 func handleWakeOnLAN(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		respondWithError(w, ErrGenericInvalidRequest, "Method not allowed", http.StatusMethodNotAllowed, nil)
 		return
 	}
 
@@ -18,13 +17,12 @@ func handleWakeOnLAN(w http.ResponseWriter, r *http.Request) {
 		MACAddress string `json:"macAddress"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondInvalidRequest(w, "Invalid request body")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	if req.MACAddress == "" {
-		http.Error(w, "MAC address is required", http.StatusBadRequest)
+		respondInvalidRequest(w, "MAC address is required")
 		return
 	}
 
@@ -34,8 +32,7 @@ func handleWakeOnLAN(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("Wake-on-LAN packet sent to %s", req.MACAddress),
 	})
@@ -44,7 +41,7 @@ func handleWakeOnLAN(w http.ResponseWriter, r *http.Request) {
 // handleGetWoLDevices returns all saved devices
 func handleGetWoLDevices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		respondWithError(w, ErrGenericInvalidRequest, "Method not allowed", http.StatusMethodNotAllowed, nil)
 		return
 	}
 
@@ -83,20 +80,18 @@ func handleGetWoLDevices(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(out)
+	writeJSON(w, out)
 }
 
 // handleSaveWoLDevice saves a new device
 func handleSaveWoLDevice(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		respondWithError(w, ErrGenericInvalidRequest, "Method not allowed", http.StatusMethodNotAllowed, nil)
 		return
 	}
 
 	var newDevice WoLDevice
-	if err := json.NewDecoder(r.Body).Decode(&newDevice); err != nil {
-		respondInvalidRequest(w, "Invalid request body")
+	if !decodeJSON(w, r, &newDevice) {
 		return
 	}
 
@@ -123,7 +118,7 @@ func handleSaveWoLDevice(w http.ResponseWriter, r *http.Request) {
 
 	// Check for duplicate name
 	if existing := getDeviceByName(store, newDevice.Name); existing != nil {
-		http.Error(w, fmt.Sprintf("Device with name '%s' already exists", newDevice.Name), http.StatusConflict)
+		respondWithError(w, ErrGenericInvalidRequest, fmt.Sprintf("Device with name '%s' already exists", newDevice.Name), http.StatusConflict, nil)
 		return
 	}
 
@@ -136,8 +131,7 @@ func handleSaveWoLDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": "Device saved",
 	})
@@ -146,13 +140,13 @@ func handleSaveWoLDevice(w http.ResponseWriter, r *http.Request) {
 // handleDeleteWoLDevice deletes a saved device
 func handleDeleteWoLDevice(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodDelete {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		respondWithError(w, ErrGenericInvalidRequest, "Method not allowed", http.StatusMethodNotAllowed, nil)
 		return
 	}
 
 	name := r.URL.Query().Get("name")
 	if name == "" {
-		http.Error(w, "Device name is required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Device name is required")
 		return
 	}
 
@@ -175,7 +169,7 @@ func handleDeleteWoLDevice(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !found {
-		http.Error(w, fmt.Sprintf("Device '%s' not found", name), http.StatusNotFound)
+		respondWithError(w, ErrGenericNotFound, fmt.Sprintf("Device '%s' not found", name), http.StatusNotFound, nil)
 		return
 	}
 
@@ -187,8 +181,7 @@ func handleDeleteWoLDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": "Device deleted",
 	})

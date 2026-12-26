@@ -90,41 +90,39 @@ func getSchedules(w http.ResponseWriter, r *http.Request) {
 	schedules := scheduleStore.Schedules
 	scheduleStoreLock.RUnlock()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(schedules)
+	writeJSON(w, schedules)
 }
 
 func createSchedule(w http.ResponseWriter, r *http.Request) {
 	var req InterfaceSchedule
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate fields
 	if req.InterfaceName == "" {
-		http.Error(w, "Interface name is required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Interface name is required")
 		return
 	}
 	if !isValidInterfaceName(req.InterfaceName) {
-		http.Error(w, "Invalid interface name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name")
 		return
 	}
 	if !isValidTime(req.DownTime) {
-		http.Error(w, "Invalid down_time format (expected HH:MM)", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid down_time format (expected HH:MM)")
 		return
 	}
 	if !isValidTime(req.UpTime) {
-		http.Error(w, "Invalid up_time format (expected HH:MM)", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid up_time format (expected HH:MM)")
 		return
 	}
 	if len(req.Days) == 0 {
-		http.Error(w, "At least one day must be selected", http.StatusBadRequest)
+		respondInvalidRequest(w, "At least one day must be selected")
 		return
 	}
 	for _, d := range req.Days {
 		if !isValidDay(d) {
-			http.Error(w, fmt.Sprintf("Invalid day: %s", d), http.StatusBadRequest)
+			respondInvalidRequest(w, fmt.Sprintf("Invalid day: %s", d))
 			return
 		}
 	}
@@ -137,7 +135,7 @@ func createSchedule(w http.ResponseWriter, r *http.Request) {
 	scheduleStoreLock.Unlock()
 
 	if err := saveSchedules(); err != nil {
-		http.Error(w, "Failed to save schedule", http.StatusInternalServerError)
+		respondSystemError(w, ErrGenericInternalError, "Failed to save schedule", err)
 		return
 	}
 
@@ -148,38 +146,36 @@ func createSchedule(w http.ResponseWriter, r *http.Request) {
 
 	log.Printf("Schedule created: %s %s down=%s up=%s", req.ID, req.InterfaceName, req.DownTime, req.UpTime)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(req)
+	writeJSON(w, req)
 }
 
 func updateSchedule(w http.ResponseWriter, r *http.Request) {
 	var req InterfaceSchedule
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	if req.ID == "" {
-		http.Error(w, "Schedule ID is required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Schedule ID is required")
 		return
 	}
 
 	// Validate fields
 	if req.InterfaceName != "" && !isValidInterfaceName(req.InterfaceName) {
-		http.Error(w, "Invalid interface name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name")
 		return
 	}
 	if req.DownTime != "" && !isValidTime(req.DownTime) {
-		http.Error(w, "Invalid down_time format (expected HH:MM)", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid down_time format (expected HH:MM)")
 		return
 	}
 	if req.UpTime != "" && !isValidTime(req.UpTime) {
-		http.Error(w, "Invalid up_time format (expected HH:MM)", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid up_time format (expected HH:MM)")
 		return
 	}
 	for _, d := range req.Days {
 		if !isValidDay(d) {
-			http.Error(w, fmt.Sprintf("Invalid day: %s", d), http.StatusBadRequest)
+			respondInvalidRequest(w, fmt.Sprintf("Invalid day: %s", d))
 			return
 		}
 	}
@@ -196,12 +192,12 @@ func updateSchedule(w http.ResponseWriter, r *http.Request) {
 	scheduleStoreLock.Unlock()
 
 	if !found {
-		http.Error(w, "Schedule not found", http.StatusNotFound)
+		respondWithError(w, ErrGenericNotFound, "Schedule not found", http.StatusNotFound, nil)
 		return
 	}
 
 	if err := saveSchedules(); err != nil {
-		http.Error(w, "Failed to save schedule", http.StatusInternalServerError)
+		respondSystemError(w, ErrGenericInternalError, "Failed to save schedule", err)
 		return
 	}
 
@@ -212,14 +208,13 @@ func updateSchedule(w http.ResponseWriter, r *http.Request) {
 
 	log.Printf("Schedule updated: %s", req.ID)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(req)
+	writeJSON(w, req)
 }
 
 func deleteSchedule(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	if id == "" {
-		http.Error(w, "ID required", http.StatusBadRequest)
+		respondInvalidRequest(w, "ID required")
 		return
 	}
 
@@ -237,12 +232,12 @@ func deleteSchedule(w http.ResponseWriter, r *http.Request) {
 	scheduleStoreLock.Unlock()
 
 	if !found {
-		http.Error(w, "Schedule not found", http.StatusNotFound)
+		respondWithError(w, ErrGenericNotFound, "Schedule not found", http.StatusNotFound, nil)
 		return
 	}
 
 	if err := saveSchedules(); err != nil {
-		http.Error(w, "Failed to save schedule", http.StatusInternalServerError)
+		respondSystemError(w, ErrGenericInternalError, "Failed to save schedule", err)
 		return
 	}
 
@@ -251,6 +246,5 @@ func deleteSchedule(w http.ResponseWriter, r *http.Request) {
 
 	log.Printf("Schedule deleted: %s", id)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "deleted"})
+	writeJSON(w, map[string]string{"status": "deleted"})
 }

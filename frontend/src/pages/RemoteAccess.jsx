@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
+import { downloadBlob, copyToClipboard as writeClipboardText } from '../utils/format';
 import { useConfirm, useNotify } from '../components/FeedbackContext';
 import { usePolling } from '../hooks/usePolling';
 import Modal from '../components/Modal';
@@ -248,14 +249,7 @@ const RemoteAccess = () => {
             const res = await authFetch(`${API_ENDPOINTS.OVPN_SERVER_DOWNLOAD}?name=${encodeURIComponent(name)}`);
             if (res.ok) {
                 const blob = await res.blob();
-                const url = window.URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `${name}.ovpn`;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                window.URL.revokeObjectURL(url);
+                downloadBlob(blob, `${name}.ovpn`);
             } else {
                 notify(await readApiError(res, 'Failed to download configuration'), 'danger');
             }
@@ -491,14 +485,7 @@ const RemoteAccess = () => {
             const res = await authFetch(`${API_ENDPOINTS.VPN_DOWNLOAD}?name=${encodeURIComponent(name)}`);
             if (res.ok) {
                 const blob = await res.blob();
-                const url = window.URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `${name}.conf`;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                window.URL.revokeObjectURL(url);
+                downloadBlob(blob, `${name}.conf`);
             } else {
                 notify(await readApiError(res, 'Failed to download configuration'), 'danger');
             }
@@ -590,9 +577,9 @@ const RemoteAccess = () => {
         } catch { notify('Error deleting policy', 'danger'); }
     };
 
-    const copyToClipboard = (text) => {
-        navigator.clipboard.writeText(text);
-        notify('Copied to clipboard', 'success');
+    const copyToClipboard = async (text) => {
+        const ok = await writeClipboardText(text);
+        notify(ok ? 'Copied to clipboard' : 'Failed to copy to clipboard', ok ? 'success' : 'danger');
     };
 
     return (

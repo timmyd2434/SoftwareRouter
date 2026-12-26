@@ -245,16 +245,7 @@ func csrfMiddleware(next http.HandlerFunc) http.HandlerFunc {
 // Simple token based auth middleware
 func authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var tokenValue string
-		cookie, err := r.Cookie("session_token")
-		if err == nil {
-			tokenValue = cookie.Value
-		} else {
-			token := r.Header.Get("Authorization")
-			if strings.HasPrefix(token, "Bearer ") {
-				tokenValue = strings.TrimPrefix(token, "Bearer ")
-			}
-		}
+		tokenValue := sessionTokenFromRequest(r)
 
 		if tokenValue == "" || !verifySecureToken(tokenValue) {
 			respondAuthError(w, "Unauthorized: Invalid or missing token", nil)
@@ -383,16 +374,7 @@ func logout(w http.ResponseWriter, r *http.Request) {
 	username := getUsernameFromToken(r)
 
 	// Get token value from cookie first, fallback to header
-	var tokenValue string
-	cookie, err := r.Cookie("session_token")
-	if err == nil {
-		tokenValue = cookie.Value
-	} else {
-		token := r.Header.Get("Authorization")
-		if strings.HasPrefix(token, "Bearer ") {
-			tokenValue = strings.TrimPrefix(token, "Bearer ")
-		}
-	}
+	tokenValue := sessionTokenFromRequest(r)
 
 	if tokenValue != "" {
 		sessionStore.DeleteSession(tokenValue)

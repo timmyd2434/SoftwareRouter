@@ -319,14 +319,12 @@ func getWANInterfaces(w http.ResponseWriter, r *http.Request) {
 	data := wanStore
 	wanLock.RUnlock()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(data)
+	writeJSON(w, data)
 }
 
 func updateWANInterfaces(w http.ResponseWriter, r *http.Request) {
 	var req WANStore
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
@@ -338,24 +336,24 @@ func updateWANInterfaces(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !validMode {
-		http.Error(w, "Invalid mode", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid mode")
 		return
 	}
 
 	for _, iface := range req.Interfaces {
 		if !isValidInterfaceName(iface.Interface) {
-			http.Error(w, "Invalid interface name", http.StatusBadRequest)
+			respondInvalidRequest(w, "Invalid interface name")
 			return
 		}
 		if iface.Gateway != "" && net.ParseIP(iface.Gateway) == nil {
-			http.Error(w, "Invalid gateway IP", http.StatusBadRequest)
+			respondInvalidRequest(w, "Invalid gateway IP")
 			return
 		}
 		if iface.CheckTarget != "" {
 			if net.ParseIP(iface.CheckTarget) == nil {
 				matched, _ := regexp.MatchString(`^[a-zA-Z0-9.-]+$`, iface.CheckTarget)
 				if !matched {
-					http.Error(w, "Invalid check target", http.StatusBadRequest)
+					respondInvalidRequest(w, "Invalid check target")
 					return
 				}
 			}
@@ -367,13 +365,12 @@ func updateWANInterfaces(w http.ResponseWriter, r *http.Request) {
 	wanLock.Unlock()
 
 	if err := saveWANConfig(); err != nil {
-		http.Error(w, "Failed to save config", http.StatusInternalServerError)
+		respondSystemError(w, ErrGenericInternalError, "Failed to save config", err)
 		return
 	}
 
 	// Trigger immediate check to apply changes
 	go checkWANHealth()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "updated"})
+	writeJSON(w, map[string]string{"status": "updated"})
 }

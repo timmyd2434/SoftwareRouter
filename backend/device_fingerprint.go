@@ -125,8 +125,7 @@ const maxDeviceMetas = 10000
 
 func updateDeviceMetaHandler(w http.ResponseWriter, r *http.Request) {
 	var meta DeviceMeta
-	if err := json.NewDecoder(r.Body).Decode(&meta); err != nil {
-		respondWithError(w, ErrGenericInvalidRequest, "Invalid device data format", http.StatusBadRequest, err)
+	if !decodeJSON(w, r, &meta) {
 		return
 	}
 
@@ -147,8 +146,7 @@ func updateDeviceMetaHandler(w http.ResponseWriter, r *http.Request) {
 
 	saveDeviceMetas()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+	writeJSON(w, map[string]string{"status": "success"})
 }
 
 // GetDeviceFingerprint returns vendor and user-assigned metadata for a MAC

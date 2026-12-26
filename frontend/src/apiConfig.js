@@ -34,7 +34,7 @@ export const API_BASE_URL = getApiBaseUrl();
 
 export const getCSRFToken = async () => {
     try {
-        const response = await fetch(`${API_BASE_URL}/api/csrf-token`, {
+        const response = await fetch(API_ENDPOINTS.CSRF_TOKEN, {
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' }
         });
@@ -158,10 +158,7 @@ export const API_ENDPOINTS = {
     WOL_WAKE: `${API_BASE_URL}/api/wol/wake`,
     WOL_DEVICES: `${API_BASE_URL}/api/wol/devices`,
     GEOBLOCKING_CONFIG: `${API_BASE_URL}/api/geoblocking/config`,
-    GEOBLOCKING_DOWNLOAD: `${API_BASE_URL}/api/geoblocking/download`,
-    TRAFFIC_STATS: `${API_BASE_URL}/api/traffic/stats`,
     TRAFFIC_HISTORY: `${API_BASE_URL}/api/traffic/history`,
-    TRAFFIC_CONNECTIONS: `${API_BASE_URL}/api/traffic/connections`,
     TRAFFIC_DEVICES: `${API_BASE_URL}/api/traffic/devices`,
     QOS: `${API_BASE_URL}/api/qos`,
     AUDIT_LOGS: `${API_BASE_URL}/api/audit/logs`,
@@ -208,12 +205,14 @@ export const API_ENDPOINTS = {
     BRIDGE_MEMBER: `${API_BASE_URL}/api/bridges/member`,
     CONFIGURE_IPV6: `${API_BASE_URL}/api/interfaces/ipv6`, // IPv6 address configuration
     RA_CONFIG: `${API_BASE_URL}/api/ra/config`, // Router Advertisement configuration
-    RA_STATUS: `${API_BASE_URL}/api/ra/status`, // Router Advertisement status
     BONDS: `${API_BASE_URL}/api/bonds`,
     BOND_MEMBER: `${API_BASE_URL}/api/bonds/member`,
     SCHEDULES: `${API_BASE_URL}/api/schedules`,
     SURICATA_IPS: `${API_BASE_URL}/api/suricata/ips`,
     SURICATA_APP_CONTROL: `${API_BASE_URL}/api/suricata/app-control`,
+    NOTIFICATIONS_CONFIG: `${API_BASE_URL}/api/notifications/config`,
+    NOTIFICATIONS_TEST: `${API_BASE_URL}/api/notifications/test`,
+    PARENTAL_CONFIG: `${API_BASE_URL}/api/parental/config`,
 };
 
 

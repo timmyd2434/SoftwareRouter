@@ -81,8 +81,7 @@ func lockdownHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	logAuditEvent(user, "system.lockdown", "provisioning", "WAN SSH/DNS closed", getClientIP(r), true)
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{"success": true, "provisioning_mode": false})
+	writeJSON(w, map[string]bool{"success": true, "provisioning_mode": false})
 }
 
 // kernelHasTable reports whether `nft list table <family> <name>` succeeds.

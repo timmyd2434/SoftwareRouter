@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Trash2, Plus, Save, X, ShieldAlert, Sliders, Activity, Play, Power, FileText } from 'lucide-react';
 import { API_ENDPOINTS, authFetch, readApiError as readError } from '../apiConfig';
+import { copyToClipboard } from '../utils/format';
 import { useConfirm } from '../components/FeedbackContext';
 import { usePolling } from '../hooks/usePolling';
 import Modal from '../components/Modal';
 import InfoTip from './device-access/InfoTip';
 import DeviceAccessModals from './device-access/DeviceAccessModals';
-import './PortForwarding.css';
 import './GuestAccess.css';
 
 const isLocallyAdministeredMAC = (mac) => {
@@ -225,12 +225,12 @@ const DeviceAccess = () => {
                 lines.push(`  ${dir} | ${f.proto} | ${f.src_ip}:${f.src_port} -> ${f.dst_ip}:${f.dst_port} | packets=${f.packets}`);
             });
         }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(lines.join('\n')).then(() => {
+        copyToClipboard(lines.join('\n')).then((ok) => {
+            if (ok) {
                 setLearnCopied(true);
                 setTimeout(() => setLearnCopied(false), 2000);
-            }).catch(() => {});
-        }
+            }
+        });
     };
 
     const formatCountdown = (secs) => {

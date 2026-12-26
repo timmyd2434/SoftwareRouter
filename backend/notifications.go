@@ -525,14 +525,12 @@ func getNotificationConfig(w http.ResponseWriter, r *http.Request) {
 		cfg.Email.Password = "••••••••"
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(cfg)
+	writeJSON(w, cfg)
 }
 
 func updateNotificationConfig(w http.ResponseWriter, r *http.Request) {
 	var newCfg NotificationConfig
-	if err := json.NewDecoder(r.Body).Decode(&newCfg); err != nil {
-		respondWithError(w, ErrGenericInvalidRequest, "Invalid request format", http.StatusBadRequest, err)
+	if !decodeJSON(w, r, &newCfg) {
 		return
 	}
 
@@ -577,8 +575,7 @@ func updateNotificationConfig(w http.ResponseWriter, r *http.Request) {
 	logAuditEvent(getUsernameFromToken(r), "notifications.config.update", "system",
 		"{\"status\":\"success\"}", getClientIP(r), true)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+	writeJSON(w, map[string]string{"status": "success"})
 }
 
 func sendTestNotification(w http.ResponseWriter, r *http.Request) {
@@ -586,8 +583,7 @@ func sendTestNotification(w http.ResponseWriter, r *http.Request) {
 		Channel string `json:"channel"` // "email", "webhook"
 		ID      string `json:"id"`      // Webhook ID (if channel is "webhook")
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondWithError(w, ErrGenericInvalidRequest, "Invalid request format", http.StatusBadRequest, err)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
@@ -634,15 +630,12 @@ func sendTestNotification(w http.ResponseWriter, r *http.Request) {
 
 	if sendErr != nil {
 		log.Printf("[NOTIFY] Test send failed: %v", sendErr)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{
+		writeJSONStatus(w, http.StatusInternalServerError, map[string]string{
 			"status": "error",
 			"error":  "Failed to send test notification. Please check logs and configuration.",
 		})
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "sent"})
+	writeJSON(w, map[string]string{"status": "sent"})
 }

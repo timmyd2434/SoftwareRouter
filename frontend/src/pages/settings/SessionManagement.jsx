@@ -1,14 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Trash2, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
+import { CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
 import { API_ENDPOINTS, authFetch } from '../../apiConfig';
-import ConfirmModal from '../../components/ConfirmModal';
+import { useConfirm } from '../../components/FeedbackContext';
 
 // Session Management Component
 const SessionManagement = () => {
+    const confirm = useConfirm();
     const [sessions, setSessions] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [showRevokeModal, setShowRevokeModal] = useState(false);
-    const [sessionToRevoke, setSessionToRevoke] = useState(null);
     const [message, setMessage] = useState({ type: '', text: '' });
 
     const fetchSessions = async () => {
@@ -30,11 +29,18 @@ const SessionManagement = () => {
         fetchSessions();
     }, []);
 
-    const handleRevokeSession = async () => {
-        if (!sessionToRevoke) return;
+    const handleRevokeSession = async (session) => {
+        if (!session) return;
+        const ok = await confirm({
+            title: 'Revoke Session',
+            message: 'Are you sure you want to revoke this session? The user will be logged out.',
+            confirmText: 'Revoke',
+            danger: true
+        });
+        if (!ok) return;
 
         try {
-            const sessionId = sessionToRevoke.id;
+            const sessionId = session.id;
             if (!sessionId) {
                 setMessage({ type: 'error', text: 'Invalid session ID' });
                 return;
@@ -52,9 +58,6 @@ const SessionManagement = () => {
             }
         } catch {
             setMessage({ type: 'error', text: 'Network error revoking session' });
-        } finally {
-            setShowRevokeModal(false);
-            setSessionToRevoke(null);
         }
     };
 
@@ -97,10 +100,7 @@ const SessionManagement = () => {
                                     {!session.is_current && (
                                         <button
                                             type="button"
-                                            onClick={() => {
-                                                setSessionToRevoke(session);
-                                                setShowRevokeModal(true);
-                                            }}
+                                            onClick={() => handleRevokeSession(session)}
                                             className="btn btn-sm btn-outline-danger"
                                         >
                                             Revoke
@@ -113,19 +113,6 @@ const SessionManagement = () => {
                 </table>
                 </div>
             )}
-
-            <ConfirmModal
-                isOpen={showRevokeModal}
-                title="Revoke Session"
-                message="Are you sure you want to revoke this session? The user will be logged out."
-                onConfirm={handleRevokeSession}
-                onCancel={() => {
-                    setShowRevokeModal(false);
-                    setSessionToRevoke(null);
-                }}
-                confirmText="Revoke"
-                danger={true}
-            />
         </div>
     );
 };

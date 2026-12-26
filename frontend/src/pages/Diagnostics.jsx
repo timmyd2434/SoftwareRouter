@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Terminal, Activity, RefreshCw, Play, FileText, Gauge, ArrowDown, ArrowUp, Clock, Download, Radio } from 'lucide-react';
 import './Diagnostics.css';
 import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
+import { downloadBlob } from '../utils/format';
 
 const Diagnostics = () => {
     const [activeTool, setActiveTool] = useState('ping');
@@ -90,14 +91,7 @@ const Diagnostics = () => {
                 return;
             }
             const blob = await res.blob();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `capture-${pcapIface}.pcap`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            window.URL.revokeObjectURL(url);
+            downloadBlob(blob, `capture-${pcapIface}.pcap`);
             setPcapStatus(`Downloaded capture-${pcapIface}.pcap (${blob.size} bytes).`);
         } catch {
             setPcapStatus('Network error during packet capture.');

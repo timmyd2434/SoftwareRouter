@@ -171,31 +171,29 @@ func getRoutes(w http.ResponseWriter, r *http.Request) {
 	routes := routeStore.Routes
 	routeStoreLock.RUnlock()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(routes)
+	writeJSON(w, routes)
 }
 
 func createRoute(w http.ResponseWriter, r *http.Request) {
 	var req StaticRoute
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	if req.Destination == "" || req.Gateway == "" {
-		http.Error(w, "Destination and Gateway are required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Destination and Gateway are required")
 		return
 	}
 
 	// Validate destination as a valid CIDR
 	if _, _, err := net.ParseCIDR(req.Destination); err != nil {
-		http.Error(w, "Destination must be a valid CIDR (e.g., 10.0.0.0/24)", http.StatusBadRequest)
+		respondInvalidRequest(w, "Destination must be a valid CIDR (e.g., 10.0.0.0/24)")
 		return
 	}
 
 	// Validate gateway as a valid IP
 	if net.ParseIP(req.Gateway) == nil {
-		http.Error(w, "Gateway must be a valid IP address", http.StatusBadRequest)
+		respondInvalidRequest(w, "Gateway must be a valid IP address")
 		return
 	}
 
@@ -215,7 +213,7 @@ func createRoute(w http.ResponseWriter, r *http.Request) {
 	routeStoreLock.Unlock()
 
 	if err := saveRoutes(); err != nil {
-		http.Error(w, "Failed to save route", http.StatusInternalServerError)
+		respondSystemError(w, ErrGenericInternalError, "Failed to save route", err)
 		return
 	}
 
@@ -223,14 +221,13 @@ func createRoute(w http.ResponseWriter, r *http.Request) {
 	// Note: In production we should handle rollback if apply fails
 	applyRoutes()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(req)
+	writeJSON(w, req)
 }
 
 func deleteRoute(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	if id == "" {
-		http.Error(w, "ID required", http.StatusBadRequest)
+		respondInvalidRequest(w, "ID required")
 		return
 	}
 
@@ -250,7 +247,7 @@ func deleteRoute(w http.ResponseWriter, r *http.Request) {
 
 	if targetRoute == nil {
 		routeStoreLock.Unlock()
-		http.Error(w, "Route not found", http.StatusNotFound)
+		respondWithError(w, ErrGenericNotFound, "Route not found", http.StatusNotFound, nil)
 		return
 	}
 
@@ -265,6 +262,5 @@ func deleteRoute(w http.ResponseWriter, r *http.Request) {
 		fmt.Printf("Warning: Failed to delete kernel route: %v\n", err)
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "deleted"})
+	writeJSON(w, map[string]string{"status": "deleted"})
 }

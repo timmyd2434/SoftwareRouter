@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -302,26 +301,24 @@ func getBonds(w http.ResponseWriter, r *http.Request) {
 		bonds = append(bonds, bondInfo)
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(bonds)
+	writeJSON(w, bonds)
 }
 
 func createBond(w http.ResponseWriter, r *http.Request) {
 	var req BondCreateRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate bond name
 	if !isValidBondName(req.Name) {
-		http.Error(w, "Invalid bond name. Must match pattern: bond[0-9]+ (e.g., bond0, bond1)", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid bond name. Must match pattern: bond[0-9]+ (e.g., bond0, bond1)")
 		return
 	}
 
 	// Check if bond already exists
 	if isBondInterface(req.Name) {
-		http.Error(w, fmt.Sprintf("Bond %s already exists", req.Name), http.StatusConflict)
+		respondWithError(w, ErrGenericInvalidRequest, fmt.Sprintf("Bond %s already exists", req.Name), http.StatusConflict, nil)
 		return
 	}
 
@@ -339,14 +336,14 @@ func createBond(w http.ResponseWriter, r *http.Request) {
 
 	// Validate MIIMon range (0-10000 ms)
 	if req.MIIMon < 0 || req.MIIMon > 10000 {
-		http.Error(w, "MIIMon must be between 0 and 10000 milliseconds", http.StatusBadRequest)
+		respondInvalidRequest(w, "MIIMon must be between 0 and 10000 milliseconds")
 		return
 	}
 
 	// Validate all member interfaces before creating
 	for _, member := range req.Members {
 		if !isValidInterfaceName(member) {
-			http.Error(w, fmt.Sprintf("Invalid interface name: %s", member), http.StatusBadRequest)
+			respondInvalidRequest(w, fmt.Sprintf("Invalid interface name: %s", member))
 			return
 		}
 
@@ -427,8 +424,7 @@ func createBond(w http.ResponseWriter, r *http.Request) {
 		req.Name, len(req.Members), req.Mode, req.MIIMon)
 	refreshFirewallForInterfaceChange("creating bond", req.Name)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("Bond %s created with %d member(s) in mode %s", req.Name, len(req.Members), req.Mode),
 	})
@@ -437,13 +433,13 @@ func createBond(w http.ResponseWriter, r *http.Request) {
 func deleteBond(w http.ResponseWriter, r *http.Request) {
 	bondName := r.URL.Query().Get("name")
 	if bondName == "" || !isValidInterfaceName(bondName) {
-		http.Error(w, "Invalid or missing bond name parameter", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid or missing bond name parameter")
 		return
 	}
 
 	// Validate it's actually a bond
 	if !isBondInterface(bondName) {
-		http.Error(w, fmt.Sprintf("%s is not a bond interface", bondName), http.StatusBadRequest)
+		respondInvalidRequest(w, fmt.Sprintf("%s is not a bond interface", bondName))
 		return
 	}
 
@@ -483,8 +479,7 @@ func deleteBond(w http.ResponseWriter, r *http.Request) {
 	fmt.Printf("Bond %s deleted successfully\n", bondName)
 	refreshFirewallForInterfaceChange("deleting bond", bondName)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("Bond %s deleted successfully", bondName),
 	})
@@ -492,25 +487,24 @@ func deleteBond(w http.ResponseWriter, r *http.Request) {
 
 func addBondMember(w http.ResponseWriter, r *http.Request) {
 	var req BondMemberRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate inputs
 	if req.BondName == "" || req.Member == "" {
-		http.Error(w, "Bond name and member interface required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Bond name and member interface required")
 		return
 	}
 
 	if !isValidInterfaceName(req.BondName) || !isValidInterfaceName(req.Member) {
-		http.Error(w, "Invalid interface name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name")
 		return
 	}
 
 	// Validate bond exists
 	if !isBondInterface(req.BondName) {
-		http.Error(w, fmt.Sprintf("%s is not a bond interface", req.BondName), http.StatusBadRequest)
+		respondInvalidRequest(w, fmt.Sprintf("%s is not a bond interface", req.BondName))
 		return
 	}
 
@@ -544,8 +538,7 @@ func addBondMember(w http.ResponseWriter, r *http.Request) {
 	fmt.Printf("Member %s added to bond %s successfully\n", req.Member, req.BondName)
 	refreshFirewallForInterfaceChange("adding bond member to", req.BondName)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("Added %s to bond %s", req.Member, req.BondName),
 	})
@@ -553,25 +546,24 @@ func addBondMember(w http.ResponseWriter, r *http.Request) {
 
 func removeBondMember(w http.ResponseWriter, r *http.Request) {
 	var req BondMemberRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate inputs
 	if req.BondName == "" || req.Member == "" {
-		http.Error(w, "Bond name and member interface required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Bond name and member interface required")
 		return
 	}
 
 	if !isValidInterfaceName(req.BondName) || !isValidInterfaceName(req.Member) {
-		http.Error(w, "Invalid interface name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name")
 		return
 	}
 
 	// Validate bond exists
 	if !isBondInterface(req.BondName) {
-		http.Error(w, fmt.Sprintf("%s is not a bond interface", req.BondName), http.StatusBadRequest)
+		respondInvalidRequest(w, fmt.Sprintf("%s is not a bond interface", req.BondName))
 		return
 	}
 
@@ -591,7 +583,7 @@ func removeBondMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !found {
-		http.Error(w, fmt.Sprintf("%s is not a member of bond %s", req.Member, req.BondName), http.StatusBadRequest)
+		respondInvalidRequest(w, fmt.Sprintf("%s is not a member of bond %s", req.Member, req.BondName))
 		return
 	}
 
@@ -611,8 +603,7 @@ func removeBondMember(w http.ResponseWriter, r *http.Request) {
 	fmt.Printf("Member %s removed from bond %s successfully\n", req.Member, req.BondName)
 	refreshFirewallForInterfaceChange("removing bond member from", req.BondName)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("Removed %s from bond %s", req.Member, req.BondName),
 	})

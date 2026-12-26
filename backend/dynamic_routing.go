@@ -170,7 +170,6 @@ func getDynamicRouting(w http.ResponseWriter, r *http.Request) {
 	drLock.RLock()
 	data := drConfig
 	drLock.RUnlock()
-	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, data)
 }
 
@@ -230,13 +229,12 @@ func validateDynamicRoutingConfig(cfg DynamicRoutingConfig) error {
 
 func updateDynamicRouting(w http.ResponseWriter, r *http.Request) {
 	var req DynamicRoutingConfig
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	if err := validateDynamicRoutingConfig(req); err != nil {
-		http.Error(w, fmt.Sprintf("Validation failed: %v", err), http.StatusBadRequest)
+		respondInvalidRequest(w, fmt.Sprintf("Validation failed: %v", err))
 		return
 	}
 
@@ -253,6 +251,5 @@ func updateDynamicRouting(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, map[string]string{"status": "applied"})
 }

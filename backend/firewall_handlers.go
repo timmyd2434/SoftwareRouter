@@ -36,15 +36,14 @@ func getFirewallRules(w http.ResponseWriter, r *http.Request) {
 			{Family: "inet", Table: "filter", Chain: "INPUT", Handle: 1, Comment: "Allow Localhost", Raw: "iifname lo accept"},
 		}
 		w.Header().Set("X-Start-Warning", "Could not fetch NFT rules. Mock data.")
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(mockRules)
+		writeJSON(w, mockRules)
 		return
 	}
 
 	// Parse JSON output from NFTables
 	var root NftablesRoot
 	if err := json.Unmarshal(out, &root); err != nil {
-		http.Error(w, "Failed to parse nft output", http.StatusInternalServerError)
+		respondFirewallError(w, ErrFirewallListFailed, "Failed to parse nft output", err)
 		return
 	}
 
@@ -85,8 +84,7 @@ func getFirewallRules(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(rules)
+	writeJSON(w, rules)
 }
 
 var (
@@ -197,14 +195,12 @@ func isDuplicateRule(family, table, chain, rawStatement string) bool {
 
 func addFirewallRule(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		respondWithError(w, ErrGenericInvalidRequest, "Method not allowed", http.StatusMethodNotAllowed, nil)
 		return
 	}
 
 	var rule FirewallRule
-	// Read body for debug purposes if needed, but Decoder is standard
-	if err := json.NewDecoder(r.Body).Decode(&rule); err != nil {
-		http.Error(w, "Invalid JSON body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &rule) {
 		return
 	}
 
@@ -213,21 +209,21 @@ func addFirewallRule(w http.ResponseWriter, r *http.Request) {
 		rule.Family = "inet"
 	} // Default
 	if rule.Table == "" || rule.Chain == "" || rule.Raw == "" {
-		http.Error(w, "Missing required fields (table, chain, raw)", http.StatusBadRequest)
+		respondInvalidRequest(w, "Missing required fields (table, chain, raw)")
 		return
 	}
 
 	// Validate params to prevent nftables argument injection
 	if !regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`).MatchString(rule.Family) {
-		http.Error(w, "Invalid family parameter", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid family parameter")
 		return
 	}
 	if !regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`).MatchString(rule.Table) {
-		http.Error(w, "Invalid table parameter", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid table parameter")
 		return
 	}
 	if !regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`).MatchString(rule.Chain) {
-		http.Error(w, "Invalid chain parameter", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid chain parameter")
 		return
 	}
 
@@ -236,24 +232,24 @@ func addFirewallRule(w http.ResponseWriter, r *http.Request) {
 	dangerousPatterns := []string{";", "|", "&", "$", "`", "$(", "||", "&&", "\n", "\r", "<", ">", "(", ")", "{", "}"}
 	for _, pattern := range dangerousPatterns {
 		if strings.Contains(rule.Raw, pattern) {
-			http.Error(w, "Invalid characters in firewall rule", http.StatusBadRequest)
+			respondInvalidRequest(w, "Invalid characters in firewall rule")
 			return
 		}
 		// SECURITY FIX: Also validate the comment field to prevent nft injection
 		if rule.Comment != "" && strings.Contains(rule.Comment, pattern) {
-			http.Error(w, "Invalid characters in firewall rule comment", http.StatusBadRequest)
+			respondInvalidRequest(w, "Invalid characters in firewall rule comment")
 			return
 		}
 	}
 
 	// SECURITY FIX: Also block double-quotes in comments to prevent quote-escape injection
 	if strings.Contains(rule.Comment, `"`) {
-		http.Error(w, "Quotes are not allowed in firewall rule comments", http.StatusBadRequest)
+		respondInvalidRequest(w, "Quotes are not allowed in firewall rule comments")
 		return
 	}
 	// The comment is wrapped in quotes below, so a backslash could escape the closing quote.
 	if strings.Contains(rule.Comment, `\`) {
-		http.Error(w, "Backslashes are not allowed in firewall rule comments", http.StatusBadRequest)
+		respondInvalidRequest(w, "Backslashes are not allowed in firewall rule comments")
 		return
 	}
 
@@ -304,11 +300,11 @@ func addFirewallRule(w http.ResponseWriter, r *http.Request) {
 			continue // Looks like an interface name
 		}
 		// Unknown token — reject
-		http.Error(w, fmt.Sprintf("Unknown keyword in firewall rule: %s", token), http.StatusBadRequest)
+		respondInvalidRequest(w, fmt.Sprintf("Unknown keyword in firewall rule: %s", token))
 		return
 	}
 	if !hasValidKeyword {
-		http.Error(w, "Firewall rule must contain valid nftables keywords", http.StatusBadRequest)
+		respondInvalidRequest(w, "Firewall rule must contain valid nftables keywords")
 		return
 	}
 
@@ -317,9 +313,7 @@ func addFirewallRule(w http.ResponseWriter, r *http.Request) {
 	// with the X-Force-Duplicate header (set by the UI after user confirms).
 	if r.Header.Get("X-Force-Duplicate") != "true" {
 		if isDuplicateRule(rule.Family, rule.Table, rule.Chain, rule.Raw) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusConflict)
-			json.NewEncoder(w).Encode(map[string]string{
+			writeJSONStatus(w, http.StatusConflict, map[string]string{
 				"error":   "duplicate",
 				"message": fmt.Sprintf("A rule with the same expression already exists in %s/%s. Use 'Add Anyway' to override.", rule.Table, rule.Chain),
 			})
@@ -370,7 +364,7 @@ func addFirewallRule(w http.ResponseWriter, r *http.Request) {
 
 func deleteFirewallRule(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "DELETE" {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		respondWithError(w, ErrGenericInvalidRequest, "Method not allowed", http.StatusMethodNotAllowed, nil)
 		return
 	}
 
@@ -380,25 +374,25 @@ func deleteFirewallRule(w http.ResponseWriter, r *http.Request) {
 	handle := r.URL.Query().Get("handle")
 
 	if family == "" || table == "" || chain == "" || handle == "" {
-		http.Error(w, "Missing params", http.StatusBadRequest)
+		respondInvalidRequest(w, "Missing params")
 		return
 	}
 
 	// Validate params to prevent nftables argument injection
 	if !regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`).MatchString(family) {
-		http.Error(w, "Invalid family parameter", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid family parameter")
 		return
 	}
 	if !regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`).MatchString(table) {
-		http.Error(w, "Invalid table parameter", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid table parameter")
 		return
 	}
 	if !regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`).MatchString(chain) {
-		http.Error(w, "Invalid chain parameter", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid chain parameter")
 		return
 	}
 	if !regexp.MustCompile(`^\d+$`).MatchString(handle) {
-		http.Error(w, "Invalid handle parameter", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid handle parameter")
 		return
 	}
 
@@ -661,8 +655,7 @@ func cleanupFirewallRules(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	writeJSON(w, map[string]interface{}{
 		"duplicates_removed":    duplicatesRemoved,
 		"stale_removed":         staleRemoved,
 		"legacy_tables_removed": legacyTablesRemoved,

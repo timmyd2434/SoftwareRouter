@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -19,7 +18,7 @@ func handleFirewallAliases(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		deleteFirewallAlias(w, r)
 	default:
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		respondWithError(w, ErrGenericInvalidRequest, "Method not allowed", http.StatusMethodNotAllowed, nil)
 	}
 }
 
@@ -31,15 +30,13 @@ func getFirewallAliases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(store.Aliases)
+	writeJSON(w, store.Aliases)
 }
 
 // createFirewallAlias creates a new alias
 func createFirewallAlias(w http.ResponseWriter, r *http.Request) {
 	var newAlias FirewallAlias
-	if err := json.NewDecoder(r.Body).Decode(&newAlias); err != nil {
-		respondInvalidRequest(w, "Invalid request body")
+	if !decodeJSON(w, r, &newAlias) {
 		return
 	}
 
@@ -59,7 +56,7 @@ func createFirewallAlias(w http.ResponseWriter, r *http.Request) {
 	// Check for duplicate name
 	for _, alias := range store.Aliases {
 		if strings.EqualFold(alias.Name, newAlias.Name) {
-			http.Error(w, fmt.Sprintf("Alias with name '%s' already exists", newAlias.Name), http.StatusConflict)
+			respondWithError(w, ErrGenericInvalidRequest, fmt.Sprintf("Alias with name '%s' already exists", newAlias.Name), http.StatusConflict, nil)
 			return
 		}
 	}
@@ -79,15 +76,13 @@ func createFirewallAlias(w http.ResponseWriter, r *http.Request) {
 		// Don't fail the request - alias is saved, firewall will be updated on next apply
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "success", "message": "Alias created"})
+	writeJSON(w, map[string]string{"status": "success", "message": "Alias created"})
 }
 
 // updateFirewallAlias updates an existing alias
 func updateFirewallAlias(w http.ResponseWriter, r *http.Request) {
 	var updatedAlias FirewallAlias
-	if err := json.NewDecoder(r.Body).Decode(&updatedAlias); err != nil {
-		respondInvalidRequest(w, "Invalid request body")
+	if !decodeJSON(w, r, &updatedAlias) {
 		return
 	}
 
@@ -115,7 +110,7 @@ func updateFirewallAlias(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !found {
-		http.Error(w, fmt.Sprintf("Alias '%s' not found", updatedAlias.Name), http.StatusNotFound)
+		respondWithError(w, ErrGenericNotFound, fmt.Sprintf("Alias '%s' not found", updatedAlias.Name), http.StatusNotFound, nil)
 		return
 	}
 
@@ -130,8 +125,7 @@ func updateFirewallAlias(w http.ResponseWriter, r *http.Request) {
 		fmt.Printf("Warning: Failed to apply firewall rules after alias update: %v\n", err)
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "success", "message": "Alias updated"})
+	writeJSON(w, map[string]string{"status": "success", "message": "Alias updated"})
 }
 
 // deleteFirewallAlias deletes an alias
@@ -139,7 +133,7 @@ func deleteFirewallAlias(w http.ResponseWriter, r *http.Request) {
 	// Get alias name from query parameter
 	name := r.URL.Query().Get("name")
 	if name == "" {
-		http.Error(w, "Alias name is required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Alias name is required")
 		return
 	}
 
@@ -162,7 +156,7 @@ func deleteFirewallAlias(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !found {
-		respondSystemError(w, ErrGenericInternalError, "Alias not found", nil)
+		respondWithError(w, ErrGenericNotFound, "Alias not found", http.StatusNotFound, nil)
 		return
 	}
 
@@ -179,6 +173,5 @@ func deleteFirewallAlias(w http.ResponseWriter, r *http.Request) {
 		fmt.Printf("Warning: Failed to apply firewall rules after alias deletion: %v\n", err)
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "success", "message": "Alias deleted"})
+	writeJSON(w, map[string]string{"status": "success", "message": "Alias deleted"})
 }

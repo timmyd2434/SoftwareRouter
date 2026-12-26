@@ -3,6 +3,7 @@ import { Cloud, Save, RotateCcw, Trash2, Download, CheckCircle, AlertCircle, Loa
 import { API_ENDPOINTS, authFetch, readApiError } from '../../apiConfig';
 import { useConfirm } from '../../components/FeedbackContext';
 import Modal from '../../components/Modal';
+import { downloadBlob } from '../../utils/format';
 
 const BackupRestore = () => {
     const [backups, setBackups] = useState([]);
@@ -51,14 +52,7 @@ const BackupRestore = () => {
             });
             if (res.ok) {
                 const blob = await res.blob();
-                const url = window.URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `softrouter-backup-${new Date().toISOString().split('T')[0]}.enc`;
-                document.body.appendChild(a);
-                a.click();
-                window.URL.revokeObjectURL(url);
-                document.body.removeChild(a);
+                downloadBlob(blob, `softrouter-backup-${new Date().toISOString().split('T')[0]}.enc`);
 
                 setMessage({ type: 'success', text: 'Encrypted backup created and downloaded!' });
                 setShowCreateModal(false);

@@ -3,7 +3,6 @@ import { Trash2, Plus, ArrowRight, Save, X, Edit2 } from 'lucide-react';
 import { API_ENDPOINTS, authFetch, readApiError } from '../apiConfig';
 import { useConfirm, useNotify } from '../components/FeedbackContext';
 import Modal from '../components/Modal';
-import './PortForwarding.css';
 
 const PortForwarding = () => {
     const confirm = useConfirm();

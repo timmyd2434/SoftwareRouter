@@ -278,7 +278,7 @@ func confirmFirewallChanges(w http.ResponseWriter, r *http.Request) {
 	defer watchdogMutex.Unlock()
 
 	if !watchdogActive {
-		http.Error(w, "No watchdog timer active", http.StatusBadRequest)
+		respondInvalidRequest(w, "No watchdog timer active")
 		return
 	}
 
@@ -291,8 +291,10 @@ func confirmFirewallChanges(w http.ResponseWriter, r *http.Request) {
 
 	log.Println("[RESILIENCE] Firewall changes confirmed - watchdog cancelled")
 
-	w.Header().Set("Content-Type", "application/json")
-	w.Write([]byte(`{"status":"confirmed","message":"Firewall changes confirmed successfully"}`))
+	writeJSON(w, map[string]string{
+		"status":  "confirmed",
+		"message": "Firewall changes confirmed successfully",
+	})
 }
 
 // performRollback restores the previous firewall configuration

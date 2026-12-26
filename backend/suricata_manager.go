@@ -38,8 +38,7 @@ func handleSuricataIPS(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method == http.MethodPost {
 		var req IPSToggleRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		if !decodeJSON(w, r, &req) {
 			return
 		}
 
@@ -71,7 +70,7 @@ func handleSuricataIPS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	respondWithError(w, ErrGenericInvalidRequest, "Method not allowed", http.StatusMethodNotAllowed, nil)
 }
 
 // handleSuricataAppControl handles GET/POST for the App Control categories
@@ -89,20 +88,19 @@ func handleSuricataAppControl(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method == http.MethodPost {
 		var req AppControlRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		if !decodeJSON(w, r, &req) {
 			return
 		}
 
 		// Validate: cap number of categories to prevent abuse
 		if len(req.Categories) > len(CategoryToRuleMap) {
-			http.Error(w, "Too many categories", http.StatusBadRequest)
+			respondInvalidRequest(w, "Too many categories")
 			return
 		}
 		// Validate: only allow known category names
 		for _, cat := range req.Categories {
 			if _, known := CategoryToRuleMap[cat]; !known {
-				http.Error(w, "Unknown category: "+cat, http.StatusBadRequest)
+				respondInvalidRequest(w, "Unknown category: "+cat)
 				return
 			}
 		}
@@ -128,7 +126,7 @@ func handleSuricataAppControl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	respondWithError(w, ErrGenericInvalidRequest, "Method not allowed", http.StatusMethodNotAllowed, nil)
 }
 
 // toggleIPSMode modifies the Suricata operating mode and systemd / firewall rules

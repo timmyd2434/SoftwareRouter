@@ -1,18 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { GitBranch, RefreshCw, Download, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
 import { API_ENDPOINTS, authFetch } from '../../apiConfig';
-import ConfirmModal from '../../components/ConfirmModal';
+import { useConfirm } from '../../components/FeedbackContext';
 
 // System Update Component
 const SystemUpdate = () => {
+    const confirm = useConfirm();
     const [selectedBranch, setSelectedBranch] = useState('Dev');
     const [status, setStatus] = useState(null);
     const [checking, setChecking] = useState(false);
     const [updating, setUpdating] = useState(false);
-    const [showUpdateModal, setShowUpdateModal] = useState(false);
     const [message, setMessage] = useState({ type: '', text: '' });
 
-    const fetchStatus = async (branch = selectedBranch) => {
+    const fetchStatus = useCallback(async (branch) => {
         try {
             setChecking(true);
             setMessage({ type: '', text: '' });
@@ -29,16 +29,23 @@ const SystemUpdate = () => {
         } finally {
             setChecking(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         fetchStatus(selectedBranch);
-    }, [selectedBranch]);
+    }, [fetchStatus, selectedBranch]);
 
     const handleApplyUpdate = async () => {
+        const ok = await confirm({
+            title: `Update SoftRouter (${selectedBranch} branch)`,
+            message: `Are you sure you want to update SoftRouter using branch "${selectedBranch}"? The system will back up configs, pull the latest code, rebuild the application, and restart services.`,
+            confirmText: 'Update Now',
+            danger: false
+        });
+        if (!ok) return;
+
         try {
             setUpdating(true);
-            setShowUpdateModal(false);
             setMessage({ type: 'info', text: 'Initiating system update... The service will rebuild and restart.' });
 
             // Always force rebuild so update.sh compiles the new binary even when
@@ -174,23 +181,13 @@ const SystemUpdate = () => {
                 <button
                     type="button"
                     className="btn btn-primary"
-                    onClick={() => setShowUpdateModal(true)}
+                    onClick={handleApplyUpdate}
                     disabled={checking || updating}
                 >
                     {updating ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
                     {status && status.update_available ? 'Update Software' : 'Rebuild / Force Update'}
                 </button>
             </div>
-
-            <ConfirmModal
-                isOpen={showUpdateModal}
-                title={`Update SoftRouter (${selectedBranch} branch)`}
-                message={`Are you sure you want to update SoftRouter using branch "${selectedBranch}"? The system will back up configs, pull the latest code, rebuild the application, and restart services.`}
-                onConfirm={handleApplyUpdate}
-                onCancel={() => setShowUpdateModal(false)}
-                confirmText="Update Now"
-                danger={false}
-            />
         </div>
     );
 };

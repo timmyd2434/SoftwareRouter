@@ -154,14 +154,12 @@ func getUPnPConfigHandler(w http.ResponseWriter, r *http.Request) {
 	upnpMu.RLock()
 	defer upnpMu.RUnlock()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(upnpConfig)
+	writeJSON(w, upnpConfig)
 }
 
 func updateUPnPConfigHandler(w http.ResponseWriter, r *http.Request) {
 	var newCfg UPnPConfig
-	if err := json.NewDecoder(r.Body).Decode(&newCfg); err != nil {
-		respondWithError(w, ErrGenericInvalidRequest, "Invalid configuration format", http.StatusBadRequest, err)
+	if !decodeJSON(w, r, &newCfg) {
 		return
 	}
 
@@ -179,6 +177,5 @@ func updateUPnPConfigHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+	writeJSON(w, map[string]string{"status": "success"})
 }

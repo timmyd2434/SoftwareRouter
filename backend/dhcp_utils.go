@@ -391,7 +391,6 @@ func parseDHCPLeases() ([]DHCPLease, error) {
 // HTTP Handlers
 
 func getNetworkClients(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, collectNetworkClients())
 }
 
@@ -514,31 +513,30 @@ func sortNetworkClients(clients []ARPEntry) {
 
 func addStaticLease(w http.ResponseWriter, r *http.Request) {
 	var req StaticLease
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	if req.MAC == "" || req.IP == "" {
-		http.Error(w, "MAC and IP required", http.StatusBadRequest)
+		respondInvalidRequest(w, "MAC and IP required")
 		return
 	}
 
 	if match, _ := regexp.MatchString(`^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$`, req.MAC); !match {
-		http.Error(w, "Invalid MAC address", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid MAC address")
 		return
 	}
 
 	req.MAC = strings.ToLower(strings.TrimSpace(req.MAC))
 
 	if net.ParseIP(req.IP) == nil {
-		http.Error(w, "Invalid IP address", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid IP address")
 		return
 	}
 
 	if req.Hostname != "" {
 		if match, _ := regexp.MatchString(`^[a-zA-Z0-9_-]{1,63}$`, req.Hostname); !match {
-			http.Error(w, "Invalid hostname", http.StatusBadRequest)
+			respondInvalidRequest(w, "Invalid hostname")
 			return
 		}
 	}
@@ -552,7 +550,7 @@ func addStaticLease(w http.ResponseWriter, r *http.Request) {
 	store, err := loadDHCPConfig()
 	if err != nil {
 		dhcpConfigMu.Unlock()
-		http.Error(w, "Failed to load config", http.StatusInternalServerError)
+		respondSystemError(w, ErrDHCPConfigFailed, "Failed to load config", err)
 		return
 	}
 
@@ -571,13 +569,13 @@ func addStaticLease(w http.ResponseWriter, r *http.Request) {
 
 	if err := saveDHCPConfig(store); err != nil {
 		dhcpConfigMu.Unlock()
-		http.Error(w, "Failed to save config", http.StatusInternalServerError)
+		respondSystemError(w, ErrDHCPSaveFailed, "Failed to save config", err)
 		return
 	}
 
 	if err := regenerateDnsmasqDHCPConfig(store); err != nil {
 		dhcpConfigMu.Unlock()
-		http.Error(w, "Failed to apply config", http.StatusInternalServerError)
+		respondSystemError(w, ErrDHCPConfigFailed, "Failed to apply config", err)
 		return
 	}
 	dhcpConfigMu.Unlock()
@@ -592,7 +590,7 @@ func addStaticLease(w http.ResponseWriter, r *http.Request) {
 func removeStaticLease(w http.ResponseWriter, r *http.Request) {
 	mac := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("mac")))
 	if mac == "" {
-		http.Error(w, "MAC address required", http.StatusBadRequest)
+		respondInvalidRequest(w, "MAC address required")
 		return
 	}
 
@@ -600,7 +598,7 @@ func removeStaticLease(w http.ResponseWriter, r *http.Request) {
 	store, err := loadDHCPConfig()
 	if err != nil {
 		dhcpConfigMu.Unlock()
-		http.Error(w, "Failed to load config", http.StatusInternalServerError)
+		respondSystemError(w, ErrDHCPConfigFailed, "Failed to load config", err)
 		return
 	}
 
@@ -614,13 +612,13 @@ func removeStaticLease(w http.ResponseWriter, r *http.Request) {
 
 	if err := saveDHCPConfig(store); err != nil {
 		dhcpConfigMu.Unlock()
-		http.Error(w, "Failed to save config", http.StatusInternalServerError)
+		respondSystemError(w, ErrDHCPSaveFailed, "Failed to save config", err)
 		return
 	}
 
 	if err := regenerateDnsmasqDHCPConfig(store); err != nil {
 		dhcpConfigMu.Unlock()
-		http.Error(w, "Failed to apply config", http.StatusInternalServerError)
+		respondSystemError(w, ErrDHCPConfigFailed, "Failed to apply config", err)
 		return
 	}
 	dhcpConfigMu.Unlock()
@@ -637,7 +635,6 @@ func getDHCPConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, store)
 }
 
@@ -647,14 +644,13 @@ func setDHCPConfig(w http.ResponseWriter, r *http.Request) {
 		Config        DHCPConfig `json:"config"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate interface name
 	if !isValidInterfaceName(req.InterfaceName) {
-		http.Error(w, "Invalid interface name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name")
 		return
 	}
 
@@ -738,14 +734,13 @@ func setDHCPConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, map[string]string{"status": "success"})
 }
 
 func deleteDHCPConfig(w http.ResponseWriter, r *http.Request) {
 	interfaceName := r.URL.Query().Get("interface")
 	if interfaceName == "" {
-		http.Error(w, "Interface name required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Interface name required")
 		return
 	}
 
@@ -773,7 +768,6 @@ func deleteDHCPConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, map[string]string{"status": "success"})
 }
 
@@ -784,7 +778,6 @@ func getDHCPLeases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, leases)
 }
 

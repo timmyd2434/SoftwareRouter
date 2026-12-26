@@ -3,7 +3,6 @@ import { Trash2, Plus, Save, X, Edit2, ShieldCheck, ShieldAlert } from 'lucide-r
 import { API_ENDPOINTS, authFetch, readApiError as readError } from '../apiConfig';
 import { useConfirm } from '../components/FeedbackContext';
 import Modal from '../components/Modal';
-import './PortForwarding.css';
 import './GuestAccess.css';
 
 const emptyForm = { name: '', destination: '', protocol: 'tcp', ports: '', interfaces: [] };

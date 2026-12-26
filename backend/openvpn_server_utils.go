@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -149,8 +148,7 @@ func getOpenVPNServerStatus(w http.ResponseWriter, r *http.Request) {
 	clients, _ := listOpenVPNClientsInternal()
 	status.ClientCount = len(clients)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(status)
+	writeJSON(w, status)
 }
 
 // setupOpenVPNServer initializes PKI and configures the server
@@ -254,8 +252,7 @@ explicit-exit-notify 1
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "success", "message": "OpenVPN Server configured and started"})
+	writeJSON(w, map[string]string{"status": "success", "message": "OpenVPN Server configured and started"})
 }
 
 // listOpenVPNClients returns client list
@@ -265,8 +262,7 @@ func listOpenVPNClients(w http.ResponseWriter, r *http.Request) {
 		respondSystemError(w, ErrGenericInternalError, "Failed to check OpenVPN status", err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(clients)
+	writeJSON(w, clients)
 }
 
 func listOpenVPNClientsInternal() ([]OpenVPNClientCert, error) {
@@ -317,13 +313,12 @@ func createOpenVPNClient(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	if req.Name == "" || !validVPNClientName.MatchString(req.Name) {
-		http.Error(w, "Invalid name: must be alphanumeric, hyphens, or underscores only", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid name: must be alphanumeric, hyphens, or underscores only")
 		return
 	}
 
@@ -380,8 +375,7 @@ verb 3
 	// #nosec G304 G703: path is validated or constructed from safe internal sources
 	os.WriteFile(filepath.Join(clientConfDir, req.Name+".ovpn"), []byte(ovpnConfig), 0600)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":      "success",
 		"config_path": req.Name + ".ovpn",
 	})
@@ -391,14 +385,14 @@ verb 3
 func downloadOpenVPNClient(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
 	if name == "" || !validVPNClientName.MatchString(name) {
-		http.Error(w, "Invalid name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid name")
 		return
 	}
 	path := filepath.Join("/var/www/softrouter/vpn_configs", name+".ovpn")
 
 	// #nosec G304 G703: path is validated or constructed from safe internal sources
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		http.Error(w, "File not found", http.StatusNotFound)
+		respondWithError(w, ErrGenericNotFound, "File not found", http.StatusNotFound, nil)
 		return
 	}
 
@@ -410,7 +404,7 @@ func downloadOpenVPNClient(w http.ResponseWriter, r *http.Request) {
 func deleteOpenVPNClient(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
 	if name == "" || !validVPNClientName.MatchString(name) {
-		http.Error(w, "Invalid name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid name")
 		return
 	}
 
@@ -427,6 +421,5 @@ func deleteOpenVPNClient(w http.ResponseWriter, r *http.Request) {
 	// #nosec G304 G703: path is validated or constructed from safe internal sources
 	os.Remove(filepath.Join("/var/www/softrouter/vpn_configs", name+".ovpn"))
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "revoked"})
+	writeJSON(w, map[string]string{"status": "revoked"})
 }

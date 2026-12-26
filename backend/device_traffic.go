@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"net"
@@ -503,9 +502,8 @@ func getDeviceTraffic(w http.ResponseWriter, r *http.Request) {
 
 	entries := buildDeviceTrafficEntries(knownDevices)
 
-	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "private, max-age=5")
-	json.NewEncoder(w).Encode(entries)
+	writeJSON(w, entries)
 }
 
 func getDeviceTrafficDetail(w http.ResponseWriter, r *http.Request) {
@@ -540,8 +538,7 @@ func getDeviceTrafficDetail(w http.ResponseWriter, r *http.Request) {
 		"last_update": lastUpdate,
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(detail)
+	writeJSON(w, detail)
 }
 
 // formatBytes returns a human-readable byte string (used in notifications)

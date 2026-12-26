@@ -209,26 +209,24 @@ func getInterfaces(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(result)
+	writeJSON(w, result)
 }
 
 func setInterfaceState(w http.ResponseWriter, r *http.Request) {
 	var req InterfaceStateRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate interface name
 	if !isValidInterfaceName(req.InterfaceName) {
-		http.Error(w, "Invalid interface name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name")
 		return
 	}
 
 	// Validate state
 	if req.State != "up" && req.State != "down" {
-		http.Error(w, "State must be 'up' or 'down'", http.StatusBadRequest)
+		respondInvalidRequest(w, "State must be 'up' or 'down'")
 		return
 	}
 
@@ -243,8 +241,7 @@ func setInterfaceState(w http.ResponseWriter, r *http.Request) {
 
 	fmt.Printf("Interface %s set to %s successfully\n", req.InterfaceName, req.State)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("Interface %s is now %s", req.InterfaceName, req.State),
 	})
@@ -257,8 +254,7 @@ func getInterfaceMetadata(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(store.Metadata)
+	writeJSON(w, store.Metadata)
 }
 
 type SetInterfaceLabelRequest struct {
@@ -270,13 +266,12 @@ type SetInterfaceLabelRequest struct {
 
 func setInterfaceLabel(w http.ResponseWriter, r *http.Request) {
 	var req SetInterfaceLabelRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	if req.InterfaceName == "" || !isValidInterfaceName(req.InterfaceName) {
-		http.Error(w, "Invalid or missing interface name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid or missing interface name")
 		return
 	}
 
@@ -313,8 +308,7 @@ func setInterfaceLabel(w http.ResponseWriter, r *http.Request) {
 	// Trigger firewall update to respect new zones
 	go firewallManager.ApplyFirewallRules(false)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("Interface %s updated", req.InterfaceName),
 	})
@@ -331,20 +325,19 @@ func refreshFirewallForInterfaceChange(action, name string) {
 
 func createVLAN(w http.ResponseWriter, r *http.Request) {
 	var req VLANCreateRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate inputs to prevent command injection
 	if !isValidInterfaceName(req.ParentInterface) {
-		http.Error(w, "Invalid parent interface name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid parent interface name")
 		return
 	}
 
 	// Validate VLAN ID (1-4094)
 	if req.VLANId < 1 || req.VLANId > 4094 {
-		http.Error(w, "VLAN ID must be between 1 and 4094", http.StatusBadRequest)
+		respondInvalidRequest(w, "VLAN ID must be between 1 and 4094")
 		return
 	}
 
@@ -354,7 +347,7 @@ func createVLAN(w http.ResponseWriter, r *http.Request) {
 	// Create VLAN interface using ip link
 	// Using absolute path for safety and explicit arguments
 	if _, err := runPrivilegedCombinedOutput("ip", "link", "add", "link", req.ParentInterface, "name", vlanInterface, "type", "vlan", "id", fmt.Sprintf("%d", req.VLANId)); err != nil {
-		http.Error(w, "Failed to create VLAN interface", http.StatusInternalServerError)
+		respondSystemError(w, ErrInterfaceCreateFailed, "Failed to create VLAN interface", err)
 		return
 	}
 
@@ -372,8 +365,7 @@ func createVLAN(w http.ResponseWriter, r *http.Request) {
 	fmt.Printf("VLAN %s created successfully\n", vlanInterface)
 	refreshFirewallForInterfaceChange("creating VLAN", vlanInterface)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":    "success",
 		"interface": vlanInterface,
 		"message":   fmt.Sprintf("VLAN interface %s created successfully", vlanInterface),
@@ -383,19 +375,19 @@ func createVLAN(w http.ResponseWriter, r *http.Request) {
 func deleteVLAN(w http.ResponseWriter, r *http.Request) {
 	interfaceName := r.URL.Query().Get("interface")
 	if interfaceName == "" {
-		http.Error(w, "Missing interface parameter", http.StatusBadRequest)
+		respondInvalidRequest(w, "Missing interface parameter")
 		return
 	}
 
 	// Validate interface name to prevent command injection
 	if !isValidInterfaceName(interfaceName) {
-		http.Error(w, "Invalid interface name format", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name format")
 		return
 	}
 
 	// Verify it's actually a VLAN interface (by check for dot notation, e.g. eth0.10)
 	if !strings.Contains(interfaceName, ".") {
-		http.Error(w, "Not a VLAN interface (must contain dot)", http.StatusBadRequest)
+		respondInvalidRequest(w, "Not a VLAN interface (must contain dot)")
 		return
 	}
 
@@ -417,8 +409,7 @@ func deleteVLAN(w http.ResponseWriter, r *http.Request) {
 	removeInterfaceMetadata(interfaceName)
 	refreshFirewallForInterfaceChange("deleting VLAN", interfaceName)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("VLAN interface %s deleted successfully", interfaceName),
 	})
@@ -428,19 +419,18 @@ func deleteVLAN(w http.ResponseWriter, r *http.Request) {
 
 func configureIP(w http.ResponseWriter, r *http.Request) {
 	var req IPConfigRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate action
 	if req.Action != "add" && req.Action != "del" {
-		http.Error(w, "Action must be 'add' or 'del'", http.StatusBadRequest)
+		respondInvalidRequest(w, "Action must be 'add' or 'del'")
 		return
 	}
 
 	if !isValidInterfaceName(req.InterfaceName) || !isValidIP(req.IPAddress) {
-		http.Error(w, "Invalid interface name or IP address format", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name or IP address format")
 		return
 	}
 
@@ -475,8 +465,7 @@ func configureIP(w http.ResponseWriter, r *http.Request) {
 	fmt.Printf("IP address %s %sed successfully on %s\n", req.IPAddress, req.Action, req.InterfaceName)
 	refreshFirewallForInterfaceChange("configuring IP on", req.InterfaceName)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("IP %s %sed successfully on %s", req.IPAddress, req.Action, req.InterfaceName),
 	})
@@ -486,30 +475,29 @@ func configureIP(w http.ResponseWriter, r *http.Request) {
 
 func configureIPv6(w http.ResponseWriter, r *http.Request) {
 	var req IPConfigRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate action
 	if req.Action != "add" && req.Action != "del" {
-		http.Error(w, "Action must be 'add' or 'del'", http.StatusBadRequest)
+		respondInvalidRequest(w, "Action must be 'add' or 'del'")
 		return
 	}
 
 	if !isValidInterfaceName(req.InterfaceName) || !isValidIP(req.IPAddress) {
-		http.Error(w, "Invalid interface name or IP address format", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name or IP address format")
 		return
 	}
 
 	// Validate that this is an IPv6 address
 	ip, _, err := net.ParseCIDR(req.IPAddress)
 	if err != nil {
-		http.Error(w, "Invalid IPv6 CIDR format (e.g., 2001:db8::1/64)", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid IPv6 CIDR format (e.g., 2001:db8::1/64)")
 		return
 	}
 	if ip.To4() != nil {
-		http.Error(w, "This endpoint is for IPv6 addresses only. Use /api/configure-ip for IPv4", http.StatusBadRequest)
+		respondInvalidRequest(w, "This endpoint is for IPv6 addresses only. Use /api/configure-ip for IPv4")
 		return
 	}
 
@@ -550,8 +538,7 @@ func configureIPv6(w http.ResponseWriter, r *http.Request) {
 	fmt.Printf("IPv6 address %s %sed successfully on %s\n", req.IPAddress, req.Action, req.InterfaceName)
 	refreshFirewallForInterfaceChange("configuring IPv6 on", req.InterfaceName)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("IPv6 %s %sed successfully on %s", req.IPAddress, req.Action, req.InterfaceName),
 	})

@@ -733,8 +733,7 @@ func main() {
 		sessions := sessionStore.ListSessions(username)
 		log.Printf("GET /api/sessions: user=%s, found %d sessions", username, len(sessions))
 
-		// Extract token value without "Bearer " prefix for comparison
-		currentToken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		currentToken := sessionTokenFromRequest(r)
 		safeInfo := make([]SessionInfo, len(sessions))
 		for i, s := range sessions {
 			safeInfo[i] = s.ToSafeInfo(currentToken)

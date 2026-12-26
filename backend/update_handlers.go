@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -148,8 +147,7 @@ func getUpdateStatus(w http.ResponseWriter, r *http.Request) {
 				behind = 1
 			}
 		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(UpdateStatus{
+		writeJSON(w, UpdateStatus{
 			CurrentBranch:   currentBranch,
 			CurrentCommit:   currentCommit,
 			LatestCommit:    shortCommit(remoteFull),
@@ -190,8 +188,7 @@ func getUpdateStatus(w http.ResponseWriter, r *http.Request) {
 		LastChecked:     time.Now().Format(time.RFC3339),
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(status)
+	writeJSON(w, status)
 }
 
 func applyUpdate(w http.ResponseWriter, r *http.Request) {
@@ -201,8 +198,7 @@ func applyUpdate(w http.ResponseWriter, r *http.Request) {
 		Force  bool   `json:"force"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondInvalidRequest(w, "Invalid request body")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
@@ -267,8 +263,7 @@ func applyUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "updating",
 		"message": "Update initiated. The system will restart momentarily.",
 	})

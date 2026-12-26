@@ -211,8 +211,7 @@ func saveConfig(cfg Config) error {
 
 func getConfig(w http.ResponseWriter, r *http.Request) {
 	cfg := loadConfig()
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(cfg)
+	writeJSON(w, cfg)
 }
 
 func applyCloudflareConfig(cfg Config) error {
@@ -408,12 +407,12 @@ DNSOverTLS=%s
 func updateConfig(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid request")
 		return
 	}
 	var cfg Config
 	if err := json.Unmarshal(body, &cfg); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid request")
 		return
 	}
 	var present map[string]json.RawMessage
@@ -441,12 +440,12 @@ func updateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := ValidateConfig(cfg); err != nil {
-		http.Error(w, fmt.Sprintf("Validation failed: %v", err), http.StatusBadRequest)
+		respondInvalidRequest(w, fmt.Sprintf("Validation failed: %v", err))
 		return
 	}
 
 	if err := saveConfig(cfg); err != nil {
-		http.Error(w, "Failed to save config", http.StatusInternalServerError)
+		respondSystemError(w, ErrSystemConfigSave, "Failed to save config", err)
 		return
 	}
 
@@ -482,7 +481,7 @@ func updateConfig(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 
-	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+	writeJSON(w, map[string]string{"status": "success"})
 }
 
 // --- System Status ---
@@ -543,10 +542,9 @@ func getSystemStatus(w http.ResponseWriter, r *http.Request) {
 		cachedData := statusCache.Data.(SystemStatus)
 		statusCacheMu.RUnlock()
 
-		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "private, max-age=5")
 		w.Header().Set("X-Cache", "HIT")
-		json.NewEncoder(w).Encode(cachedData)
+		writeJSON(w, cachedData)
 		return
 	}
 	statusCacheMu.RUnlock()
@@ -562,10 +560,9 @@ func getSystemStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	statusCacheMu.Unlock()
 
-	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "private, max-age=5")
 	w.Header().Set("X-Cache", "MISS")
-	json.NewEncoder(w).Encode(status)
+	writeJSON(w, status)
 }
 
 // --- Settings Handlers ---
@@ -584,8 +581,7 @@ func getSettings(w http.ResponseWriter, r *http.Request) {
 		UnifiURL: config.UnifiURL,
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(sanitized)
+	writeJSON(w, sanitized)
 }
 
 func updateSettings(w http.ResponseWriter, r *http.Request) {
@@ -597,8 +593,7 @@ func updateSettings(w http.ResponseWriter, r *http.Request) {
 		AdBlocker       *string           `json:"ad_blocker"`
 		UnifiURL        *string           `json:"unifi_url"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
@@ -636,7 +631,7 @@ func updateSettings(w http.ResponseWriter, r *http.Request) {
 	if err := ValidateConfig(next); err != nil {
 		logAuditEvent(username, "settings.update", "config",
 			fmt.Sprintf("{\"error\":\"validation failed: %s\"}", err.Error()), clientIP, false)
-		http.Error(w, fmt.Sprintf("Validation failed: %v", err), http.StatusBadRequest)
+		respondInvalidRequest(w, fmt.Sprintf("Validation failed: %v", err))
 		return
 	}
 
@@ -667,5 +662,5 @@ func updateSettings(w http.ResponseWriter, r *http.Request) {
 		"{\"status\":\"success\"}", clientIP, true)
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+	writeJSON(w, map[string]string{"status": "success"})
 }

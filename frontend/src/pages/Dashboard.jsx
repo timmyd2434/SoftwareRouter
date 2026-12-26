@@ -84,11 +84,6 @@ const Dashboard = () => {
     usePolling(fetchSecurityAlerts, 30000);
     usePolling(fetchTopDevices, 5000);
 
-    const formatMemory = (kb) => {
-        if (!kb) return "0 GB";
-        return (kb / (1024 * 1024)).toFixed(2) + " GB";
-    };
-
     const formatBandwidth = (bytesPerSec) => `${formatBytes(bytesPerSec || 0)}/s`;
 
     const getSeverityClass = (severity) => {
@@ -113,8 +108,8 @@ const Dashboard = () => {
                 />
                 <Card
                     title="Memory"
-                    value={loading ? "..." : formatMemory(systemStatus?.memory_used)}
-                    subtext={`of ${formatMemory(systemStatus?.memory_total)} Total`}
+                    value={loading ? "..." : formatBytes((systemStatus?.memory_used || 0) * 1024)}
+                    subtext={`of ${formatBytes((systemStatus?.memory_total || 0) * 1024)} Total`}
                     icon={HardDrive}
                 />
                 <Card

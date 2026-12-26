@@ -44,9 +44,7 @@ func handleSpeedTest(w http.ResponseWriter, r *http.Request) {
 	speedTestMutex.Lock()
 	if speedTestRunning {
 		speedTestMutex.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusConflict)
-		json.NewEncoder(w).Encode(map[string]string{
+		writeJSONStatus(w, http.StatusConflict, map[string]string{
 			"status": "busy",
 			"error":  "A speed test is already running. Please wait.",
 		})
@@ -72,8 +70,7 @@ func handleSpeedTest(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[SPEEDTEST] Failed: %v", err)
 		result.Error = "Speed test failed. Is speedtest-cli installed? (apt install speedtest-cli)"
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(result)
+		writeJSON(w, result)
 		return
 	}
 
@@ -83,8 +80,7 @@ func handleSpeedTest(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[SPEEDTEST] Failed to parse output: %v", err)
 		result.Error = "Failed to parse speed test results"
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(result)
+		writeJSON(w, result)
 		return
 	}
 
@@ -108,8 +104,7 @@ func handleSpeedTest(w http.ResponseWriter, r *http.Request) {
 	log.Printf("[SPEEDTEST] Complete: ↓%.1f Mbps ↑%.1f Mbps Ping:%.1fms Server:%s",
 		result.Download, result.Upload, result.Ping, result.Server)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(result)
+	writeJSON(w, result)
 }
 
 // getSpeedTestHistory returns past speed test results
@@ -119,6 +114,5 @@ func getSpeedTestHistory(w http.ResponseWriter, r *http.Request) {
 	copy(history, speedTestHistory)
 	speedTestMutex.Unlock()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(history)
+	writeJSON(w, history)
 }

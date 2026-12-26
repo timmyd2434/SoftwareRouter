@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 )
@@ -22,33 +21,31 @@ func getRAConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(store.Interfaces)
+	writeJSON(w, store.Interfaces)
 }
 
 // setRAConfig configures Router Advertisement for an interface
 func setRAConfig(w http.ResponseWriter, r *http.Request) {
 	var req RAConfigRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate interface name
 	if !isValidInterfaceName(req.Interface) {
-		http.Error(w, "Invalid interface name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name")
 		return
 	}
 
 	// If enabled, validate prefix
 	if req.Enabled && req.Prefix == "" {
-		http.Error(w, "Prefix is required when enabling Router Advertisement", http.StatusBadRequest)
+		respondInvalidRequest(w, "Prefix is required when enabling Router Advertisement")
 		return
 	}
 
 	// Same prefix/DNS validation as the generator (prefix must be an IPv6 /64)
 	if err := validateRAConfig(req.Interface, req.Prefix, req.DNSServers); err != nil {
-		http.Error(w, "Invalid RA config: "+err.Error(), http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid RA config: "+err.Error())
 		return
 	}
 
@@ -112,8 +109,7 @@ func setRAConfig(w http.ResponseWriter, r *http.Request) {
 		fmt.Println("Router Advertisement disabled on all interfaces, stopped radvd")
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("Router Advertisement configuration applied for %s", req.Interface),
 	})
@@ -123,8 +119,7 @@ func setRAConfig(w http.ResponseWriter, r *http.Request) {
 func getRAStatus(w http.ResponseWriter, r *http.Request) {
 	isRunning, _ := getRADVDStatus()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	writeJSON(w, map[string]interface{}{
 		"running": isRunning,
 	})
 }

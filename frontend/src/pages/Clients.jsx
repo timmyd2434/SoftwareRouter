@@ -244,6 +244,7 @@ const Clients = () => {
                                     <th>Hostname</th>
                                     <th>IP Address</th>
                                     <th>MAC Address</th>
+                                    <th>Vendor</th>
                                     <th>Type</th>
                                     <th>Actions</th>
                                 </tr>

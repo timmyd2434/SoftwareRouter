@@ -51,8 +51,7 @@ func validatePortForwardingRuleFields(rule PortForwardingRule) error {
 func listPortForwardingRules(w http.ResponseWriter, r *http.Request) {
 	pfStoreLock.RLock()
 	defer pfStoreLock.RUnlock()
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(pfStore.Rules)
+	writeJSON(w, pfStore.Rules)
 }
 
 func createPortForwardingRule(w http.ResponseWriter, r *http.Request) {
@@ -61,11 +60,11 @@ func createPortForwardingRule(w http.ResponseWriter, r *http.Request) {
 	
 	bodyBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid request body")
 		return
 	}
 	if err := json.Unmarshal(bodyBytes, &rule); err != nil {
-		http.Error(w, "Invalid request body JSON", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid request body JSON")
 		return
 	}
 	if err := json.Unmarshal(bodyBytes, &rawMap); err == nil {
@@ -75,7 +74,7 @@ func createPortForwardingRule(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := validatePortForwardingRuleFields(rule); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		respondInvalidRequest(w, err.Error())
 		return
 	}
 
@@ -86,14 +85,13 @@ func createPortForwardingRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(rule)
+	writeJSON(w, rule)
 }
 
 func removePortForwardingRule(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	if id == "" {
-		http.Error(w, "ID required", http.StatusBadRequest)
+		respondInvalidRequest(w, "ID required")
 		return
 	}
 
@@ -102,24 +100,23 @@ func removePortForwardingRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+	writeJSON(w, map[string]string{"status": "success"})
 }
 
 func updatePortForwardingRuleHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	if id == "" {
-		http.Error(w, "ID required", http.StatusBadRequest)
+		respondInvalidRequest(w, "ID required")
 		return
 	}
 
 	var rule PortForwardingRule
-	if err := json.NewDecoder(r.Body).Decode(&rule); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+	if !decodeJSON(w, r, &rule) {
 		return
 	}
 
 	if err := validatePortForwardingRuleFields(rule); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		respondInvalidRequest(w, err.Error())
 		return
 	}
 
@@ -128,6 +125,5 @@ func updatePortForwardingRuleHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(rule)
+	writeJSON(w, rule)
 }

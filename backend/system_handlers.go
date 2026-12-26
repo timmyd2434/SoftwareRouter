@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -150,8 +149,7 @@ func getServices(w http.ResponseWriter, r *http.Request) {
 		results = append(results, getServiceStatus(s.displayName, s.serviceName))
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(results)
+	writeJSON(w, results)
 }
 
 func getTrafficStats(w http.ResponseWriter, r *http.Request) {
@@ -199,9 +197,8 @@ func getTrafficStats(w http.ResponseWriter, r *http.Request) {
 		stats[interfaceName] = stat
 	}
 
-	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "private, max-age=2") // Stats change frequently
-	json.NewEncoder(w).Encode(stats)
+	writeJSON(w, stats)
 }
 
 func getActiveConnections(w http.ResponseWriter, r *http.Request) {
@@ -252,21 +249,19 @@ func getActiveConnections(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(connections)
+	writeJSON(w, connections)
 }
 
 func controlService(w http.ResponseWriter, r *http.Request) {
 	var req ServiceControlRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate action
 	validActions := map[string]bool{"start": true, "stop": true, "restart": true}
 	if !validActions[req.Action] {
-		http.Error(w, "Invalid action. Must be 'start', 'stop', or 'restart'", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid action. Must be 'start', 'stop', or 'restart'")
 		return
 	}
 
@@ -286,7 +281,7 @@ func controlService(w http.ResponseWriter, r *http.Request) {
 		"unifi":        true,
 	}
 	if !validServices[req.ServiceName] {
-		http.Error(w, "Invalid service name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid service name")
 		return
 	}
 
@@ -321,8 +316,7 @@ func controlService(w http.ResponseWriter, r *http.Request) {
 
 	fmt.Printf("Service %s %s successfully\n", req.ServiceName, req.Action)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("Service %s %sed successfully", req.ServiceName, req.Action),
 	})

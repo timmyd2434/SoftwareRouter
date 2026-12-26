@@ -37,3 +37,26 @@ export const getSeverityLabel = (severity) => {
 export const toggleListItem = (list, item) => (
     list.includes(item) ? list.filter((x) => x !== item) : [...list, item]
 );
+
+export const downloadBlob = (blob, filename) => {
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+};
+
+export const copyToClipboard = async (text) => {
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+        return false;
+    }
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch {
+        return false;
+    }
+};

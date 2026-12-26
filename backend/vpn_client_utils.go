@@ -159,8 +159,7 @@ func getVPNClientStatus(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(status)
+	writeJSON(w, status)
 }
 
 // uploadVPNClientConfig handles .ovpn file upload and credentials
@@ -168,19 +167,19 @@ func uploadVPNClientConfig(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 10<<20) // Limit total request size to 10MB
 	err := r.ParseMultipartForm(10 << 20) // 10MB limit
 	if err != nil {
-		http.Error(w, "Failed to parse form", http.StatusBadRequest)
+		respondInvalidRequest(w, "Failed to parse form")
 		return
 	}
 
 	username := strings.ReplaceAll(strings.ReplaceAll(r.FormValue("username"), "\n", ""), "\r", "")
 	password := strings.ReplaceAll(strings.ReplaceAll(r.FormValue("password"), "\n", ""), "\r", "")
 	if username == "" || password == "" {
-		http.Error(w, "Username and password are required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Username and password are required")
 		return
 	}
 	file, _, err := r.FormFile("config")
 	if err != nil {
-		http.Error(w, "Config file required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Config file required")
 		return
 	}
 	defer file.Close() //nolint:errcheck
@@ -188,13 +187,13 @@ func uploadVPNClientConfig(w http.ResponseWriter, r *http.Request) {
 	// 1. Read (bounded) and validate the config BEFORE touching disk.
 	raw, err := io.ReadAll(io.LimitReader(file, maxOVPNConfigSize+1))
 	if err != nil {
-		http.Error(w, "Failed to read config", http.StatusBadRequest)
+		respondInvalidRequest(w, "Failed to read config")
 		return
 	}
 	configLines, verr := sanitizeOpenVPNConfig(string(raw))
 	if verr != nil {
 		logAuditEvent(getUsernameFromToken(r), "vpn.client.upload", "openvpn", "rejected: "+verr.Error(), getClientIP(r), false)
-		http.Error(w, "Invalid OpenVPN config: "+verr.Error(), http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid OpenVPN config: "+verr.Error())
 		return
 	}
 
@@ -223,8 +222,7 @@ func uploadVPNClientConfig(w http.ResponseWriter, r *http.Request) {
 	// Enable service execution
 	runPrivileged("systemctl", "daemon-reload")
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"message": "Configuration saved successfully. You can now connect."})
+	writeJSON(w, map[string]string{"message": "Configuration saved successfully. You can now connect."})
 }
 
 // controlVPNClient starts/stops the service
@@ -232,14 +230,13 @@ func controlVPNClient(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Action string `json:"action"` // "start" or "stop"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondInvalidRequest(w, "Invalid request")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// SECURITY: Strictly validate action to prevent unexpected systemctl arguments
 	if req.Action != "start" && req.Action != "stop" {
-		http.Error(w, "Invalid action: must be 'start' or 'stop'", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid action: must be 'start' or 'stop'")
 		return
 	}
 
@@ -263,22 +260,19 @@ func controlVPNClient(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+	writeJSON(w, map[string]string{"status": "success"})
 }
 
 // getVPNPolicies returns the list of policies
 func getVPNPolicies(w http.ResponseWriter, r *http.Request) {
 	policies, _ := loadVPNPolicies()
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(policies)
+	writeJSON(w, policies)
 }
 
 // addVPNPolicy adds a new source IP to route through VPN
 func addVPNPolicy(w http.ResponseWriter, r *http.Request) {
 	var req VPNPolicy
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondInvalidRequest(w, "Invalid request")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
@@ -292,7 +286,7 @@ func addVPNPolicy(w http.ResponseWriter, r *http.Request) {
 	// Check duplicate
 	for _, p := range policies {
 		if p.SourceIP == req.SourceIP {
-			http.Error(w, "Policy for this IP already exists", http.StatusConflict)
+			respondWithError(w, ErrGenericInvalidRequest, "Policy for this IP already exists", http.StatusConflict, nil)
 			return
 		}
 	}
@@ -300,15 +294,14 @@ func addVPNPolicy(w http.ResponseWriter, r *http.Request) {
 	saveVPNPolicies(policies)
 	refreshVPNRouting()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(policies)
+	writeJSON(w, policies)
 }
 
 // deleteVPNPolicy removes a policy
 func deleteVPNPolicy(w http.ResponseWriter, r *http.Request) {
 	ip := r.URL.Query().Get("ip")
 	if ip == "" {
-		http.Error(w, "IP required", http.StatusBadRequest)
+		respondInvalidRequest(w, "IP required")
 		return
 	}
 
@@ -322,8 +315,7 @@ func deleteVPNPolicy(w http.ResponseWriter, r *http.Request) {
 	saveVPNPolicies(newPolicies)
 	refreshVPNRouting()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(newPolicies)
+	writeJSON(w, newPolicies)
 }
 
 // refreshVPNRouting applies ip rules based on current policies

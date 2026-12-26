@@ -36,13 +36,12 @@ type ToolResponse struct {
 // handlePing executes the ping command
 func handlePing(w http.ResponseWriter, r *http.Request) {
 	var req PingRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	if !hostRegex.MatchString(req.Target) {
-		http.Error(w, "Invalid target format", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid target format")
 		return
 	}
 
@@ -61,20 +60,18 @@ func handlePing(w http.ResponseWriter, r *http.Request) {
 		resp.Error = err.Error()
 	}
 
-	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, resp)
 }
 
 // handleTraceroute executes the traceroute command
 func handleTraceroute(w http.ResponseWriter, r *http.Request) {
 	var req TracerouteRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	if !hostRegex.MatchString(req.Target) {
-		http.Error(w, "Invalid target format", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid target format")
 		return
 	}
 
@@ -90,7 +87,6 @@ func handleTraceroute(w http.ResponseWriter, r *http.Request) {
 		resp.Error = err.Error()
 	}
 
-	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, resp)
 }
 
@@ -124,7 +120,6 @@ func handleSystemLogs(w http.ResponseWriter, r *http.Request) {
 		Output: outStr,
 	}
 
-	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, resp)
 }
 

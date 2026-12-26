@@ -497,7 +497,6 @@ const Firewall = () => {
     };
 
     useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         fetchRules();
         fetchAliases();
         fetchFirewallStatus();

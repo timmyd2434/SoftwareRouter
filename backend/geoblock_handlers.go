@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -14,7 +13,7 @@ var validCountryCode = regexp.MustCompile(`^[A-Za-z]{2}$`)
 // handleGetGeoBlockingConfig returns the current geoblocking configuration
 func handleGetGeoBlockingConfig(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		respondWithError(w, ErrGenericInvalidRequest, "Method not allowed", http.StatusMethodNotAllowed, nil)
 		return
 	}
 
@@ -24,20 +23,18 @@ func handleGetGeoBlockingConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(cfg)
+	writeJSON(w, cfg)
 }
 
 // handleUpdateGeoBlockingConfig updates the geoblocking configuration
 func handleUpdateGeoBlockingConfig(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		respondWithError(w, ErrGenericInvalidRequest, "Method not allowed", http.StatusMethodNotAllowed, nil)
 		return
 	}
 
 	var cfg GeoBlockingConfig
-	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
-		respondInvalidRequest(w, "Invalid request body")
+	if !decodeJSON(w, r, &cfg) {
 		return
 	}
 
@@ -93,8 +90,7 @@ func handleUpdateGeoBlockingConfig(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": "Geoblocking configuration updated",
 	})
@@ -103,19 +99,19 @@ func handleUpdateGeoBlockingConfig(w http.ResponseWriter, r *http.Request) {
 // handleDownloadCountryIPList manually downloads IP list for a country
 func handleDownloadCountryIPList(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		respondWithError(w, ErrGenericInvalidRequest, "Method not allowed", http.StatusMethodNotAllowed, nil)
 		return
 	}
 
 	countryCode := r.URL.Query().Get("country")
 	if countryCode == "" {
-		http.Error(w, "Country code is required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Country code is required")
 		return
 	}
 
 	// SECURITY: Validate country code format to prevent injection via curl arguments
 	if !validCountryCode.MatchString(countryCode) {
-		http.Error(w, "Invalid country code: must be exactly 2 letters", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid country code: must be exactly 2 letters")
 		return
 	}
 
@@ -124,8 +120,7 @@ func handleDownloadCountryIPList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("IP list for %s downloaded", countryCode),
 	})

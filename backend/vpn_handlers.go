@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -36,20 +35,18 @@ func listVPNClients(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(clients)
+	writeJSON(w, clients)
 }
 
 func addVPNClient(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 	if req.Name == "" || !validVPNClientName.MatchString(req.Name) {
-		http.Error(w, "Invalid name: must be alphanumeric, hyphens, or underscores only", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid name: must be alphanumeric, hyphens, or underscores only")
 		return
 	}
 
@@ -65,13 +62,13 @@ func addVPNClient(w http.ResponseWriter, r *http.Request) {
 	peers := parseWGPeers(string(confBytes))
 	for _, p := range peers {
 		if p.Name == req.Name {
-			http.Error(w, "A VPN client with that name already exists", http.StatusConflict)
+			respondWithError(w, ErrGenericInvalidRequest, "A VPN client with that name already exists", http.StatusConflict, nil)
 			return
 		}
 	}
 	clientConfPath := filepath.Join(wgClientsDir, req.Name+".conf")
 	if _, err := os.Stat(clientConfPath); err == nil {
-		http.Error(w, "A VPN client with that name already exists", http.StatusConflict)
+		respondWithError(w, ErrGenericInvalidRequest, "A VPN client with that name already exists", http.StatusConflict, nil)
 		return
 	}
 
@@ -83,8 +80,8 @@ func addVPNClient(w http.ResponseWriter, r *http.Request) {
 		err = validateHostOrIP(endpoint)
 	}
 	if err != nil {
-		http.Error(w, "Cannot determine the router's public address for the client config ("+err.Error()+
-			"). Set the VPN endpoint (public IP or DDNS hostname) in the VPN settings and try again.", http.StatusUnprocessableEntity)
+		respondWithError(w, ErrVPNConfigInvalid, "Cannot determine the router's public address for the client config ("+err.Error()+
+			"). Set the VPN endpoint (public IP or DDNS hostname) in the VPN settings and try again.", http.StatusUnprocessableEntity, err)
 		return
 	}
 
@@ -114,7 +111,7 @@ func addVPNClient(w http.ResponseWriter, r *http.Request) {
 	}
 	clientAddr, err := nextFreeWGAddress(peers)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusConflict)
+		respondWithError(w, ErrGenericInvalidRequest, err.Error(), http.StatusConflict, nil)
 		return
 	}
 
@@ -145,14 +142,13 @@ func addVPNClient(w http.ResponseWriter, r *http.Request) {
 	if !live {
 		resp["warning"] = "Peer saved, but the WireGuard interface is not running. Start it (systemctl start wg-quick@wg0) and the peer will load."
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(resp)
+	writeJSON(w, resp)
 }
 
 func deleteVPNClient(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
 	if name == "" || !validVPNClientName.MatchString(name) {
-		http.Error(w, "Invalid name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid name")
 		return
 	}
 
@@ -179,14 +175,13 @@ func deleteVPNClient(w http.ResponseWriter, r *http.Request) {
 	}
 	os.Remove(filepath.Join(wgClientsDir, name+".conf"))
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{"status": "success", "removed_peers": removed})
+	writeJSON(w, map[string]interface{}{"status": "success", "removed_peers": removed})
 }
 
 func downloadVPNClient(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
 	if name == "" || !validVPNClientName.MatchString(name) {
-		http.Error(w, "Invalid name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid name")
 		return
 	}
 	clientsDir := "/etc/softrouter/vpn_clients"
@@ -195,7 +190,7 @@ func downloadVPNClient(w http.ResponseWriter, r *http.Request) {
 	// #nosec G304 G703: path is validated or constructed from safe internal sources
 	data, err := os.ReadFile(confPath)
 	if err != nil {
-		http.Error(w, "File not found", http.StatusNotFound)
+		respondWithError(w, ErrGenericNotFound, "File not found", http.StatusNotFound, nil)
 		return
 	}
 

@@ -121,8 +121,7 @@ func getDNSStats(w http.ResponseWriter, r *http.Request) {
 	req, err := http.NewRequest("GET", aghURL+"/control/stats", nil)
 	if err != nil {
 		stats = getMockDNSStats()
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(stats)
+		writeJSON(w, stats)
 		return
 	}
 
@@ -134,8 +133,7 @@ func getDNSStats(w http.ResponseWriter, r *http.Request) {
 	resp, err := client.Do(req)
 	if err != nil || resp.StatusCode != 200 {
 		stats = getMockDNSStats()
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(stats)
+		writeJSON(w, stats)
 		return
 	}
 	defer resp.Body.Close()
@@ -143,8 +141,7 @@ func getDNSStats(w http.ResponseWriter, r *http.Request) {
 	var aghData map[string]interface{}
 	if err := json.NewDecoder(resp.Body).Decode(&aghData); err != nil {
 		stats = getMockDNSStats()
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(stats)
+		writeJSON(w, stats)
 		return
 	}
 
@@ -164,8 +161,7 @@ func getDNSStats(w http.ResponseWriter, r *http.Request) {
 	stats.TopQueries = parseTopDomains(aghData["top_queried_domains"])
 	stats.TopClients = parseTopDomains(aghData["top_clients"])
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(stats)
+	writeJSON(w, stats)
 }
 
 // getMockDNSStats returns mock data for development/testing when AdGuard Home is not available

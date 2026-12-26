@@ -193,14 +193,12 @@ func getParentalConfigHandler(w http.ResponseWriter, r *http.Request) {
 		resp.Policies = []PlcyResp{}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(resp)
+	writeJSON(w, resp)
 }
 
 func updateParentalConfigHandler(w http.ResponseWriter, r *http.Request) {
 	var newCfg ParentalConfig
-	if err := json.NewDecoder(r.Body).Decode(&newCfg); err != nil {
-		respondWithError(w, ErrGenericInvalidRequest, "Invalid configuration format", http.StatusBadRequest, err)
+	if !decodeJSON(w, r, &newCfg) {
 		return
 	}
 
@@ -216,6 +214,5 @@ func updateParentalConfigHandler(w http.ResponseWriter, r *http.Request) {
 	// Re-eval immediately
 	evalParentalSchedules()
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+	writeJSON(w, map[string]string{"status": "success"})
 }

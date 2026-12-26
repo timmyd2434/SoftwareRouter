@@ -59,7 +59,7 @@ func getSuricataAlerts(w http.ResponseWriter, r *http.Request) {
 
 	// Check if file exists
 	if _, err := os.Stat(eveLogPath); os.IsNotExist(err) {
-		http.Error(w, "Suricata not installed or eve.json not found", http.StatusNotFound)
+		respondWithError(w, ErrGenericNotFound, "Suricata not installed or eve.json not found", http.StatusNotFound, nil)
 		return
 	}
 
@@ -129,8 +129,7 @@ func getSuricataAlerts(w http.ResponseWriter, r *http.Request) {
 		alerts = append(alerts, alert)
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(alerts)
+	writeJSON(w, alerts)
 }
 
 func getCrowdSecDecisions(w http.ResponseWriter, r *http.Request) {
@@ -138,8 +137,7 @@ func getCrowdSecDecisions(w http.ResponseWriter, r *http.Request) {
 	output, err := runPrivilegedOutput("cscli", "decisions", "list", "-o", "json")
 	if err != nil {
 		// CrowdSec might not be installed
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]CrowdSecDecision{})
+		writeJSON(w, []CrowdSecDecision{})
 		return
 	}
 
@@ -150,8 +148,7 @@ func getCrowdSecDecisions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(decisions)
+	writeJSON(w, decisions)
 }
 
 func getSecurityStats(w http.ResponseWriter, r *http.Request) {
@@ -249,6 +246,5 @@ func getSecurityStats(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(stats)
+	writeJSON(w, stats)
 }

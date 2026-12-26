@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { authFetch, API_BASE_URL } from '../apiConfig';
+import { API_ENDPOINTS, authFetch } from '../apiConfig';
 import { Bell, Mail, Globe, Plus, Trash2, Send, CheckCircle, AlertCircle, Save } from 'lucide-react';
 import './Notifications.css';
 
@@ -31,7 +31,7 @@ const Notifications = () => {
 
     const fetchConfig = async () => {
         try {
-            const res = await authFetch(`${API_BASE_URL}/api/notifications/config`);
+            const res = await authFetch(API_ENDPOINTS.NOTIFICATIONS_CONFIG);
             if (res.ok) {
                 const data = await res.json();
                 setConfig({
@@ -61,7 +61,7 @@ const Notifications = () => {
     const handleSave = async () => {
         setSaving(true);
         try {
-            const res = await authFetch(`${API_BASE_URL}/api/notifications/config`, {
+            const res = await authFetch(API_ENDPOINTS.NOTIFICATIONS_CONFIG, {
                 method: 'POST',
                 body: JSON.stringify(config),
             });
@@ -82,7 +82,7 @@ const Notifications = () => {
         setTestResults(prev => ({ ...prev, [key]: 'sending' }));
 
         try {
-            const res = await authFetch(`${API_BASE_URL}/api/notifications/test`, {
+            const res = await authFetch(API_ENDPOINTS.NOTIFICATIONS_TEST, {
                 method: 'POST',
                 body: JSON.stringify({ channel, id: webhookId || '' }),
             });

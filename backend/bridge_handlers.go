@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"net"
@@ -175,33 +174,31 @@ func getBridges(w http.ResponseWriter, r *http.Request) {
 		bridges = append(bridges, bridgeInfo)
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(bridges)
+	writeJSON(w, bridges)
 }
 
 func createBridge(w http.ResponseWriter, r *http.Request) {
 	var req BridgeCreateRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate bridge name
 	if !isValidBridgeName(req.Name) {
-		http.Error(w, "Invalid bridge name. Must match pattern: br[0-9]+ (e.g., br0, br1)", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid bridge name. Must match pattern: br[0-9]+ (e.g., br0, br1)")
 		return
 	}
 
 	// Check if bridge already exists
 	if isBridgeInterface(req.Name) {
-		http.Error(w, fmt.Sprintf("Bridge %s already exists", req.Name), http.StatusConflict)
+		respondWithError(w, ErrGenericInvalidRequest, fmt.Sprintf("Bridge %s already exists", req.Name), http.StatusConflict, nil)
 		return
 	}
 
 	// Validate all member interfaces before creating
 	for _, member := range req.Members {
 		if !isValidInterfaceName(member) {
-			http.Error(w, fmt.Sprintf("Invalid interface name: %s", member), http.StatusBadRequest)
+			respondInvalidRequest(w, fmt.Sprintf("Invalid interface name: %s", member))
 			return
 		}
 
@@ -255,8 +252,7 @@ func createBridge(w http.ResponseWriter, r *http.Request) {
 
 	fmt.Printf("Bridge %s created successfully with %d members\n", req.Name, len(req.Members))
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("Bridge %s created with %d member(s)", req.Name, len(req.Members)),
 	})
@@ -265,13 +261,13 @@ func createBridge(w http.ResponseWriter, r *http.Request) {
 func deleteBridge(w http.ResponseWriter, r *http.Request) {
 	bridgeName := r.URL.Query().Get("name")
 	if bridgeName == "" || !isValidInterfaceName(bridgeName) {
-		http.Error(w, "Invalid or missing bridge name parameter", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid or missing bridge name parameter")
 		return
 	}
 
 	// Validate it's actually a bridge
 	if !isBridgeInterface(bridgeName) {
-		http.Error(w, fmt.Sprintf("%s is not a bridge interface", bridgeName), http.StatusBadRequest)
+		respondInvalidRequest(w, fmt.Sprintf("%s is not a bridge interface", bridgeName))
 		return
 	}
 
@@ -311,8 +307,7 @@ func deleteBridge(w http.ResponseWriter, r *http.Request) {
 
 	fmt.Printf("Bridge %s deleted successfully\n", bridgeName)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("Bridge %s deleted successfully", bridgeName),
 	})
@@ -320,25 +315,24 @@ func deleteBridge(w http.ResponseWriter, r *http.Request) {
 
 func addBridgeMember(w http.ResponseWriter, r *http.Request) {
 	var req BridgeMemberRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate inputs
 	if req.BridgeName == "" || req.Member == "" {
-		http.Error(w, "Bridge name and member interface required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Bridge name and member interface required")
 		return
 	}
 
 	if !isValidInterfaceName(req.BridgeName) || !isValidInterfaceName(req.Member) {
-		http.Error(w, "Invalid interface name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name")
 		return
 	}
 
 	// Validate bridge exists
 	if !isBridgeInterface(req.BridgeName) {
-		http.Error(w, fmt.Sprintf("%s is not a bridge interface", req.BridgeName), http.StatusBadRequest)
+		respondInvalidRequest(w, fmt.Sprintf("%s is not a bridge interface", req.BridgeName))
 		return
 	}
 
@@ -363,8 +357,7 @@ func addBridgeMember(w http.ResponseWriter, r *http.Request) {
 
 	fmt.Printf("Member %s added to bridge %s successfully\n", req.Member, req.BridgeName)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("Added %s to bridge %s", req.Member, req.BridgeName),
 	})
@@ -372,25 +365,24 @@ func addBridgeMember(w http.ResponseWriter, r *http.Request) {
 
 func removeBridgeMember(w http.ResponseWriter, r *http.Request) {
 	var req BridgeMemberRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	// Validate inputs
 	if req.BridgeName == "" || req.Member == "" {
-		http.Error(w, "Bridge name and member interface required", http.StatusBadRequest)
+		respondInvalidRequest(w, "Bridge name and member interface required")
 		return
 	}
 
 	if !isValidInterfaceName(req.BridgeName) || !isValidInterfaceName(req.Member) {
-		http.Error(w, "Invalid interface name", http.StatusBadRequest)
+		respondInvalidRequest(w, "Invalid interface name")
 		return
 	}
 
 	// Validate bridge exists
 	if !isBridgeInterface(req.BridgeName) {
-		http.Error(w, fmt.Sprintf("%s is not a bridge interface", req.BridgeName), http.StatusBadRequest)
+		respondInvalidRequest(w, fmt.Sprintf("%s is not a bridge interface", req.BridgeName))
 		return
 	}
 
@@ -410,7 +402,7 @@ func removeBridgeMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !found {
-		http.Error(w, fmt.Sprintf("%s is not a member of bridge %s", req.Member, req.BridgeName), http.StatusBadRequest)
+		respondInvalidRequest(w, fmt.Sprintf("%s is not a member of bridge %s", req.Member, req.BridgeName))
 		return
 	}
 
@@ -429,8 +421,7 @@ func removeBridgeMember(w http.ResponseWriter, r *http.Request) {
 
 	fmt.Printf("Member %s removed from bridge %s successfully\n", req.Member, req.BridgeName)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
+	writeJSON(w, map[string]string{
 		"status":  "success",
 		"message": fmt.Sprintf("Removed %s from bridge %s", req.Member, req.BridgeName),
 	})
